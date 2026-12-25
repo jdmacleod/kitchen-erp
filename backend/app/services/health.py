@@ -97,7 +97,8 @@ async def model_server_address(base_url: str) -> str | None:
 
     Credentials in the URL are never shown. A host given by name also shows the
     address it resolves to, since that is what an unreachable server is checked
-    against; a lookup that fails or runs past the timeout leaves the name alone.
+    against; a lookup that fails, runs past the timeout, or refuses the name
+    leaves the name alone.
     """
     try:
         parts = urlsplit(base_url)
@@ -118,7 +119,9 @@ async def model_server_address(base_url: str) -> str | None:
             infos = await asyncio.get_running_loop().getaddrinfo(
                 host, port, type=socket.SOCK_STREAM
             )
-    except (OSError, TimeoutError):
+    except (OSError, TimeoutError, UnicodeError):
+        # UnicodeError: a label the IDNA codec refuses (over 63 characters, or
+        # empty), which must not turn /health into a 500.
         return address
     ips = list(dict.fromkeys(str(info[4][0]) for info in infos))
     return f"{address} ({', '.join(ips)})" if ips else address

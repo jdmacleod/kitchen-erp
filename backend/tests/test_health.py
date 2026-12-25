@@ -273,5 +273,20 @@ async def test_an_unresolvable_model_server_keeps_its_name():
     assert shown == "no-such-host.invalid:11434"
 
 
+async def test_a_hostname_the_lookup_refuses_keeps_its_name():
+    """A label over 63 characters makes getaddrinfo raise UnicodeError (#548 review)."""
+    host = "a" * 64 + ".invalid"
+    assert await health_service.model_server_address(f"http://{host}:11434") == f"{host}:11434"
+
+
+async def test_a_hostname_the_lookup_refuses_leaves_health_answering(
+    admin_client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setattr(get_settings(), "ollama_base_url", "http://" + "a" * 64 + ".invalid:11434")
+    r = await admin_client.get("/api/v1/health")
+    assert r.status_code == 200
+    assert r.json()["checks"]["model_server"]["status"] == "degraded"
+
+
 async def test_a_malformed_model_server_url_has_no_line():
     assert await health_service.model_server_address("not a url") is None
