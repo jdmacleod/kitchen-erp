@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import asyncio
+import ipaddress
+import socket
 import time
 from datetime import UTC, datetime, timedelta
 from functools import cache
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import httpx
 from alembic.config import Config
@@ -85,22 +89,70 @@ async def check_migrations(db: AsyncSession) -> Check:
     return Check(status=status, detail={"current": current, "expected": expected})
 
 
+_DEFAULT_PORTS = {"http": 80, "https": 443}
+
+
+async def model_server_address(base_url: str) -> str | None:
+    """Where the model server is, as host:port, for the line on System.
+
+    Credentials in the URL are never shown. A host given by name also shows the
+    address it resolves to, since that is what an unreachable server is checked
+    against; a lookup that fails, runs past the timeout, or refuses the name
+    leaves the name alone.
+    """
+    try:
+        parts = urlsplit(base_url)
+        host, port = parts.hostname, parts.port or _DEFAULT_PORTS.get(parts.scheme)
+    except ValueError:
+        return None
+    if not host:
+        return None
+    shown = f"[{host}]" if ":" in host else host
+    address = f"{shown}:{port}" if port else shown
+    try:
+        ipaddress.ip_address(host)
+        return address
+    except ValueError:
+        pass
+    try:
+        async with asyncio.timeout(get_settings().model_server_timeout_seconds):
+            infos = await asyncio.get_running_loop().getaddrinfo(
+                host, port, type=socket.SOCK_STREAM
+            )
+    except (OSError, TimeoutError, UnicodeError):
+        # UnicodeError: a label the IDNA codec refuses (over 63 characters, or
+        # empty), which must not turn /health into a 500.
+        return address
+    ips = list(dict.fromkeys(str(info[4][0]) for info in infos))
+    return f"{address} ({', '.join(ips)})" if ips else address
+
+
 async def check_model_server() -> Check:
     settings = get_settings()
     url = settings.ollama_base_url.rstrip("/") + "/api/tags"
+    timeout = settings.model_server_timeout_seconds
+    summary = await model_server_address(settings.ollama_base_url)
     try:
-        async with httpx.AsyncClient(timeout=settings.model_server_timeout_seconds) as client:
+        async with httpx.AsyncClient(timeout=timeout) as client:
             response = await client.get(url)
         if response.status_code != 200:
-            return Check(status="degraded", detail={"http_status": response.status_code})
+            return Check(
+                status="degraded", detail={"http_status": response.status_code}, summary=summary
+            )
         names = [m.get("name") for m in response.json().get("models", []) if isinstance(m, dict)]
         loaded = settings.llm_model in names or any(
             str(n).split(":")[0] == settings.llm_model.split(":")[0] for n in names
         )
-        return Check(status="ok", detail={"model": settings.llm_model, "model_present": loaded})
+        return Check(
+            status="ok",
+            detail={"model": settings.llm_model, "model_present": loaded},
+            summary=summary,
+        )
     except Exception as exc:
         return Check(
-            status="degraded", detail={"error": type(exc).__name__, "model": settings.llm_model}
+            status="degraded",
+            detail={"error": type(exc).__name__, "model": settings.llm_model},
+            summary=summary,
         )
 
 
