@@ -15,11 +15,14 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
+import re
 import shutil
 import subprocess
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote, urlsplit, urlunsplit
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
@@ -45,6 +48,45 @@ COUNT_TABLES = (
 
 def libpq_dsn(url: str) -> str:
     return url.replace("postgresql+asyncpg://", "postgresql://", 1)
+
+
+def split_credentials(url: str) -> tuple[str, str | None]:
+    """A libpq DSN with the password removed, and the password beside it.
+
+    `pg_dump` and `pg_restore` take the password through `PGPASSWORD` in their
+    environment instead of on the command line, where any error that quotes the
+    command would carry it (CAP4). The user name stays in the DSN; only the
+    password moves.
+    """
+    dsn = libpq_dsn(url)
+    parts = urlsplit(dsn)
+    if not parts.password:
+        return dsn, None
+    host = f"[{parts.hostname}]" if parts.hostname and ":" in parts.hostname else parts.hostname
+    authority = f"{quote(parts.username or '', safe='')}@{host or ''}"
+    if parts.port:
+        authority = f"{authority}:{parts.port}"
+    return urlunsplit((parts.scheme, authority, parts.path, parts.query, parts.fragment)), (
+        parts.password
+    )
+
+
+def _subprocess_env(password: str | None) -> dict[str, str] | None:
+    if password is None:
+        return None
+    return {**os.environ, "PGPASSWORD": password}
+
+
+_CREDENTIALS = re.compile(r"(?i)\b(postgres(?:ql)?(?:\+\w+)?://)[^:/@\s]+:[^@\s]+@")
+
+
+def redact(message: str) -> str:
+    """Any URL credentials in a tool's output, replaced before it is stored or shown.
+
+    `backup_run.error`, the health summary, the inbox row and the logs all pass
+    through here, so a failing `pg_dump` cannot leak the database password.
+    """
+    return _CREDENTIALS.sub(r"\1***:***@", message)
 
 
 def sha256_of(path: Path) -> str:
@@ -108,7 +150,10 @@ async def backup(db: AsyncSession, out: Path, *, force: bool = False) -> dict[st
     settings = get_settings()
     out.mkdir(parents=True, exist_ok=True)  # noqa: ASYNC240
     dump = out / "db.dump"
-    subprocess.run(  # noqa: ASYNC221, S603
+    dsn, password = split_credentials(settings.migration_database_url)
+    # check=False: with check=True the raised error carries the whole command line,
+    # and the stderr tail is redacted before it reaches a row, a summary or a log.
+    result = subprocess.run(  # noqa: ASYNC221, S603
         [  # noqa: S607
             "pg_dump",
             "--format=custom",
@@ -118,11 +163,20 @@ async def backup(db: AsyncSession, out: Path, *, force: bool = False) -> dict[st
             "--exclude-table-data=spatial_ref_sys",
             "--file",
             str(dump),
-            libpq_dsn(settings.migration_database_url),
+            dsn,
         ],
-        check=True,
+        check=False,
         capture_output=True,
+        text=True,
+        env=_subprocess_env(password),
     )
+    if result.returncode != 0:
+        raise ApiError(
+            500,
+            "backup_dump_failed",
+            "pg_dump failed.",
+            {"stderr": redact(result.stderr)[-500:]},
+        )
     receipts_root = Path(settings.receipts_path)
     copied = _copy_tree(receipt_files(receipts_root), receipts_root, out / "receipts")
     media_root = Path(settings.media_path)
@@ -139,6 +193,80 @@ async def backup(db: AsyncSession, out: Path, *, force: bool = False) -> dict[st
         "counts": await table_counts(db),
     }
     (out / "manifest.json").write_text(json.dumps(manifest, indent=2))
+    return manifest
+
+
+class VerifyFailed(Exception):
+    """A backup directory that does not match its own manifest."""
+
+
+def read_manifest(src: Path) -> dict[str, Any]:
+    path = src / "manifest.json"
+    if not path.is_file():
+        raise VerifyFailed("no manifest.json in the backup directory")
+    try:
+        return json.loads(path.read_text())
+    except json.JSONDecodeError as exc:
+        raise VerifyFailed(f"manifest.json does not parse: {exc.msg}") from exc
+
+
+def verify_dump(src: Path, manifest: dict[str, Any]) -> None:
+    """The dump is the file the manifest describes, and an archive pg_restore can read.
+
+    Hash and size catch a truncated or swapped file; `pg_restore --list` catches a
+    dump whose bytes are intact but whose archive is not readable. Neither touches
+    the deployment's own database.
+    """
+    dump = src / manifest["dump"]["file"]
+    if not dump.is_file():
+        raise VerifyFailed(f"{manifest['dump']['file']} is missing")
+    size = dump.stat().st_size
+    if size != manifest["dump"]["bytes"]:
+        raise VerifyFailed(
+            f"the dump is {size} bytes, the manifest says {manifest['dump']['bytes']}"
+        )
+    if sha256_of(dump) != manifest["dump"]["sha256"]:
+        raise VerifyFailed("the dump does not match its manifest hash")
+    listed = subprocess.run(  # noqa: S603
+        ["pg_restore", "--list", str(dump)],  # noqa: S607
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    if listed.returncode != 0:
+        raise VerifyFailed(f"pg_restore cannot read the archive: {redact(listed.stderr)[-200:]}")
+
+
+def verify_files(src: Path, manifest: dict[str, Any]) -> int:
+    """Every receipt and photo the manifest lists, hashed in place on the target.
+
+    In place: a verify never writes under RECEIPTS_PATH or MEDIA_PATH, so it can
+    run against a backup drive without filling the deployment's own disk.
+    """
+    checked = 0
+    for kind in ("receipts", "media"):
+        for entry in manifest.get(kind, []):
+            path = src / kind / entry["path"]
+            if not path.is_file():
+                raise VerifyFailed(f"{kind}/{entry['path']} is missing from the backup")
+            if sha256_of(path) != entry["sha256"]:
+                raise VerifyFailed(f"{kind}/{entry['path']} does not match its hash")
+            checked += 1
+    return checked
+
+
+def verify_backup(src: Path) -> dict[str, Any]:
+    """A backup directory checked against its own manifest, writing nothing.
+
+    This is what the nightly run's verify step and the drill's file check both
+    use; the drill additionally restores the dump into a throwaway database.
+    """
+    manifest = read_manifest(src)
+    verify_dump(src, manifest)
+    files = verify_files(src, manifest)
+    expected = len(manifest.get("receipts", [])) + len(manifest.get("media", []))
+    if files != expected:
+        raise VerifyFailed(f"the backup holds {files} files, the manifest lists {expected}")
     return manifest
 
 
@@ -186,6 +314,7 @@ async def restore(db: AsyncSession, src: Path, *, force: bool = False) -> dict[s
     await db.commit()
     await db.close()
     await _as_owner(("DROP SCHEMA public CASCADE", "CREATE SCHEMA public"))
+    dsn, password = split_credentials(settings.migration_database_url)
     result = subprocess.run(  # noqa: ASYNC221, S603
         [  # noqa: S607
             "pg_restore",
@@ -193,16 +322,17 @@ async def restore(db: AsyncSession, src: Path, *, force: bool = False) -> dict[s
             "--no-privileges",
             "--exit-on-error",
             "--dbname",
-            libpq_dsn(settings.migration_database_url),
+            dsn,
             str(dump),
         ],
         check=False,
         capture_output=True,
         text=True,
+        env=_subprocess_env(password),
     )
     if result.returncode != 0:
         raise ApiError(
-            500, "restore_failed", "pg_restore failed.", {"stderr": result.stderr[-2000:]}
+            500, "restore_failed", "pg_restore failed.", {"stderr": redact(result.stderr)[-500:]}
         )
     await reapply_grants()
     receipts_root = Path(settings.receipts_path)
