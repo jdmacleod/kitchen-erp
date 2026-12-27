@@ -40,6 +40,8 @@ Stock locations such as pantry, refrigerator, and freezer belong to a kitchen. E
 
 ## Phase 6 — iOS capture app
 
+The first pass, receipt capture, is specified in `19-phase-6-ios-capture.md` (approved 2026-12-27), which replaces this sketch where they differ: it recognises no text on the phone. The rest of this section is context for later passes.
+
 A small native SwiftUI app with four actions: photograph a receipt with on-device text recognition so that text and image are uploaded together, enter a quick manual purchase, note a shelf price, and scan a barcode to find or create a product. It keeps an offline queue and syncs when the server is reachable, relying on the idempotency guarantees of the Phase 2 capture contract. It can create a vendor location from the phone's position, which is how roadside stands get onto the map. Review, mapping, recipes, analysis, and everything else remain in the responsive web application.
 
 ## Cross-cutting notes

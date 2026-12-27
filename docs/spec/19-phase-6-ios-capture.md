@@ -1,9 +1,8 @@
 # 19 — Phase 6: Receipt Capture on iPhone
 
-**Status: draft, 2026-12-27. Not approved for implementation.** The points that
-need a ruling are listed at the end; R1, R3, R5 and R7 were settled on
-2026-12-27. The text below is written as if each remaining recommendation were
-taken.
+**Status: approved 2026-12-27; not started.** The rulings are folded into the
+text and listed at the end. Building waits until nightly backups are running
+(#551; R1).
 
 Paper receipts have to travel home uncrumpled before they can be photographed.
 This phase removes that trip. An iPhone app scans the receipt at the store, names
@@ -355,20 +354,15 @@ median days from scan to server, and the share of new stores accepted without
 changing a field. If most receipts still arrive another way,
 find out why before adding features.
 
-## Rulings
+## Rulings (2026-12-27)
 
-### Settled, 2026-12-27
-
-- **R1 — When to build.** After nightly backups are running (#551), because the paper is thrown away and the server's copy becomes the only one. This settles the order; the document itself still needs approval.
+- **R1 — When to build.** After nightly backups are running (#551), because the paper is thrown away and the server's copy becomes the only one.
+- **R2 — Long receipts.** The phone joins the pages into one image; the server's readers do not change.
 - **R3 — Syncing without opening the app.** Best-effort background refresh and a badge. No "Always" location.
+- **R4 — How long the phone keeps a sent receipt.** 30 days.
 - **R5 — Device backups.** Scans are excluded, accepting that a phone lost before syncing loses them.
+- **R6 — Where the app lives.** `ios/` in this repository.
 - **R7 — Signing.** A paid Apple developer account, so the app does not stop opening after 7 days.
-
-### Still needed
-
-- **R2 — Long receipts.** Join pages on the phone, or teach the server to read every page of a PDF. *Recommendation:* join on the phone; it needs no change to the readers.
-- **R4 — How long the phone keeps a sent receipt.** *Recommendation:* 30 days, which also covers a server problem until backups have proved themselves.
-- **R6 — Where the app lives.** `ios/` here, or a repository of its own. *Recommendation:* here.
-- **R8 — When to throw the paper away.** *Recommendation:* the app says "On the server" and leaves the choice to the person.
-- **R9 — Reporting a new store.** One deliberate tap, or automatically whenever no known store is near. *Recommendation:* the tap; otherwise receipts scanned at home would propose the home as a store.
-- **R10 — Creating a new store.** One accept on the web, or created automatically when the receipt and the map agree. *Recommendation:* the accept. Creating it automatically would change non-negotiable 8, and a duplicate vendor splits its price history. Revisit when the share accepted unchanged is known.
+- **R8 — When to throw the paper away.** The app says "On the server" and leaves the choice to the person.
+- **R9 — Reporting a new store.** One deliberate tap, never automatic; otherwise a receipt scanned at home would propose the home as a store.
+- **R10 — Creating a new store.** A person accepts each one, keeping non-negotiable 8; a duplicate vendor would split its price history. Revisit when the share accepted unchanged is known.
