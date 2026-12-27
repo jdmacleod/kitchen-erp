@@ -63,6 +63,10 @@ jobs:
           # ones. On a codebase this size the extra noise is affordable and the
           # findings have been worth reading.
           queries: security-and-quality
+          # Two rules of that suite are excluded, each with its reason written
+          # down: they report deliberate choices rather than defects, and the
+          # list is only worth reading while it is short enough to read.
+          config-file: ./.github/codeql/codeql-config.yml
 
       # Neither language needs a build step: Python is interpreted and the
       # TypeScript is analysed from source. No autobuild, so nothing runs
