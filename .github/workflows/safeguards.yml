@@ -64,6 +64,17 @@ jobs:
         run: python -m tools.scan_pii --history
 
       - name: Secrets scan
+        # gitleaks-action v3.0.0 allows push, pull_request, workflow_dispatch and
+        # schedule, and exits 1 on anything else with "The [merge_group] event is
+        # not yet supported" (src/index.js). Left unconditional it would fail this
+        # required check on every queue candidate and wedge the queue shut, which
+        # is the exact way a merge queue goes wrong.
+        #
+        # Nothing goes unscanned by skipping it here: a candidate is this pull
+        # request's commits, already scanned on `pull_request`, sitting on top of
+        # main's, already scanned on `push`. The PII scanner's own checkout scan
+        # still runs on every event, including this one.
+        if: github.event_name != 'merge_group'
         uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e  # v3.0.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
