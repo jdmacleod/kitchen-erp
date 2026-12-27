@@ -28,10 +28,12 @@ function Checks() {
     <ul aria-label="Checks" className="divide-y divide-neutral-200 dark:divide-neutral-800">
       {checks.map(([name, check]) => (
         <li key={name} className="flex items-center justify-between gap-3 py-2 text-sm">
-          <span>
+          <span className="min-w-0">
             <span className="block first-letter:uppercase">{name.replace(/_/g, " ")}</span>
             {check.summary ? (
-              <span className="block text-xs text-neutral-600 dark:text-neutral-400">
+              // A host name has no spaces to wrap at; let it break rather than
+              // push the badge off a phone screen.
+              <span className="block text-xs wrap-anywhere text-neutral-600 dark:text-neutral-400">
                 {check.summary}
               </span>
             ) : null}

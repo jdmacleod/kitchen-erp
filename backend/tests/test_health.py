@@ -243,3 +243,50 @@ async def test_the_lookup_helper_says_when_it_last_checked_in(
     await owner_conn.execute("UPDATE api_token SET last_used_at = now() - interval '3 hours'")
     check = await lookup_helper(admin_client)
     assert (check["status"], check["summary"]) == ("degraded", "last checked in 3 h ago")
+
+
+async def test_the_model_server_line_names_its_address():
+    """System shows where the model server is, so a person can check that host (#14)."""
+    address = health_service.model_server_address
+    assert await address("http://192.0.2.10:11434") == "192.0.2.10:11434"
+    assert await address("http://192.0.2.10:11434/") == "192.0.2.10:11434"
+    assert await address("https://192.0.2.10") == "192.0.2.10:443"
+    assert await address("http://[2001:db8::5]:11434") == "[2001:db8::5]:11434"
+
+
+async def test_the_model_server_address_never_shows_credentials():
+    shown = await health_service.model_server_address("http://kerp:s3cret@ollama.invalid:11434")
+    assert shown == "ollama.invalid:11434"
+
+
+async def test_a_named_model_server_shows_the_address_it_resolves_to():
+    assert await health_service.model_server_address("http://localhost:11434") in {
+        "localhost:11434 (127.0.0.1)",
+        "localhost:11434 (::1, 127.0.0.1)",
+        "localhost:11434 (127.0.0.1, ::1)",
+        "localhost:11434 (::1)",
+    }
+
+
+async def test_an_unresolvable_model_server_keeps_its_name():
+    shown = await health_service.model_server_address("http://no-such-host.invalid:11434")
+    assert shown == "no-such-host.invalid:11434"
+
+
+async def test_a_hostname_the_lookup_refuses_keeps_its_name():
+    """A label over 63 characters makes getaddrinfo raise UnicodeError (#548 review)."""
+    host = "a" * 64 + ".invalid"
+    assert await health_service.model_server_address(f"http://{host}:11434") == f"{host}:11434"
+
+
+async def test_a_hostname_the_lookup_refuses_leaves_health_answering(
+    admin_client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setattr(get_settings(), "ollama_base_url", "http://" + "a" * 64 + ".invalid:11434")
+    r = await admin_client.get("/api/v1/health")
+    assert r.status_code == 200
+    assert r.json()["checks"]["model_server"]["status"] == "degraded"
+
+
+async def test_a_malformed_model_server_url_has_no_line():
+    assert await health_service.model_server_address("not a url") is None

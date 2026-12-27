@@ -24,6 +24,26 @@ describe("System says how the lookup helper is doing", () => {
   });
 });
 
+describe("System says where the model server is", () => {
+  it("shows its address and port on the model server line", async () => {
+    mockApi({
+      "GET /auth/me": () => jsonResponse(200, adminUser),
+      "GET /health": () =>
+        jsonResponse(200, {
+          status: "degraded",
+          checks: {
+            model_server: { status: "degraded", summary: "192.0.2.10:11434" },
+          },
+        }),
+    });
+    renderApp("/settings/system");
+    const checks = await screen.findByRole("list", { name: "Checks" });
+    const line = within(checks).getByText("model server").closest("li");
+    expect(line).toHaveTextContent("192.0.2.10:11434");
+    expect(line).toHaveTextContent("degraded");
+  });
+});
+
 describe("since when something has waited", () => {
   const now = new Date(2026, 9, 20, 14, 0);
 
