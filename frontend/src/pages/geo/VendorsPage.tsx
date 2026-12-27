@@ -1,15 +1,13 @@
-import { useEffect, useId, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { errorMessage } from "../../api/client";
 import {
-  PRICE_SCOPES,
   VENDOR_KINDS,
+  priceScopeLabel,
   exportUrl,
   geoErrorMessage,
   isIntegrationDisabled,
-  priceScopeLabel,
   useAdoptOsm,
-  useCreateVendor,
   useExportSummary,
   useHomeBases,
   useOsmCandidates,
@@ -18,15 +16,14 @@ import {
   type ExportFormat,
   type ExportMode,
   type OsmCandidate,
-  type PriceScope,
-  type VendorCreateInput,
   type VendorListItem,
   type VendorKind,
+  type Vendor,
 } from "../../api/geo";
 import { useSuggestionSummary } from "../../api/suggestions";
-import { Badge, RadioGroup, SelectField, TextAreaField } from "../../components/catalog/fields";
-import { Dialog } from "../../components/Dialog";
-import { Drawer } from "../../components/Drawer";
+import { Badge, SelectField } from "../../components/catalog/fields";
+import { Dialog, type FocusOnClose } from "../../components/Dialog";
+import { AddVendorDrawer } from "../../components/geo/AddVendorDrawer";
 import { SuggestionReviewDrawer } from "../../components/geo/SuggestionReviewDrawer";
 import { VendorImportDrawer } from "../../components/geo/VendorImportDrawer";
 import { MoreActionsDialog } from "../../components/MoreActionsDialog";
@@ -37,7 +34,6 @@ import {
   Button,
   Card,
   EmptyState,
-  Field,
   focusRing,
   PageHeader,
   primaryLinkClass,
@@ -67,6 +63,69 @@ const muted = "text-neutral-600 dark:text-neutral-400";
  * kept in the URL (`?view=map`, T9). The map view keeps every map function,
  * including dropping a pin to create a vendor and its location in one act.
  */
+/**
+ * What happens to a vendor the moment it is created: the row takes focus if it
+ * is in the list, and the Notice says the one thing a new vendor still needs
+ * (G10).
+ *
+ * Whether the row is in the list comes from the refetched data, which is a fact.
+ * The focus itself is claimed by the row's own ref, which React runs exactly
+ * when the element is in the DOM, so neither depends on the order the two
+ * arrive in. `returnFocus` is "caller" because the drawer's cleanup is a passive
+ * effect and runs *after* that ref: without it the drawer would take focus
+ * straight back to "Add vendor". Either the row or the Notice's action always
+ * takes focus, so nothing is left unfocused.
+ */
+function useNewVendor(
+  q: string,
+  includeInactive: boolean,
+  view: "list" | "map",
+  kind: VendorKind | "",
+  /** Whether the create drawer is open, so the focus flag resets on each open. */
+  adding: boolean,
+) {
+  // The same query VendorList reads: TanStack keys by its arguments, so this
+  // shares that cache rather than making a second request.
+  const vendors = useVendors(q, includeInactive);
+  const notice = useNotice();
+  const [focusRowId, setFocusRowId] = useState<string | null>(null);
+  const claimFocus = useCallback((element: HTMLAnchorElement | null) => {
+    if (!element) return;
+    element.focus();
+    setFocusRowId(null);
+  }, []);
+  const returnFocus = useRef<FocusOnClose>(true);
+  // Reset whenever the drawer opens: a dismissal must return focus to whatever
+  // opened it, and "caller" from an earlier create would otherwise stand for the
+  // rest of the page's life and leave a later Cancel or Escape focusing nothing.
+  // In an effect rather than in an open handler, because ?new=1 opens the drawer
+  // during render, where a ref must not be written.
+  useEffect(() => {
+    if (adding) returnFocus.current = true;
+  }, [adding]);
+
+  const onCreated = async (vendor: Vendor) => {
+    returnFocus.current = "caller";
+    const { data } = await vendors.refetch();
+    // What the page will *show*, not just what the API returned: VendorList
+    // filters by kind on the client, and renders nothing at all in map view, so
+    // a vendor can be in the data and still have no row to focus. Getting this
+    // wrong loses a keyboard user's place, because `focusAction` below would
+    // also decline to focus the Notice.
+    const willRender = view === "list" && (!kind || vendor.kind === kind);
+    const inList = willRender && (data ?? []).some((v) => v.id === vendor.id);
+    if (inList) setFocusRowId(vendor.id);
+    notice.show({
+      tone: "success",
+      message: `Added ${vendor.name}. It can't be chosen for a purchase until it has a location; add one on its page.`,
+      action: { label: "Open it", to: `/catalog/vendors/${vendor.id}` },
+      focusAction: !inList,
+    });
+  };
+
+  return { focusRowId, claimFocus, returnFocus, onCreated };
+}
+
 export function VendorsPage() {
   const [params, setParams] = useSearchParams();
   const view = params.get("view") === "map" ? "map" : "list";
@@ -85,6 +144,14 @@ export function VendorsPage() {
     );
 
   const [adding, setAdding] = useState(false);
+
+  const { focusRowId, claimFocus, returnFocus, onCreated } = useNewVendor(
+    q,
+    includeInactive,
+    view,
+    kind,
+    adding,
+  );
 
   // The search palette's "Add …" action links here with ?new=1 (UI-2.9): the
   // drawer opens, and the parameter is consumed so Back does not reopen it.
@@ -152,10 +219,18 @@ export function VendorsPage() {
           includeInactive={includeInactive}
           setParam={setParam}
           onAdd={() => setAdding(true)}
+          focusRowId={focusRowId}
+          claimFocus={claimFocus}
         />
       )}
 
-      {adding ? <AddVendorDrawer onClose={() => setAdding(false)} /> : null}
+      {adding ? (
+        <AddVendorDrawer
+          onClose={() => setAdding(false)}
+          onCreated={onCreated}
+          returnFocus={returnFocus}
+        />
+      ) : null}
       {finding ? <FindNearbyDialog onClose={() => setFinding(false)} /> : null}
       {exporting ? <ExportDialog onClose={() => setExporting(false)} /> : null}
       {importing ? <VendorImportDrawer onClose={() => setImporting(false)} /> : null}
@@ -182,12 +257,17 @@ function VendorList({
   includeInactive,
   setParam,
   onAdd,
+  focusRowId,
+  claimFocus,
 }: {
   q: string;
   kind: VendorKind | "";
   includeInactive: boolean;
   setParam: (key: string, value: string | null) => void;
   onAdd: () => void;
+  /** The row the page has just created, which focuses as it mounts (G10). */
+  focusRowId: string | null;
+  claimFocus: (element: HTMLAnchorElement | null) => void;
 }) {
   usePageTitle("Vendors");
   // The field and ?q= stay in step (lib/useSearchText).
@@ -278,7 +358,11 @@ function VendorList({
       ) : (
         <ul aria-label="Vendors" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {items.map((v) => (
-            <VendorCard key={v.id} vendor={v} />
+            <VendorCard
+              key={v.id}
+              vendor={v}
+              claimFocus={v.id === focusRowId ? claimFocus : undefined}
+            />
           ))}
         </ul>
       )}
@@ -286,7 +370,14 @@ function VendorList({
   );
 }
 
-function VendorCard({ vendor }: { vendor: VendorListItem }) {
+function VendorCard({
+  vendor,
+  claimFocus,
+}: {
+  vendor: VendorListItem;
+  /** Present on the row the page has just created, which focuses as it mounts (G10). */
+  claimFocus?: (element: HTMLAnchorElement | null) => void;
+}) {
   const locations = vendor.location_count;
   return (
     <li
@@ -296,6 +387,7 @@ function VendorCard({ vendor }: { vendor: VendorListItem }) {
       <div className="flex items-start justify-between gap-2">
         <Link
           id={`vendor-row-${vendor.id}`}
+          ref={claimFocus}
           to={`/catalog/vendors/${vendor.id}`}
           className={`${tapTarget} font-display rounded-sm text-lg leading-snug underline-offset-2 hover:underline ${focusRing}`}
         >
@@ -334,134 +426,6 @@ function VendorCard({ vendor }: { vendor: VendorListItem }) {
 
 // --- create -----------------------------------------------------------------
 
-const emptyForm = {
-  name: "",
-  kind: "independent" as VendorKind,
-  price_scope: "location" as PriceScope,
-  website: "",
-  shop_url: "",
-  notes: "",
-};
-
-function AddVendorDrawer({ onClose }: { onClose: () => void }) {
-  const create = useCreateVendor();
-  const [form, setForm] = useState(emptyForm);
-  const [invalid, setInvalid] = useState<string | null>(null);
-  const notice = useNotice();
-  const vendors = useVendors();
-  const set = <K extends keyof typeof emptyForm>(key: K, value: (typeof emptyForm)[K]) =>
-    setForm((f) => ({ ...f, [key]: value }));
-  const dirty = JSON.stringify(form) !== JSON.stringify(emptyForm);
-
-  const onSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (!form.name.trim()) {
-      setInvalid("A name is required.");
-      return;
-    }
-    setInvalid(null);
-    const input: VendorCreateInput = {
-      name: form.name.trim(),
-      kind: form.kind,
-      price_scope: form.price_scope,
-    };
-    if (form.website.trim()) input.website = form.website.trim();
-    if (form.shop_url.trim()) input.shop_url = form.shop_url.trim();
-    if (form.notes.trim()) input.notes = form.notes.trim();
-    create.mutate(input, {
-      onSuccess: async (vendor) => {
-        onClose();
-        await vendors.refetch();
-        // G10, and the one thing a new vendor needs said: it has no location yet.
-        requestAnimationFrame(() => {
-          const row = document.getElementById(`vendor-row-${vendor.id}`);
-          row?.focus();
-          notice.show({
-            tone: "success",
-            message: `Added ${vendor.name}. It can't be chosen for a purchase until it has a location; add one on its page.`,
-            action: { label: "Open it", to: `/catalog/vendors/${vendor.id}` },
-            focusAction: !row,
-          });
-        });
-      },
-    });
-  };
-
-  return (
-    <Drawer
-      title="Add vendor"
-      thing="vendor"
-      dirty={dirty}
-      onClose={onClose}
-      formId="add-vendor"
-      primaryLabel="Add vendor"
-      busy={create.isPending}
-      busyLabel="Adding…"
-    >
-      <form
-        id="add-vendor"
-        onSubmit={onSubmit}
-        className="flex flex-col gap-4"
-        aria-label="Add vendor"
-        noValidate
-      >
-        {invalid ? <Alert tone="error">{invalid}</Alert> : null}
-        {create.isError ? <Alert tone="error">{geoErrorMessage(create.error)}</Alert> : null}
-        <Field
-          id="new-vendor-name"
-          label="Name"
-          autoComplete="off"
-          required
-          value={form.name}
-          onChange={(e) => set("name", e.target.value)}
-        />
-        <RadioGroup
-          name="new-vendor-kind"
-          legend="Kind"
-          options={VENDOR_KINDS.map((k) => ({ value: k, label: vendorKindLabel[k] }))}
-          value={form.kind}
-          onChange={(v) => set("kind", v)}
-        />
-        <RadioGroup
-          name="new-vendor-scope"
-          legend="Price scope"
-          options={PRICE_SCOPES.map((s) => ({ value: s, label: priceScopeLabel[s] }))}
-          value={form.price_scope}
-          onChange={(v) => set("price_scope", v)}
-          hint="A chain usually charges the same everywhere; a market stall sets its own."
-        />
-        <Field
-          id="new-vendor-website"
-          label="Website"
-          type="url"
-          autoComplete="off"
-          placeholder="https://"
-          value={form.website}
-          onChange={(e) => set("website", e.target.value)}
-        />
-        <Field
-          id="new-vendor-shop-url"
-          label="Online shop"
-          hint="Where it sells online when that is another site, such as a storefront on a delivery service. Pages you clip there count as this store’s."
-          type="url"
-          autoComplete="off"
-          placeholder="https://"
-          value={form.shop_url}
-          onChange={(e) => set("shop_url", e.target.value)}
-        />
-        <TextAreaField
-          id="new-vendor-notes"
-          label="Notes"
-          value={form.notes}
-          onChange={(e) => set("notes", e.target.value)}
-        />
-      </form>
-    </Drawer>
-  );
-}
-
-/** Find nearby: the OpenStreetMap adoption flow in a dialog (UI-3.8). */
-/** "{n} suggestions from {tool} to review · Review" above the list (spec 10, 1F). */
 function SuggestionsLine({ onReview }: { onReview: () => void }) {
   const summary = useSuggestionSummary();
   const n = summary.data?.count ?? 0;
