@@ -20,6 +20,7 @@ Daylight saving, in ``HOUSEHOLD_TIMEZONE``:
 
 from __future__ import annotations
 
+import json
 import re
 import shutil
 from datetime import datetime, timedelta
@@ -152,6 +153,19 @@ def keep_one_bad(root: Path, slot: Path) -> Path:
     spoiled = root / f"{slot.name}{BAD_SUFFIX}"
     slot.rename(spoiled)
     return spoiled
+
+
+def manifest_created_at(slot: Path) -> datetime | None:
+    """A slot's `created_at` as the manifest records it, or None when unreadable.
+
+    Age is read from here rather than from the directory's name: a slot filled
+    late, or renamed, must not read as fresh.
+    """
+    try:
+        raw = json.loads((slot / "manifest.json").read_text())
+        return datetime.fromisoformat(raw["created_at"])
+    except (OSError, ValueError, KeyError):
+        return None
 
 
 def needs_catch_up(root: Path, now: datetime, manifest_created_at) -> bool:

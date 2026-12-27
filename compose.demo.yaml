@@ -62,6 +62,12 @@ services:
       - demo-data:/data
       - ./examples/recipes:/data/recipes:ro
 
+  drill-db:
+    # Same reasoning as `backup` below: this would otherwise bind BACKUP_PATH,
+    # which is the household's backup drive.
+    profiles: !override ["never"]
+    volumes: !override []
+
   backup:
     # The demo is for strangers' eyes and runs on shared hosts: its backup
     # service can never run, and never binds ./data or the household's drive.

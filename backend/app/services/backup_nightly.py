@@ -251,16 +251,8 @@ async def run_once(*, kind: str = "backup", root: Path = BACKUP_ROOT) -> bool:
 
 async def _catch_up_due(root: Path) -> bool:
     """Whether the newest backup on the target is over a day old (or absent)."""
-    import json
-
     newest = sched.good_slots(root)
-    created = None
-    if newest:
-        try:
-            raw = json.loads((newest[0] / "manifest.json").read_text())
-            created = datetime.fromisoformat(raw["created_at"])
-        except (OSError, ValueError, KeyError):
-            created = None
+    created = sched.manifest_created_at(newest[0]) if newest else None
     return sched.needs_catch_up(root, datetime.now(UTC), created)
 
 

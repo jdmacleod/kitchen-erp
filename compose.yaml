@@ -123,6 +123,28 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
 
+  drill-db:
+    # The restore drill's throwaway server. Its data directory sits on the backup
+    # drive, never in a Docker volume: a drill restores a full copy of the
+    # database, and the internal disk the live one is on has no room for one.
+    # `make backup-drill` starts it, runs the drill, then stops it and deletes
+    # the directory, so a crashed drill leaves nothing behind.
+    image: postgis/postgis:16-3.5
+    profiles: ["backup"]
+    environment:
+      POSTGRES_USER: kerp_owner
+      POSTGRES_PASSWORD: ${DB_OWNER_PASSWORD}
+      # The maintenance database only; the drill creates and drops its own.
+      POSTGRES_DB: postgres
+      PGDATA: /backups/.drill-pgdata
+    volumes:
+      - ${BACKUP_PATH:-./backups}:/backups
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kerp_owner -d postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
   backup:
     # Off unless the `backup` profile is asked for, so a deployment with no
     # backup drive comes up untouched. `make up` starts it in a separate final
@@ -132,7 +154,10 @@ services:
     pull_policy: never
     profiles: ["backup"]
     command: ["kerp", "backup-nightly"]
-    environment: *app-env
+    environment:
+      <<: *app-env
+      # Only this service runs drills, so only this service is told where to.
+      DRILL_DATABASE_URL: postgresql+asyncpg://kerp_owner:${DB_OWNER_PASSWORD}@drill-db:5432/postgres
     # A pass that dies takes the schedule with it; come back and wait for the
     # next night rather than leaving the household without backups until someone
     # notices.

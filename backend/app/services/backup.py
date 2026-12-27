@@ -71,7 +71,7 @@ def split_credentials(url: str) -> tuple[str, str | None]:
     )
 
 
-def _subprocess_env(password: str | None) -> dict[str, str] | None:
+def subprocess_env(password: str | None) -> dict[str, str] | None:
     if password is None:
         return None
     return {**os.environ, "PGPASSWORD": password}
@@ -168,7 +168,7 @@ async def backup(db: AsyncSession, out: Path, *, force: bool = False) -> dict[st
         check=False,
         capture_output=True,
         text=True,
-        env=_subprocess_env(password),
+        env=subprocess_env(password),
     )
     if result.returncode != 0:
         raise ApiError(
@@ -328,7 +328,7 @@ async def restore(db: AsyncSession, src: Path, *, force: bool = False) -> dict[s
         check=False,
         capture_output=True,
         text=True,
-        env=_subprocess_env(password),
+        env=subprocess_env(password),
     )
     if result.returncode != 0:
         raise ApiError(

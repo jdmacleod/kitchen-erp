@@ -96,7 +96,17 @@ backup-now:  ## Run one nightly backup pass now (needs the backup drive and the 
 
 backup-drill:  ## Restore the newest backup into a throwaway database and verify it
 	@docker image inspect kitchen-erp-api >/dev/null 2>&1 || { echo "run \`make up\` first: the api image does not exist yet" >&2; exit 1; }
-	docker compose --profile backup run --rm backup kerp backup-drill
+	@# The throwaway server, its data on the backup drive rather than the internal
+	@# disk. Stopped and deleted below whatever the drill does, so a crashed drill
+	@# leaves no spare database behind on the drive.
+	docker compose --profile backup up -d --wait drill-db
+	@status=0; \
+	docker compose --profile backup run --rm backup kerp backup-drill || status=$$?; \
+	docker compose --profile backup rm -sf drill-db >/dev/null 2>&1 || true; \
+	docker compose --profile backup run --rm --no-deps --user root \
+		--entrypoint sh drill-db -c 'rm -rf /backups/.drill-pgdata' >/dev/null 2>&1 || true; \
+	docker compose --profile backup rm -sf drill-db >/dev/null 2>&1 || true; \
+	exit $$status
 
 check-pii:  ## Scan the working tree for personal data
 	$(PY) -m tools.scan_pii

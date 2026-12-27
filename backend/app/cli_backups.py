@@ -16,6 +16,7 @@ from pathlib import Path
 
 import typer
 
+from app.core.config import get_settings
 from app.core.logging import configure_logging
 
 # Commands are declared against a private application and copied onto the root
@@ -111,6 +112,43 @@ def backup_nightly(once: bool = BACKUP_ONCE) -> None:
             typer.echo("no backup written; see the backup_run row for why", err=True)
             raise typer.Exit(code=1)
         typer.echo("backup written")
+
+    asyncio.run(_run())
+
+
+DRILL_FROM = typer.Option(
+    None,
+    "--from",
+    exists=True,
+    file_okay=False,
+    resolve_path=True,
+    help="a backup directory to drill; the newest one by default",
+)
+
+
+@_register.command("backup-drill")
+def backup_drill(src: Path | None = DRILL_FROM) -> None:
+    """Restore a backup into a throwaway database and check it end to end.
+
+    Exits non-zero when anything differs: a table count, a file hash, the
+    migration revision, or the runtime role's ability to read the result. Writes
+    one `backup_run` row of kind `drill` either way.
+    """
+    from app.services.backup_drill import run_drill
+    from app.services.backup_nightly import AlreadyRunning
+
+    configure_logging(get_settings().log_level)
+
+    async def _run() -> None:
+        try:
+            result = await run_drill(src)
+        except AlreadyRunning as exc:
+            typer.echo("a backup or drill is already running", err=True)
+            raise typer.Exit(code=1) from exc
+        for line in result.lines():
+            typer.echo(line, err=not result.ok)
+        if not result.ok:
+            raise typer.Exit(code=1)
 
     asyncio.run(_run())
 

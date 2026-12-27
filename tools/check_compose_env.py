@@ -95,6 +95,9 @@ BACKUP_ISOLATION = (
     ("volumes: !override []", "it must bind neither ./data nor the household's backup drive"),
     ('BACKUP_ENABLED: "false"', "backups must be off even if the service is somehow started"),
 )
+# Both services bind BACKUP_PATH in the main stack, so both have to be neutered:
+# drill-db's data directory lives on the backup drive by design.
+ISOLATED_SERVICES = ("backup", "drill-db")
 ISOLATED_STACKS = ("compose.e2e.yaml", "compose.demo.yaml")
 
 
@@ -106,9 +109,15 @@ def backup_isolation_faults() -> list[str]:
         if not path.is_file():
             continue
         text = path.read_text(encoding="utf-8")
+        for service in ISOLATED_SERVICES:
+            if f"\n  {service}:" not in text:
+                faults.append(f"{name}: no `{service}:` override — it would bind BACKUP_PATH")
         for needle, why in BACKUP_ISOLATION:
-            if needle not in text:
-                faults.append(f"{name}: missing `{needle}` — {why}")
+            # Each stack neuters two services, so each needle appears twice;
+            # `BACKUP_ENABLED` belongs to the backup service alone.
+            want = 1 if needle.startswith("BACKUP_ENABLED") else len(ISOLATED_SERVICES)
+            if text.count(needle) < want:
+                faults.append(f"{name}: needs `{needle}` on each service — {why}")
     return faults
 
 
