@@ -4,6 +4,12 @@ on:
   push:
     branches: [main]
   pull_request:
+  # A merge queue builds its candidates on `merge_group`, not `pull_request`.
+  # Every workflow behind a required check needs this trigger or the queue never
+  # hears back: the checks simply never report, each entry times out, and nothing
+  # merges. This workflow carries Backend tests, Config contract, Frontend
+  # tests, Browser tests and Repo hygiene.
+  merge_group:
 
 permissions:
   contents: read
