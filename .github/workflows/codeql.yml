@@ -16,6 +16,11 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  # A merge queue builds its candidates on `merge_group`, not `pull_request`.
+  # Every workflow behind a required check needs this trigger or the queue never
+  # hears back: the checks simply never report, each entry times out, and nothing
+  # merges. This workflow carries the CodeQL check.
+  merge_group:
   schedule:
     # Weekly, because the interesting case is a query published after code was
     # written. Nothing else in this repository would notice that.
