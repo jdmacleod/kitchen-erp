@@ -305,7 +305,7 @@ function IngredientDetail({ ingredient }: { ingredient: Ingredient }) {
             A price seen on a shelf or paid on a receipt shows up here, with the cheapest first.
           </EmptyState>
         ) : (
-          <IngredientSummary ingredient={ingredient} history={history} />
+          <IngredientSummary history={history} />
         )}
 
         <div className="grid gap-6 lg:grid-cols-[1.65fr_1fr]">

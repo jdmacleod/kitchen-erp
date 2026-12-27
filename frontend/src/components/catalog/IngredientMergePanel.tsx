@@ -21,6 +21,14 @@ import { Combobox } from "./Combobox";
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** One side of a merge. `products` is shown beside its name when known. */
+/** What a finished merge reports: declared here, where it is produced. */
+export interface MergeResult {
+  survivor: MergeSide;
+  loser: MergeSide;
+  /** The entry the survivor was filed under, which may not be the survivor. */
+  targetName: string;
+}
+
 export interface MergeSide {
   id: string;
   name: string;
@@ -47,7 +55,7 @@ export function IngredientMergePanel({
   defaultSurvivor: string;
   targetFor: (survivor: MergeSide) => { target: MergeTarget; name: string };
   onCancel: () => void;
-  onMerged: (result: { survivor: MergeSide; loser: MergeSide; targetName: string }) => void;
+  onMerged: (result: MergeResult) => void;
 }) {
   const [survivorId, setSurvivorId] = useState(defaultSurvivor);
   const survivor = survivorId === first.id ? first : second;
