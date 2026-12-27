@@ -141,9 +141,14 @@ in `backend/pyproject.toml`. It runs in `make types` and in the CI job
   references. Breaking that would mean either one module past the 800-line limit
   (§5) or injecting the recursion as a callback, which hides the very thing the
   comment states. The honest encoding wins.
-- **Never a module-level cycle.** If two modules import each other at module
-  level, Python raises `ImportError` on the first one loaded and the suite fails
-  in seconds. That is the real failure mode, and it is self-reporting.
+- **What actually breaks.** Reading a name before it is defined: `from app.x
+  import thing` at module level, while `app.x` is still part-initialized, raises
+  `ImportError`. Holding the module object instead (`from app.services import x`,
+  then `x.thing()` inside a function) does not — two modules can import each
+  other that way and both load cleanly. Since this file asks for
+  `from app.x import thing`, the breaking form is the usual one here, so a true
+  cycle normally does announce itself. "Normally" is the operative word: a green
+  suite is not proof that no module-level cycle exists, so do not read it as one.
 - **CodeQL:** `py/cyclic-import` (severity `note`) is excluded in
   `.github/codeql/codeql-config.yml`, and the twenty alerts it had raised are
   dismissed as "won't fix" pointing here. It described this idiom accurately

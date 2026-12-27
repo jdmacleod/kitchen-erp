@@ -13,8 +13,12 @@ query-filters:
   # CODING_STANDARDS.md. The rule raised twenty alerts (severity `note`) across
   # eleven modules, all describing the architecture rather than a defect, and
   # because `main` requires conversation resolution each new one blocked a pull
-  # request nobody intended to act on. A genuine module-level cycle raises
-  # ImportError and fails the suite in seconds, so nothing is left unguarded.
+  # request nobody intended to act on. Excluding it does leave a gap, so it is
+  # worth being exact about the size of it: a module-level cycle raises
+  # ImportError only where a name is read before it is defined, which is the
+  # `from app.x import thing` form this project uses throughout -- so such a
+  # cycle normally announces itself on the next import. It is not a guarantee,
+  # and a green suite is not proof that none exists.
   - exclude:
       id: py/cyclic-import
 
