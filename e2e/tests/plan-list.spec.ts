@@ -301,7 +301,9 @@ test("Compare under Plan offers the kitchen control, All by default, and keeps a
   await expect(page).toHaveURL(/\/plan\/compare$/);
   await expect(page.getByRole("heading", { level: 1, name: "Compare" })).toBeVisible();
   const control = page.getByRole("group", { name: "Kitchen" });
-  await expect(control.getByRole("button", { name: "All" })).toHaveAttribute(
+  // exact, for the same reason as in plan-acceptance: a kitchen name carrying a
+  // stamp that spells "all" would match this too.
+  await expect(control.getByRole("button", { name: "All", exact: true })).toHaveAttribute(
     "aria-pressed",
     "true",
   );
