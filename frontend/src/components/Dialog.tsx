@@ -1,5 +1,8 @@
 import { useEffect, useRef, type ReactNode, type RefObject } from "react";
 
+/** Where focus goes when a modal closes; see `returnFocus`. */
+export type FocusOnClose = boolean | "caller";
+
 export const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
@@ -17,8 +20,18 @@ interface DialogProps {
   placement?: "center" | "sheet" | "screen";
   /** Where focus goes on open; the first focusable element otherwise. */
   initialFocus?: RefObject<HTMLElement | null>;
-  /** Set to false before closing by navigating, so focus goes to the new page. */
-  returnFocus?: RefObject<boolean>;
+  /**
+   * Where focus goes when this closes, read at close time because a page sets it
+   * while the modal is open:
+   *
+   * - `true` (default): back to whatever opened it, which is what a dismissal wants;
+   * - `false`: this close navigated, so focus the new page's content (`#main`);
+   * - `"caller"`: the caller focuses something itself and the modal must not
+   *   touch focus. The modal's cleanup is a passive effect, so it runs *after*
+   *   refs attach — without this it would take focus back off an element the
+   *   caller had just focused. A caller using this must always focus something.
+   */
+  returnFocus?: RefObject<FocusOnClose>;
   className?: string;
   children: ReactNode;
 }
@@ -33,7 +46,7 @@ export function useModal(
   open: boolean,
   onEscape: () => void,
   initialFocus?: RefObject<HTMLElement | null>,
-  returnFocus?: RefObject<boolean>,
+  returnFocus?: RefObject<FocusOnClose>,
 ) {
   const onEscapeRef = useRef(onEscape);
   useEffect(() => {
@@ -75,7 +88,11 @@ export function useModal(
       document.removeEventListener("keydown", onKey);
       // A dismissal returns focus to the opener. A close that navigated (a
       // search result, a Capture mode) sends it to the new page's content, so
-      // keyboard and screen-reader users start where they arrived.
+      // keyboard and screen-reader users start where they arrived. "caller"
+      // leaves focus alone: the page is focusing a row it has just created, and
+      // this cleanup runs after that row's ref, so touching focus here would
+      // undo it.
+      if (navigatedFlag?.current === "caller") return;
       if (navigatedFlag && !navigatedFlag.current) document.getElementById("main")?.focus();
       else if (opener?.isConnected) opener.focus();
     };

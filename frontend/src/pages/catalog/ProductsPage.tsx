@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import {
   formatPack,
@@ -27,6 +27,7 @@ import {
   categoryClass,
   type CategoryKey,
 } from "../../components/CategoryChip";
+import { type FocusOnClose } from "../../components/Dialog";
 import { Drawer } from "../../components/Drawer";
 import { useNotice } from "../../components/Notice";
 import {
@@ -109,28 +110,45 @@ export function ProductsPage() {
   };
 
   const notice = useNotice();
+  // G10: the new row takes focus when it is in the list; otherwise the Notice
+  // links to it and its link takes focus. A pasted page's fate is always said.
+  //
+  // Whether the row is in the list is read from the refetched data, which is a
+  // fact; the focus itself is claimed by the row's own ref, which React runs
+  // exactly when the element is in the DOM. Neither depends on the order the
+  // two arrive in: if the id is set first the ref attaches as the row mounts,
+  // and if the row renders first the ref attaches when the id changes.
+  const [focusRowId, setFocusRowId] = useState<string | null>(null);
+  // The drawer's cleanup is a passive effect, so it runs after the new row's ref
+  // attaches; without this it would take focus straight back to "Add product".
+  // Either the row or the Notice's action always takes focus, so nothing is left
+  // unfocused by opting out (`useModal`).
+  const returnFocus = useRef<FocusOnClose>(true);
+  const claimFocus = useCallback((element: HTMLAnchorElement | null) => {
+    if (!element) return;
+    element.focus();
+    setFocusRowId(null);
+  }, []);
+
   const onCreated = async (product: Product, pageNote?: string) => {
+    returnFocus.current = "caller";
     closeDrawer();
-    await products.refetch();
-    // G10: the new row takes focus when it is in the list; otherwise the Notice
-    // links to it and its link takes focus. A pasted page's fate is always said.
-    requestAnimationFrame(() => {
-      const row = document.getElementById(`product-row-${product.id}`);
-      if (row && !pageNote) {
-        row.focus();
-        return;
-      }
-      if (row && pageNote) {
-        row.focus();
+    const { data } = await products.refetch();
+    const inList = (data?.pages.flatMap((page) => page.items) ?? []).some(
+      (p) => p.id === product.id,
+    );
+    if (inList) {
+      setFocusRowId(product.id);
+      if (pageNote) {
         notice.show({ tone: "success", message: `Added ${productTitle(product)}. ${pageNote}` });
-        return;
       }
-      notice.show({
-        tone: "success",
-        message: `Added ${productTitle(product)}.${pageNote ? ` ${pageNote}` : ""}`,
-        action: { label: "Open it", to: `/catalog/products/${product.id}` },
-        focusAction: true,
-      });
+      return;
+    }
+    notice.show({
+      tone: "success",
+      message: `Added ${productTitle(product)}.${pageNote ? ` ${pageNote}` : ""}`,
+      action: { label: "Open it", to: `/catalog/products/${product.id}` },
+      focusAction: true,
     });
   };
 
@@ -278,7 +296,7 @@ export function ProductsPage() {
       ) : (
         <section className="rounded-lg border border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-900">
           <div className="overflow-x-auto">
-            <ProductTable items={items} />
+            <ProductTable items={items} focusRowId={focusRowId} claimFocus={claimFocus} />
           </div>
           {products.hasNextPage ? (
             <div className="border-t border-neutral-200 p-3 dark:border-neutral-800">
@@ -295,13 +313,27 @@ export function ProductsPage() {
       )}
 
       {adding ? (
-        <AddProductDrawer presetId={presetId} onClose={closeDrawer} onCreated={onCreated} />
+        <AddProductDrawer
+          presetId={presetId}
+          onClose={closeDrawer}
+          onCreated={onCreated}
+          returnFocus={returnFocus}
+        />
       ) : null}
     </>
   );
 }
 
-function ProductTable({ items }: { items: ProductListItem[] }) {
+function ProductTable({
+  items,
+  focusRowId,
+  claimFocus,
+}: {
+  items: ProductListItem[];
+  /** The row to focus as it mounts (G10); the page decides which from its data. */
+  focusRowId: string | null;
+  claimFocus: (element: HTMLAnchorElement | null) => void;
+}) {
   const th = `px-4 py-2 text-left text-xs font-semibold ${muted}`;
   return (
     <table aria-label="Products" className="w-full min-w-[44rem] text-sm">
@@ -337,6 +369,7 @@ function ProductTable({ items }: { items: ProductListItem[] }) {
                 <div className="min-w-0">
                   <Link
                     id={`product-row-${p.id}`}
+                    ref={p.id === focusRowId ? claimFocus : undefined}
                     to={`/catalog/products/${p.id}`}
                     className={`${tapTarget} rounded-sm font-medium underline-offset-2 hover:underline ${focusRing}`}
                   >
@@ -392,10 +425,13 @@ function ProductTable({ items }: { items: ProductListItem[] }) {
 }
 
 function AddProductDrawer({
+  returnFocus,
   presetId,
   onClose,
   onCreated,
 }: {
+  /** Set to "caller" by the page, which focuses the new row itself (G10). */
+  returnFocus: RefObject<FocusOnClose>;
   presetId: string | undefined;
   onClose: () => void;
   onCreated: (product: Product, pageNote?: string) => void;
@@ -412,6 +448,7 @@ function AddProductDrawer({
         thing="product"
         dirty={false}
         onClose={onClose}
+        returnFocus={returnFocus}
         formId="add-product"
         primaryLabel="Add product"
         busy
@@ -427,6 +464,7 @@ function AddProductDrawer({
       initialIngredient={presetSummary ? { kind: "existing", ingredient: presetSummary } : null}
       onClose={onClose}
       onCreated={onCreated}
+      returnFocus={returnFocus}
     />
   );
 }
@@ -435,10 +473,13 @@ function AddProductForm({
   initialIngredient,
   onClose,
   onCreated,
+  returnFocus,
 }: {
   initialIngredient: IngredientChoice | null;
   onClose: () => void;
   onCreated: (product: Product, pageNote?: string) => void;
+  /** Set to "caller" by the page, which focuses the new row itself (G10). */
+  returnFocus: RefObject<FocusOnClose>;
 }) {
   const create = useCreateProduct();
   const units = useUnits();
@@ -544,6 +585,7 @@ function AddProductForm({
     <Drawer
       title="Add product"
       thing="product"
+      returnFocus={returnFocus}
       dirty={dirty}
       onClose={onClose}
       formId="add-product"

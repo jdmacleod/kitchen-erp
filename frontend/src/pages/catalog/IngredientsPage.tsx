@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type RefObject } from "react";
 import { Link, useSearchParams } from "react-router";
 import {
   BRIDGE_SOURCES,
@@ -34,6 +34,7 @@ import {
 } from "../../components/catalog/NewIngredientFields";
 import { UsdaSuggestions, type QueuedMeasure } from "../../components/catalog/UsdaSuggestions";
 import { CategoryChip } from "../../components/CategoryChip";
+import { type FocusOnClose } from "../../components/Dialog";
 import { Drawer } from "../../components/Drawer";
 import { useNotice, type NoticeData } from "../../components/Notice";
 import {
@@ -84,15 +85,33 @@ export function IngredientsPage() {
   const linkSummary = useLinkSummary();
 
   const notice = useNotice();
+  // G10: focus the new row when it is in the list; otherwise the Notice links to
+  // it. Whether it is in the list comes from the refetched data, and the focus
+  // itself from the row's own ref, which React runs when the element is in the
+  // DOM -- neither depends on the order the two arrive in.
+  const [focusRowId, setFocusRowId] = useState<string | null>(null);
+  const claimFocus = useCallback((element: HTMLAnchorElement | null) => {
+    if (!element) return;
+    element.focus();
+    setFocusRowId(null);
+  }, []);
+  // The drawer's cleanup is a passive effect, so it runs after the row's ref
+  // attaches; without this it would take focus straight back to "Add ingredient"
+  // (`useModal`). Either the row or the Notice's action always takes focus.
+  const returnFocus = useRef<FocusOnClose>(true);
+
   const onCreated = async (ingredient: Ingredient, message: NoticeData) => {
+    returnFocus.current = "caller";
     setAdding(false);
-    await list.refetch();
-    // G10: focus the new row when it is in the list; otherwise the Notice links to it.
-    requestAnimationFrame(() => {
-      const row = document.getElementById(`ingredient-row-${ingredient.id}`);
-      if (row && message.tone === "success") row.focus();
-      else notice.show({ ...message, focusAction: true });
-    });
+    const { data } = await list.refetch();
+    const inList = (data?.pages.flatMap((page) => page.items) ?? []).some(
+      (i) => i.id === ingredient.id,
+    );
+    if (inList && message.tone === "success") {
+      setFocusRowId(ingredient.id);
+      return;
+    }
+    notice.show({ ...message, focusAction: true });
   };
 
   return (
@@ -182,7 +201,11 @@ export function IngredientsPage() {
             className="divide-y divide-neutral-200 dark:divide-neutral-800"
           >
             {items.map((i) => (
-              <IngredientRow key={i.id} ingredient={i} />
+              <IngredientRow
+                key={i.id}
+                ingredient={i}
+                claimFocus={i.id === focusRowId ? claimFocus : undefined}
+              />
             ))}
           </ul>
           {list.hasNextPage ? (
@@ -200,17 +223,29 @@ export function IngredientsPage() {
       )}
 
       {adding ? (
-        <AddIngredientDrawer onClose={() => setAdding(false)} onCreated={onCreated} />
+        <AddIngredientDrawer
+          onClose={() => setAdding(false)}
+          onCreated={onCreated}
+          returnFocus={returnFocus}
+        />
       ) : null}
     </>
   );
 }
 
-function IngredientRow({ ingredient }: { ingredient: Ingredient }) {
+function IngredientRow({
+  ingredient,
+  claimFocus,
+}: {
+  ingredient: Ingredient;
+  /** Present on the row the page has just created, which focuses as it mounts (G10). */
+  claimFocus?: (element: HTMLAnchorElement | null) => void;
+}) {
   return (
     <li className="flex flex-wrap items-center justify-between gap-2 py-2">
       <Link
         id={`ingredient-row-${ingredient.id}`}
+        ref={claimFocus}
         to={`/catalog/ingredients/${ingredient.id}`}
         className={`${tapTarget} rounded-md font-medium underline-offset-2 hover:underline ${focusRing}`}
       >
@@ -250,10 +285,17 @@ export function AddIngredientDrawer({
   onClose,
   onCreated,
   initialName = "",
+  returnFocus,
 }: {
   onClose: () => void;
   onCreated: (ingredient: Ingredient, notice: NoticeData) => void;
   initialName?: string;
+  /**
+   * Set to "caller" by a page that focuses the new row itself (G10). Absent
+   * where the drawer is opened from a picker, which wants focus back on the
+   * field it was opened from.
+   */
+  returnFocus?: RefObject<FocusOnClose>;
 }) {
   const create = useCreateIngredient();
   const [form, setForm] = useState(emptyForm);
@@ -337,6 +379,7 @@ export function AddIngredientDrawer({
 
   return (
     <Drawer
+      returnFocus={returnFocus}
       title="Add ingredient"
       thing="ingredient"
       dirty={dirty}
