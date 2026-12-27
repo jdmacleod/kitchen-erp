@@ -1,5 +1,5 @@
-import { useId, useRef, useState, type ReactNode } from "react";
-import { useModal } from "./Dialog";
+import { useId, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useModal, type FocusOnClose } from "./Dialog";
 import { Button, sectionHeading } from "./ui";
 
 interface DrawerProps {
@@ -23,6 +23,12 @@ interface DrawerProps {
    * the footer offers only Close, never buttons that cannot work.
    */
   actions?: boolean;
+  /**
+   * Where focus goes when the drawer closes. A page that focuses the row it has
+   * just created sets this to `"caller"` before closing, so this drawer's
+   * cleanup does not take focus straight back off it (`useModal`).
+   */
+  returnFocus?: RefObject<FocusOnClose>;
   children: ReactNode;
 }
 
@@ -46,6 +52,7 @@ export function Drawer({
   primaryDisabled = false,
   secondaryAction,
   actions = true,
+  returnFocus,
   children,
 }: DrawerProps) {
   const titleId = useId();
@@ -54,12 +61,15 @@ export function Drawer({
   const [asking, setAsking] = useState(false);
 
   const requestClose = () => {
-    if (!dirty) return onClose();
+    if (!dirty) {
+      onClose();
+      return;
+    }
     setAsking(true);
     // After the bar renders.
     queueMicrotask(() => keepEditing.current?.focus());
   };
-  useModal(panel, true, requestClose);
+  useModal(panel, true, requestClose, undefined, returnFocus);
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end">
