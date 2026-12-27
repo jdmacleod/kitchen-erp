@@ -228,6 +228,47 @@ describe("products", () => {
       screen.queryByRole("button", { name: "Confirm density override" }),
     ).not.toBeInTheDocument();
   });
+  // Greptile P1 on #564: `returnFocus.current = "caller"` is set when a product
+  // is created, and a drawer opened afterwards must not inherit it -- otherwise
+  // Cancel and Escape focus nothing at all, because `useModal` skips restoring
+  // the opener and a dismissal focuses nothing itself.
+  it("returns focus to the opener when a drawer is dismissed after a create", async () => {
+    let products: Product[] = [];
+    const created: Product = {
+      ...flourProduct,
+      id: "0192a1b2-3c4d-7e5f-8a6b-1c2d3e4f5d09",
+      name: "Rolled Oats",
+    };
+    mockApi({
+      ...baseRoutes(() => products),
+      "POST /products": () => {
+        products = [created];
+        return jsonResponse(201, created);
+      },
+    });
+    const user = userEvent.setup();
+    renderApp("/catalog/products");
+
+    // Create one, which hands focus to the new row.
+    const form = await openAddDrawer(user);
+    await user.type(within(form).getByRole("combobox", { name: "Ingredient" }), "rolled oats");
+    await user.click(await within(form).findByRole("option", { name: /Create new ingredient/ }));
+    await user.type(within(form).getByLabelText("Name"), "Rolled Oats");
+    await user.type(within(form).getByLabelText("Pack quantity"), "1");
+    await user.selectOptions(within(form).getByLabelText("Pack unit"), "kg");
+    await user.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Add product" }),
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    // Now open it again and dismiss: focus belongs back on the button.
+    const addButton = screen.getAllByRole("button", { name: "Add product" })[0];
+    await user.click(addButton);
+    await screen.findByRole("dialog", { name: "Add product" });
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(addButton).toHaveFocus());
+  });
 });
 
 describe("a pasted page with the lookup helper (2M)", () => {
