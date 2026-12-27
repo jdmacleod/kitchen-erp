@@ -71,11 +71,6 @@
       "count": 1
     }
   },
-  "src/components/Drawer.tsx": {
-    "@typescript-eslint/no-confusing-void-expression": {
-      "count": 1
-    }
-  },
   "src/components/Notice.tsx": {
     "@typescript-eslint/no-empty-function": {
       "count": 2
@@ -790,9 +785,6 @@
     }
   },
   "src/pages/geo/VendorsPage.tsx": {
-    "@typescript-eslint/no-deprecated": {
-      "count": 1
-    },
     "@typescript-eslint/no-misused-promises": {
       "count": 1
     },
