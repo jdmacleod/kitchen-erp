@@ -31,6 +31,10 @@ x-e2e-env: &e2e-env
   ENABLE_OVERPASS: "false"
   ENABLE_NOMINATIM: "false"
   HOUSEHOLD_TIMEZONE: America/Los_Angeles
+  # Never: an e2e run must not be able to store its own database as the
+  # household's backup of the night, which would also make the real run skip
+  # the slot as already filled.
+  BACKUP_ENABLED: "false"
   RECEIPT_DATE_ORDER: MDY
   CURRENCY: USD
   UNIT_DISPLAY: us
@@ -88,6 +92,13 @@ services:
     volumes: !override
       - e2e-data:/data
       - ./examples/recipes:/data/recipes:ro
+
+  backup:
+    # Not merely off by profile: a profile can be asked for. This stack's backup
+    # service can never run and can never see ./data or the household's drive.
+    profiles: !override ["never"]
+    environment: *e2e-env
+    volumes: !override []
 
   web:
     volumes: !override

@@ -14,6 +14,7 @@ import typer
 from alembic.config import Config
 
 from alembic import command, util
+from app.cli_backups import register as _register_backup_commands
 from app.cli_flyers import flyers_cli
 from app.cli_naming import naming_cli
 from app.cli_osm import osm_cli
@@ -36,6 +37,7 @@ cli.add_typer(naming_cli, name="naming")  # `kerp naming …` lives in app/cli_n
 cli.add_typer(osm_cli, name="osm")  # `kerp osm …` lives in app/cli_osm.py
 cli.add_typer(receipts_cli, name="receipts")  # `kerp receipts …`: app/cli_receipts.py
 cli.add_typer(flyers_cli, name="flyers")  # `kerp flyers …`: app/cli_flyers.py
+_register_backup_commands(cli)  # `kerp backup`, `restore`, `backup-nightly`, `backup-drill`
 
 _BACKEND_ROOT = Path(__file__).resolve().parent.parent
 
@@ -912,64 +914,6 @@ def recompute_costs() -> None:
 
     asyncio.run(_run())
 
-
-OUT_OPTION = typer.Option(..., "--out", file_okay=False, resolve_path=True)
-FROM_OPTION = typer.Option(..., "--from", exists=True, file_okay=False, resolve_path=True)
-FORCE_OPTION = typer.Option(False, "--force", help="overwrite a non-empty database")
-
-
-BACKUP_FORCE = typer.Option(False, "--force", help="replace a backup already in the directory")
-
-
-@cli.command()
-def backup(out: Path = OUT_OPTION, force: bool = BACKUP_FORCE) -> None:
-    """Write a database dump, the receipt images, and a manifest to a directory."""
-    from app.core.db import dispose_engine, get_sessionmaker
-    from app.core.errors import ApiError
-    from app.services.backup import backup as _backup
-
-    async def _run() -> None:
-        async with get_sessionmaker()() as db:
-            try:
-                manifest = await _backup(db, out, force=force)
-            except ApiError as exc:
-                typer.echo(f"error: {exc.message}", err=True)
-                raise typer.Exit(code=1) from exc
-        await dispose_engine()
-        typer.echo(
-            f"backup written to {out}: {manifest['counts']}, "
-            f"{len(manifest['receipts'])} receipt image(s) and "
-            f"{len(manifest['media'])} photo file(s)"
-        )
-
-    asyncio.run(_run())
-
-
-@cli.command()
-def restore(src: Path = FROM_OPTION, force: bool = FORCE_OPTION) -> None:
-    """Restore a backup directory into this deployment."""
-    from app.core.db import dispose_engine, get_sessionmaker
-    from app.core.errors import ApiError
-    from app.services.backup import restore as _restore
-
-    async def _run() -> None:
-        async with get_sessionmaker()() as db:
-            try:
-                result = await _restore(db, src, force=force)
-            except ApiError as exc:
-                typer.echo(f"error: {exc.message}", err=True)
-                raise typer.Exit(code=1) from exc
-        await dispose_engine()
-        typer.echo(
-            f"restored {result['counts']}, {result['restored_receipts']} receipt image(s) "
-            f"and {result['restored_media']} photo file(s)"
-        )
-        for path in result["media_mismatches"]:
-            typer.echo(f"hash mismatch: media/{path}", err=True)
-        if result["media_mismatches"]:
-            raise typer.Exit(code=1)
-
-    asyncio.run(_run())
 
 
 MATCH_AS = typer.Option(..., "--as", help="email of the user recorded as resolving the lines")

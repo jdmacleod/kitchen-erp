@@ -13,6 +13,10 @@ BUILD_VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || ech
 export BUILD_COMMIT
 export BUILD_VERSION
 
+# Whether `make up` starts the backup service, read from .env the way
+# ROUTING_BBOX is: the shell running make does not see .env by itself.
+BACKUP_ENABLED ?= $(shell grep -E '^BACKUP_ENABLED=' .env 2>/dev/null | cut -d= -f2- | tr -d '[:space:]')
+
 help:  ## Show this help
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-22s %s\n", $$1, $$2}'
 
@@ -29,6 +33,12 @@ up:  ## Start the stack with build identity baked in, then migrate (use this, no
 	@# The api does not migrate on start: until it does, health reports "failed" and pages
 	@# that read new tables answer 500. `kerp migrate` is a no-op when already at head.
 	@for i in $$(seq 1 30); do docker compose exec -T api kerp migrate && exit 0; sleep 2; done; echo "migrate never succeeded: see docker compose logs api" >&2; exit 1
+	@# Backups last and separately: binding a backup drive that is not mounted
+	@# fails to start the service, and an unplugged drive must never fail a deploy.
+	@if [ "$(BACKUP_ENABLED)" = "true" ]; then \
+		docker compose --profile backup up -d backup \
+		|| echo "Backups not started: backup drive not mounted (see docs/operations.md)"; \
+	fi
 	@echo "built $(BUILD_VERSION) ($(BUILD_COMMIT))"
 
 down:  ## Stop the stack (and Ollama or OSRM, if started with their profiles); data is kept
@@ -79,6 +89,14 @@ routing-prepare:  ## Build the OSRM graph under data/routing/ from region.osm.pb
 
 check-compose-env:  ## Every documented setting must reach a container
 	$(PY) -m tools.check_compose_env
+
+backup-now:  ## Run one nightly backup pass now (needs the backup drive and the api image)
+	@docker image inspect kitchen-erp-api >/dev/null 2>&1 || { echo "run \`make up\` first: the api image does not exist yet" >&2; exit 1; }
+	docker compose --profile backup run --rm backup kerp backup-nightly --once
+
+backup-drill:  ## Restore the newest backup into a throwaway database and verify it
+	@docker image inspect kitchen-erp-api >/dev/null 2>&1 || { echo "run \`make up\` first: the api image does not exist yet" >&2; exit 1; }
+	docker compose --profile backup run --rm backup kerp backup-drill
 
 check-pii:  ## Scan the working tree for personal data
 	$(PY) -m tools.scan_pii

@@ -62,6 +62,14 @@ services:
       - demo-data:/data
       - ./examples/recipes:/data/recipes:ro
 
+  backup:
+    # The demo is for strangers' eyes and runs on shared hosts: its backup
+    # service can never run, and never binds ./data or the household's drive.
+    profiles: !override ["never"]
+    environment:
+      BACKUP_ENABLED: "false"
+    volumes: !override []
+
   web:
     volumes: !override
       - demo-tiles:/tiles:ro

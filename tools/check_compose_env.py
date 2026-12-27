@@ -42,6 +42,8 @@ NOT_FORWARDED = {
     "RECIPES_PATH": "a host path compose mounts; the container sees /data/recipes",
     "ROUTING_BBOX": "read by `make routing-prepare` on the host to clip the extract; "
     "the application never sees a bounding box (17, 4B)",
+    "BACKUP_PATH": "a host path compose binds; the container sees only /backups, so the "
+    "backup drive's real name never reaches the application or a database row",
 }
 
 VARIABLE = re.compile(r"\$\{([A-Z0-9_]+)")
@@ -82,17 +84,47 @@ def forwarded_variables() -> set[str]:
     return found
 
 
+# The e2e and demo stacks must not be able to run a backup: an e2e run would
+# otherwise store its own throwaway database as the household's backup for the
+# night, and the real nightly run would then skip that slot as already filled.
+# Each stack has to neuter the service three ways, and `!override` matters:
+# compose MERGES `profiles`, so without it `--profile backup` would still start
+# the service in those stacks.
+BACKUP_ISOLATION = (
+    ('profiles: !override ["never"]', "the backup service must be unreachable by any profile"),
+    ("volumes: !override []", "it must bind neither ./data nor the household's backup drive"),
+    ('BACKUP_ENABLED: "false"', "backups must be off even if the service is somehow started"),
+)
+ISOLATED_STACKS = ("compose.e2e.yaml", "compose.demo.yaml")
+
+
+def backup_isolation_faults() -> list[str]:
+    """Stacks that do not fully neuter the backup service, with what is missing."""
+    faults = []
+    for name in ISOLATED_STACKS:
+        path = REPO_ROOT / name
+        if not path.is_file():
+            continue
+        text = path.read_text(encoding="utf-8")
+        for needle, why in BACKUP_ISOLATION:
+            if needle not in text:
+                faults.append(f"{name}: missing `{needle}` — {why}")
+    return faults
+
+
 def main() -> int:
     documented = documented_settings()
     forwarded = forwarded_variables()
 
     orphaned = [n for n in documented if n not in forwarded and n not in NOT_FORWARDED]
     stale = sorted(n for n in NOT_FORWARDED if n not in documented)
+    faults = backup_isolation_faults()
 
-    if not orphaned and not stale:
+    if not orphaned and not stale and not faults:
         print(
             f"check_compose_env: {len(documented)} documented setting(s) reach a container "
-            f"({len(NOT_FORWARDED)} host-only, by design)"
+            f"({len(NOT_FORWARDED)} host-only, by design); "
+            f"{len(ISOLATED_STACKS)} stack(s) cannot run a backup"
         )
         return 0
 
@@ -117,6 +149,14 @@ def main() -> int:
         )
         for name in stale:
             print(f"  {name}", file=sys.stderr)
+    if faults:
+        print(
+            f"\ncheck_compose_env: {len(faults)} stack(s) could run a backup that reaches "
+            "household data:",
+            file=sys.stderr,
+        )
+        for fault in faults:
+            print(f"  {fault}", file=sys.stderr)
     return 1
 
 

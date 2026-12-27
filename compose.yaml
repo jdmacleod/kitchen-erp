@@ -18,6 +18,10 @@ services:
       - "127.0.0.1:${DB_PORT:-5433}:5432"
 
   api:
+    # Named so the worker and the backup service reuse this exact image instead
+    # of building their own: one build, one `kerp --version` identity, and no
+    # second image on a near-full disk.
+    image: kitchen-erp-api
     build:
       context: ./backend
       # Compose has NO command substitution: these resolve only from the
@@ -80,6 +84,13 @@ services:
       PLAN_CANDIDATE_RADIUS_KM: ${PLAN_CANDIDATE_RADIUS_KM:-25}
       PLAN_MAX_CANDIDATES: ${PLAN_MAX_CANDIDATES:-15}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      # Nightly backups (docs/operations.md). BACKUP_PATH is NOT here: it is the
+      # host's mount point, read by the bind below, so the container only ever
+      # sees /backups and the drive's real name stays out of the application.
+      BACKUP_ENABLED: ${BACKUP_ENABLED:-false}
+      BACKUP_AT: ${BACKUP_AT:-03:30}
+      BACKUP_KEEP: ${BACKUP_KEEP:-7}
+      DISK_WARN_GB: ${DISK_WARN_GB:-5}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
     volumes:
       - ./data:/data
@@ -95,17 +106,45 @@ services:
       - "host.docker.internal:host-gateway"
 
   worker:
-    build:
-      context: ./backend
-      # Same image contents as api, built separately; without these the worker
-      # would report a different identity than the API from `kerp --version`.
-      args: *build-args
+    # The api image, not a second build of it: `make up` builds api first, so
+    # the worker reports the same `kerp --version` by construction rather than
+    # by keeping two sets of build args in step.
+    image: kitchen-erp-api
+    pull_policy: never
     command: ["kerp", "worker"]
     environment: *app-env
     volumes:
       - ./data:/data
       - ${RECIPES_PATH:-./data/recipes}:/data/recipes:ro
       - ./data/plugins:/plugins:ro   # private retailer adapters (04, 2M); empty is fine
+    depends_on:
+      db:
+        condition: service_healthy
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  backup:
+    # Off unless the `backup` profile is asked for, so a deployment with no
+    # backup drive comes up untouched. `make up` starts it in a separate final
+    # step only when BACKUP_ENABLED=true, and tolerates it failing: an unplugged
+    # drive must never fail a deploy (docs/operations.md).
+    image: kitchen-erp-api
+    pull_policy: never
+    profiles: ["backup"]
+    command: ["kerp", "backup-nightly"]
+    environment: *app-env
+    # A pass that dies takes the schedule with it; come back and wait for the
+    # next night rather than leaving the household without backups until someone
+    # notices.
+    restart: unless-stopped
+    volumes:
+      # Read-only: a backup copies receipts and photos out, and must never be
+      # able to write over them.
+      - ./data:/data:ro
+      # The host's backup drive. Binding a path that is not mounted fails to
+      # create anything and the service simply does not start, which is why
+      # `make up` runs this step last and separately.
+      - ${BACKUP_PATH:-./backups}:/backups
     depends_on:
       db:
         condition: service_healthy
