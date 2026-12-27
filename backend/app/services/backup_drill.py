@@ -146,6 +146,9 @@ async def _smoke(url: str) -> str | None:
     """
     app = urlsplit(get_settings().database_url)
     drill = urlsplit(url)
+    # The raw components, not re-quoted: urlsplit does not percent-decode, so
+    # these are still encoded exactly as the configured URL had them. Quoting
+    # again would turn %40 into %2540.
     host = f"{app.username}:{app.password}@{drill.hostname}"
     if drill.port:
         host = f"{host}:{drill.port}"
