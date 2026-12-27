@@ -82,8 +82,8 @@ from app.services.packs import CTX as _CTX
 from app.services.packs import money as _money
 from app.services.pricebook_views import stale_after_days
 from app.services.recipe_cost_lines import (
-    _FOUR,
     BASES,
+    FOUR,
     Basis,
     LineCost,
     OfferPrice,
@@ -374,7 +374,7 @@ def _total(out: Costing, recipe: Recipe) -> None:
         if consumed > 0:
             unconfirmed = sum((c.consumed_cost for c in priced if c.unconfirmed), Decimal(0))
             out.unconfirmed_share = _CTX.divide(unconfirmed, consumed).quantize(
-                _FOUR, rounding=ROUND_HALF_EVEN
+                FOUR, rounding=ROUND_HALF_EVEN
             )
     if posted:
         (
@@ -386,7 +386,7 @@ def _total(out: Costing, recipe: Recipe) -> None:
         whole = consumed + out.posted_consumed_cost
         if whole > 0:
             out.posted_share = _CTX.divide(out.posted_consumed_cost, whole).quantize(
-                _FOUR, rounding=ROUND_HALF_EVEN
+                FOUR, rounding=ROUND_HALF_EVEN
             )
 
 
