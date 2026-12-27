@@ -1,8 +1,9 @@
 # 19 — Phase 6: Receipt Capture on iPhone
 
 **Status: draft, 2026-12-27. Not approved for implementation.** The points that
-need a ruling are listed at the end (R1–R8); the text below is written as if each
-recommendation were taken.
+need a ruling are listed at the end; R1, R3, R5 and R7 were settled on
+2026-12-27. The text below is written as if each remaining recommendation were
+taken.
 
 Paper receipts have to travel home uncrumpled before they can be photographed.
 This phase removes that trip. An iPhone app scans the receipt at the store, names
@@ -14,11 +15,14 @@ The app is a camera, a filing drawer and a courier. It recognises no text, runs
 no model and reads no prices. This narrows the Phase 6 sketch in
 `05-later-phase-design-notes.md`, which had on-device text recognition, manual
 purchases, shelf prices, barcode scanning and creating stores from the phone.
-Those are deferred, not dropped (see "Out of scope").
+Those are deferred, not dropped (see "Out of scope"). One part returns in a
+smaller form: at a store the system does not know, the phone supplies where it
+is, and the server proposes the new store for a person to accept.
 
 Sub-phases: **6A** the server's side, **6B** scanning, naming and keeping
-receipts with no server at all, **6C** syncing. 6A and 6B can be built in either
-order; 6C needs both.
+receipts with no server at all, **6C** syncing, **6D** new stores. 6A and 6B can
+be built in either order; 6C needs both, and 6D comes last. Nothing starts until
+nightly backups are running (#551; R1).
 
 ## What exists, and what gets in the way
 
@@ -34,6 +38,11 @@ order; 6C needs both.
 - There is no token scope for capture: the phone would need full access.
 - `GET /vendor-locations` is paged and has no way to ask "has anything changed?".
 - No file name is kept, by the ruling on #457.
+- A receipt from an unknown store reaches review with no store. A person then
+  makes the vendor and its location by dropping a pin on the map, and returns to
+  the receipt to choose it. Yet the header stage has usually read the store's
+  name, address, phone and store number already, and the server can look up
+  shops in its own map extract with no network (`services/place_search.py`).
 - The default deployment is plain HTTP on the home network.
 
 ## Decisions
@@ -47,6 +56,8 @@ order; 6C needs both.
   the paper.
 - **GPS stays on the phone.** Location is compared with the saved store list on
   the device. Only the resulting store id is sent; `lat` and `lon` are left out.
+  The one exception is a store the person marks as new (6D): its position is
+  what is being reported.
 - **One receipt is one image.** The app joins a receipt's pages top to bottom
   into a single JPEG. Joining is layout, not reading.
 - **A scan's bytes never change once saved.** They are encoded once, hashed and
@@ -142,7 +153,9 @@ saving without touching it leaves it `nearby`. The date in the name can be
 changed for an old receipt; it changes only the label.
 
 **Keeping.** Scans live in the app's own storage with complete file protection,
-excluded from device backups (R5), never in Photos. Each has one state, in words:
+excluded from device backups so they never reach iCloud (R5), and never in
+Photos. A phone lost before it syncs therefore loses those receipts, which is
+why the count of unsynced ones is always in view. Each has one state, in words:
 
 | State | Meaning |
 |---|---|
@@ -170,7 +183,8 @@ A receipt on the server is removed from the phone after 30 days (R4).
 **When.** The app syncs when it is opened, after a scan, and on "Sync now". It
 also asks iOS for background refreshes. iOS decides whether and when those run,
 so the app never promises them: receipts may wait until it is next opened, and
-the icon's badge counts those still only on the phone (R3).
+the icon's badge counts those still only on the phone. "Always" location, to wake
+the app on arriving home, is not asked for (R3).
 
 **How.** Say `hello` and check the answer; refresh the store list; then send
 receipts oldest first, one at a time, through a background `URLSession` so an
@@ -210,6 +224,102 @@ this device only.
 - **6C.7** A store added on the web can be suggested on the phone after the next sync.
 - **6C.8** No receipt that is only on the phone is ever removed automatically.
 
+## 6D — New stores
+
+The aim is that a first visit to a store costs one tap at the store and one
+accept at home, with nothing typed, and that later visits cost neither.
+
+**On the phone.** When no known store fits, the save screen offers "New store"
+beside the nearest ones; it is also in the store picker, for a new shop next door
+to a known one. Tapping it records, with the scan:
+
+| Kept | Why |
+|---|---|
+| An id made on the phone | Ties several receipts, and retries, to one new store |
+| Position, its accuracy and the time | Where to put the pin |
+| A name, optional | Shown in the label; blank is fine, because the receipt prints it |
+
+The tap is deliberate and never assumed. Without it, a receipt scanned on the
+kitchen table would report the kitchen as a shop. With no usable fix, "New store"
+still works and the pin is placed at review.
+
+Until it is accepted, the phone treats the new store as one of its own: a second
+visit within range suggests it, so a week away from home makes one proposal, not
+several. Unnamed, it reads `2026-12-27-new-store`.
+
+**Sync.** `POST /receipts` takes `new_store_id`, `new_store_name`, `lat`, `lon`
+and `accuracy_m` in place of `store_id`; sending both is refused. The position is
+kept on the proposal, not on the receipt, so it cannot score as nearness to the
+shop next door.
+
+**The proposal.** Once the header has been read, the server fills in a proposed
+store. Each value shows where it came from:
+
+| Field | First choice | Otherwise |
+|---|---|---|
+| Name | The person's, then the name printed on the receipt | The map's |
+| Address, phone | Printed on the receipt | OpenStreetMap, when enabled |
+| Store number | Printed; saved so that later receipts match by it | Blank |
+| Pin | A shop of a like name in the map extract, near the position | The phone's position |
+| Kind | From the map's or OpenStreetMap's kind of shop | Independent |
+| Opening hours, website | OpenStreetMap, when enabled | Blank |
+| Kitchen | The nearest | — |
+
+The map extract is local and needs no network. Overpass is asked only when the
+household has turned it on, as today. Apple's place search is not used: it would
+send the position to Apple, and its terms for keeping results are unclear.
+Printed text is untrusted, like all receipt text: it is checked as the edit form
+checks it.
+
+**Known after all.** Before proposing, the server looks for what it already has:
+
+- The printed store number, or a phone only one branch has, belongs to a known
+  location: the receipt is filed there and nothing is proposed.
+- The name matches a known vendor: the proposal is a new location of that vendor,
+  not a second vendor.
+- A location of a like name lies within 150 m: the proposal leads with "This is
+  {store}", and creating a new one is the second choice.
+
+**Review.** Proposals are one inbox row, "New stores". Each opens on a form
+already filled in, with the receipt's top beside it and the pin on a small map.
+"Add store" creates the vendor if needed and its location in one transaction, and
+sets the store on every receipt of that proposal whose draft has none, with the
+same effects as choosing a store in review. It is private (`publishable` false).
+"This is {store}" files the receipts there instead. "Not a store" closes the
+proposal. A receipt never waits for any of this: it can be reviewed and given a
+store by hand at any time, and its proposal then closes if no other receipt needs
+it. No vendor or location is written without that click (non-negotiable 8).
+
+When a proposal is decided, its copy of the phone's position is erased.
+
+**Back to the phone.** The store list names the phone's id beside the location it
+became. At the next sync the phone swaps its own entry for the real one, renames
+the receipts it still holds, and suggests the store by itself from then on.
+
+**Data.** `store_proposal` holds the phone's id (unique per user), position,
+accuracy, proposed fields with their sources, status (`waiting`, `ready`,
+`accepted`, `matched`, `dismissed`), the resulting location, and who decided.
+`receipt_document` gains a nullable link to it. It is a table of its own because
+`vendor_suggestion` proposes single fields for vendors that already exist. The
+migration is reversible.
+
+### Acceptance criteria
+
+- **6D.1** At an unknown store, offline, "New store" and Save are enough to keep the receipt; no typing is required.
+- **6D.2** After sync and reading, a fixture receipt with a printed name, address, phone and store number gives a proposal with all four, each with its source.
+- **6D.3** One accept creates the vendor and location and sets the store on every draft of that proposal; a failure part way creates nothing.
+- **6D.4** Three offline receipts from one new store give one proposal; retries add none.
+- **6D.5** A new branch of a known vendor is proposed as a location of that vendor.
+- **6D.6** A printed store number of a known location files the receipt there, with no proposal.
+- **6D.7** A new store 40 m from a known one is not filed under the known one.
+- **6D.8** The next receipt from an accepted store is matched by its printed store number, from the phone or the web.
+- **6D.9** With Overpass off, the whole path makes no outbound request; with no map extract either, the proposal still forms from the receipt and the position.
+- **6D.10** With no fix, the proposal asks for a pin and cannot be accepted without one.
+- **6D.11** A receipt whose header cannot be read still gives a proposal, with the position and any typed name.
+- **6D.12** Receipt text holding an instruction or markup is shown as plain text and changes nothing else.
+- **6D.13** After a decision the phone's position is gone from the proposal.
+- **6D.14** After the next sync, the phone suggests the accepted store by name.
+
 ## Building and testing
 
 - The app lives in `ios/` in this repository, so the contract and its client
@@ -231,25 +341,34 @@ this device only.
 ## Out of scope
 
 Text recognition or models on the phone; barcode scanning; shelf prices and
-prices from photos; scanning items while shopping; manual purchases; creating
-stores from the phone; review, lists, trips and recipes; syncing away from home;
+prices from photos; scanning items while shopping; manual purchases; accepting or
+editing stores on the phone; proposing stores for receipts uploaded on the web,
+which carry no position; review, lists, trips and recipes; syncing away from home;
 Android, iPad and Watch layouts; and App Store distribution. Capture comes first,
 and its use decides which of these is worth specifying next.
 
 ## Is it working?
 
-After four weeks, look at three things, as counts only: the share of new receipts
-that came from the phone, the share whose suggested store was kept in review, and
-the median days from scan to server. If most receipts still arrive another way,
+After four weeks, look at four things, as counts only: the share of new receipts
+that came from the phone, the share whose suggested store was kept in review, the
+median days from scan to server, and the share of new stores accepted without
+changing a field. If most receipts still arrive another way,
 find out why before adding features.
 
-## Rulings needed
+## Rulings
 
-- **R1 — When to build.** The December follow-ups plan puts Phase 6 out of scope and backups first (#551). *Recommendation:* approve this document now and start 6A after nightly backups are running.
+### Settled, 2026-12-27
+
+- **R1 — When to build.** After nightly backups are running (#551), because the paper is thrown away and the server's copy becomes the only one. This settles the order; the document itself still needs approval.
+- **R3 — Syncing without opening the app.** Best-effort background refresh and a badge. No "Always" location.
+- **R5 — Device backups.** Scans are excluded, accepting that a phone lost before syncing loses them.
+- **R7 — Signing.** A paid Apple developer account, so the app does not stop opening after 7 days.
+
+### Still needed
+
 - **R2 — Long receipts.** Join pages on the phone, or teach the server to read every page of a PDF. *Recommendation:* join on the phone; it needs no change to the readers.
-- **R3 — Syncing without opening the app.** Best-effort refresh and a badge, or also wake the app on arriving home, which needs "Always" location. *Recommendation:* the badge first.
 - **R4 — How long the phone keeps a sent receipt.** *Recommendation:* 30 days, which also covers a server problem until backups have proved themselves.
-- **R5 — Device backups.** Including scans protects unsent ones if the phone is lost, but may copy receipts to iCloud. *Recommendation:* exclude them, and keep the time before syncing short.
 - **R6 — Where the app lives.** `ios/` here, or a repository of its own. *Recommendation:* here.
-- **R7 — Signing.** Free signing expires after 7 days, which would strand unsent receipts behind an app that will not open. *Recommendation:* a paid developer account.
 - **R8 — When to throw the paper away.** *Recommendation:* the app says "On the server" and leaves the choice to the person.
+- **R9 — Reporting a new store.** One deliberate tap, or automatically whenever no known store is near. *Recommendation:* the tap; otherwise receipts scanned at home would propose the home as a store.
+- **R10 — Creating a new store.** One accept on the web, or created automatically when the receipt and the map agree. *Recommendation:* the accept. Creating it automatically would change non-negotiable 8, and a duplicate vendor splits its price history. Revisit when the share accepted unchanged is known.
