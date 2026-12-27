@@ -24,7 +24,8 @@ export type InboxKind =
   | "posted_prices"
   | "recipe"
   | "flyer_offers"
-  | "flyer_sources";
+  | "flyer_sources"
+  | "backups";
 
 export interface InboxItem {
   kind: InboxKind;

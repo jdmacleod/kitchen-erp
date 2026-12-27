@@ -75,6 +75,8 @@ docker compose exec api pytest -m llm   opt-in, needs a live model
 make fmt lint                         format, then lint backend, tools, frontend and e2e
 make types                            ty over the backend (advisory, never fails)
 make size                             file size limits; make size-report lists the biggest
+make backup-now                       one nightly backup pass now (needs the backup drive)
+make backup-drill                     restore the newest backup into a throwaway database
 ```
 
 On macOS, run Ollama natively on the host rather than in Docker, because containers cannot use the GPU there; set `OLLAMA_BASE_URL=http://host.docker.internal:11434`.

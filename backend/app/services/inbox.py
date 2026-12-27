@@ -31,6 +31,8 @@ Spec: docs/spec/09-information-architecture.md, "Unified inbox".
                      that resolve to no ingredient (07, 3C)
     flyer_offers     watched flyer offers to match (18, F13)         one aggregate row
     flyer_sources    a circular whose ad week went unread (18, U8)  source
+    backups          the backup check degraded for a reason other    one row
+                     than "not set up" (Part 1, d7)
 
 Receipts (and receipts being read again, 2S), product photos and product pages
 still being read are not items: they come back as ``reading`` so Home can show
@@ -637,7 +639,41 @@ async def _reading(db: AsyncSession) -> InboxReading:
 # who shopped can finish; then products and prices; then the catalog's backlog,
 # which is never done and would otherwise crowd the receipts out of a phone's
 # first screen. Oldest first within a group (amended 2026-11-12).
+async def _backups(db: AsyncSession) -> list[InboxItem]:
+    """The nightly backup needs a person: the drive is away, the disk is full, a
+    run failed (Part 1, d7).
+
+    An inbox row because nothing the system can do on its own fixes it, which is
+    the rule for what belongs here. "Not set up" is not a row: a deployment that
+    has deliberately no backup drive is not waiting on anybody. The reason comes
+    from the check's own summary, so the row and Settings never disagree, and the
+    recovery step is one sentence rather than a pointer to a document.
+    """
+    from app.services.health import check_backup
+
+    check = await check_backup(db)
+    if check.status == "ok":
+        return []
+    if (check.detail or {}).get("configured") is not True:
+        return []
+    return [
+        InboxItem(
+            kind="backups",
+            title="Backups need you",
+            detail=f"{check.summary}. Plug in the backup drive, then run make up on the host.",
+            action_label="Open system",
+            action_route="/settings/system",
+            # The row is about the state now, not about a past event: it clears
+            # when a backup succeeds, so it sorts as current.
+            created_at=datetime.now(UTC),
+        )
+    ]
+
+
 _GROUP: dict[str, int] = {
+    # Backups first: a drive that is away loses data every night it stays away,
+    # and no other row is about losing what is already recorded.
+    "backups": 0,
     "receipt": 0,
     "receipt_held": 0,
     "receipt_failed": 0,
@@ -673,6 +709,7 @@ _KINDS: list[tuple[str, Callable[[AsyncSession], Awaitable[list[InboxItem]]]]] =
     ("recipe", _recipes),
     ("flyer_offers", flyer_inbox.offers),
     ("flyer_sources", flyer_inbox.sources),
+    ("backups", _backups),
 ]
 
 
