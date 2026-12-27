@@ -355,6 +355,13 @@ async def check_disk(db: AsyncSession) -> Check:
     settings = get_settings()
     try:
         usage = shutil.disk_usage(settings.receipts_path)
+    except FileNotFoundError:
+        # No /data mounted: a test run or a bare checkout, where there is no
+        # receipts disk to report on and nothing for a person to do. Amber has to
+        # keep meaning "look now", so this is not it. A deployment always binds
+        # /data, and one that somehow did not would fail at the first upload,
+        # which says it far more plainly than a health check could.
+        return Check(status="ok", detail={"configured": False}, summary="not set up")
     except OSError as exc:
         return Check(
             status="degraded",

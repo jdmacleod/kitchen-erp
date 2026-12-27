@@ -290,3 +290,60 @@ async def test_a_hostname_the_lookup_refuses_leaves_health_answering(
 
 async def test_a_malformed_model_server_url_has_no_line():
     assert await health_service.model_server_address("not a url") is None
+
+
+async def test_disk_check_says_not_set_up_without_a_receipts_disk(
+    admin_client: httpx.AsyncClient, tmp_path, monkeypatch
+):
+    """No /data mounted is a test run or a bare checkout, not a disk to warn about.
+
+    This is the case CI itself is in: RECEIPTS_PATH defaults to /data/receipts,
+    which does not exist on the runner. Reporting degraded there would make
+    /health amber on every build and teach everyone to ignore amber. The path is
+    set here rather than relying on the runner's, so the test says what it means
+    on any machine.
+    """
+    monkeypatch.setattr(get_settings(), "receipts_path", str(tmp_path / "never-mounted"))
+    r = await admin_client.get("/api/v1/health")
+    assert r.status_code == 200
+    disk = r.json()["checks"]["disk"]
+    assert disk["status"] == "ok"
+    assert disk["summary"] == "not set up"
+    assert disk["detail"]["configured"] is False
+
+
+async def test_disk_check_reports_free_space_when_the_receipts_disk_is_there(
+    admin_client: httpx.AsyncClient, tmp_path, monkeypatch
+):
+    """With a receipts path, the summary names the free space and the database size."""
+    monkeypatch.setattr(get_settings(), "receipts_path", str(tmp_path))
+    monkeypatch.setattr(get_settings(), "disk_warn_gb", 0)  # never amber on a test machine
+    r = await admin_client.get("/api/v1/health")
+    disk = r.json()["checks"]["disk"]
+    assert disk["status"] == "ok"
+    assert "free on the receipts disk" in disk["summary"]
+    assert disk["detail"]["free_bytes"] > 0
+
+
+async def test_disk_check_turns_amber_under_the_threshold(
+    admin_client: httpx.AsyncClient, tmp_path, monkeypatch
+):
+    """Below DISK_WARN_GB it degrades and says what to do; it never fails."""
+    monkeypatch.setattr(get_settings(), "receipts_path", str(tmp_path))
+    # Larger than any disk a test runs on, so the threshold is certainly crossed.
+    monkeypatch.setattr(get_settings(), "disk_warn_gb", 1_000_000)
+    r = await admin_client.get("/api/v1/health")
+    # Still 200: a degraded optional check must not turn /health into a 503.
+    assert r.status_code == 200
+    disk = r.json()["checks"]["disk"]
+    assert disk["status"] == "degraded"
+    assert "free space, or lower DISK_WARN_GB" in disk["summary"]
+
+
+async def test_backup_check_says_not_set_up_when_disabled(admin_client: httpx.AsyncClient):
+    """Backups off is a choice, not a fault: ok, and nobody is waiting on anything."""
+    r = await admin_client.get("/api/v1/health")
+    backup = r.json()["checks"]["backup"]
+    assert backup["status"] == "ok"
+    assert backup["summary"] == "not set up"
+    assert backup["detail"]["configured"] is False
