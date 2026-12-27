@@ -1,6 +1,7 @@
 """Backup and restore round trip. Needs pg_dump/pg_restore (present in the api image)."""
 
 import shutil
+import subprocess
 from pathlib import Path
 
 import asyncpg
@@ -159,6 +160,10 @@ async def test_force_replaces_an_existing_backup(tmp_path, monkeypatch):
 
     def fake_dump(args, **kwargs):
         Path(args[args.index("--file") + 1]).write_bytes(b"second backup")
+        # What subprocess.run returns: `backup()` reads returncode so a failure
+        # can be reported with a redacted stderr tail rather than check=True
+        # raising with the whole command line, and the password, inside it.
+        return subprocess.CompletedProcess(args, 0, "", "")
 
     monkeypatch.setattr(backup_service.subprocess, "run", fake_dump)
     # Never copy the deployment's own receipts or photos into a test directory.
@@ -178,6 +183,7 @@ async def test_a_directory_without_a_manifest_is_used_as_is(tmp_path, monkeypatc
 
     def fake_dump(args, **kwargs):
         Path(args[args.index("--file") + 1]).write_bytes(b"dump")
+        return subprocess.CompletedProcess(args, 0, "", "")
 
     monkeypatch.setattr(backup_service.subprocess, "run", fake_dump)
     monkeypatch.setattr(backup_service, "receipt_files", lambda root: [])
