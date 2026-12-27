@@ -272,6 +272,17 @@ async def check_backup(db: AsyncSession) -> Check:
             .scalars()
             .all()
         )
+        # The newest good backup, found on its own rather than hoped for among the
+        # two newest rows: after two missed nights it is not in that window, and
+        # the summary would say "no backup yet" while a week-old one sat there.
+        newest_ok = (
+            await db.execute(
+                select(BackupRun)
+                .where(BackupRun.kind == "backup", BackupRun.status == "ok")
+                .order_by(BackupRun.finished_at.desc())
+                .limit(1)
+            )
+        ).scalar_one_or_none()
         drill = (
             await db.execute(
                 select(BackupRun)
@@ -315,6 +326,14 @@ async def check_backup(db: AsyncSession) -> Check:
 
     # One missed night with a good backup behind it is the drive being unplugged,
     # not a broken backup (H1). Two in a row, and it is still away.
+    #
+    # The grace is bounded by how old that good backup is *now*, not by how long
+    # before the failed row it was. Without that it never expires: the drive is
+    # unplugged, one `target_missing` row is written, the service cannot start
+    # again while the drive is away, so no further rows arrive and the check
+    # would say "drive not mounted last night" and stay ok for as long as the
+    # drive stayed out -- silent for exactly the weeks this feature exists to
+    # make noisy.
     if (
         latest is not None
         and latest.code == "target_missing"
@@ -322,10 +341,10 @@ async def check_backup(db: AsyncSession) -> Check:
         and previous is not None
         and previous.status == "ok"
         and latest.finished_at - previous.finished_at < BACKUP_LATE
+        and newest_ok is not None
+        and now - newest_ok.finished_at < BACKUP_LATE
     ):
         return Check(status="ok", detail=detail, summary=f"drive not mounted last night{tail}")
-
-    newest_ok = next((r for r in runs if r.status == "ok"), None)
     if newest_ok is None or now - newest_ok.finished_at > BACKUP_OVERDUE:
         # "No ok run in the last 7 days" includes never having run at all.
         if newest_ok is None and latest is None:

@@ -64,6 +64,12 @@ plus every receipt and photo — nothing is incremental. Budget about
 `BACKUP_KEEP + 1` times the size of one backup, so seven kept backups need about
 eight times. `make backup-now` prints the size it wrote.
 
+**After unplugging and reconnecting the drive.** A running container keeps the
+mount it started with, so it cannot see a drive that was pulled out and put back
+— the backup service has to be recreated, not merely started. `make up` does
+that (`--force-recreate`), which is why the recovery step everywhere says to run
+it rather than `docker compose up -d`.
+
 **Confirming it worked.** Settings → System should read something like
 `last backup 12 min ago, 1.4 GB`. `docker compose logs backup` shows one line
 per pass. If the drive was away at deploy, `make up` prints
@@ -158,7 +164,7 @@ person needs to act. The row clears when a backup succeeds.
 | Code | What happened | What to do |
 |---|---|---|
 | `ok` | The backup was written and verified | Nothing |
-| `target_missing` | <a id="target_missing"></a>The marker file was not on the mounted target: the drive is unplugged, or something else is mounted in its place | Plug the drive in, then `make up` (or `docker compose --profile backup up -d backup`) |
+| `target_missing` | <a id="target_missing"></a>The marker file was not on the mounted target: the drive is unplugged, or something else is mounted in its place | Plug the drive in, then `make up` (or `docker compose --profile backup up -d --force-recreate backup`) |
 | `insufficient_space` | <a id="insufficient_space"></a>Less free space than the next backup needs | Free space on the drive, or lower `BACKUP_KEEP` and run `make backup-now` |
 | `dump_failed` | <a id="dump_failed"></a>`pg_dump` exited non-zero | Check `docker compose logs backup`; usually the database was unreachable. Wait for the next night or run `make backup-now` |
 | `verify_failed` | <a id="verify_failed"></a>The backup did not match its own manifest; the directory was kept as `<date>.bad` | Run `make backup-now`. If it fails again, suspect the drive |

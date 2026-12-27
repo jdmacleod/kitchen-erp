@@ -35,8 +35,11 @@ up:  ## Start the stack with build identity baked in, then migrate (use this, no
 	@for i in $$(seq 1 30); do docker compose exec -T api kerp migrate && exit 0; sleep 2; done; echo "migrate never succeeded: see docker compose logs api" >&2; exit 1
 	@# Backups last and separately: binding a backup drive that is not mounted
 	@# fails to start the service, and an unplugged drive must never fail a deploy.
+	@# --force-recreate because a container already running holds the mount it
+	@# started with: after a drive is unplugged and plugged back in, a plain
+	@# `up -d` would leave that stale mount in place and backups still broken.
 	@if [ "$(BACKUP_ENABLED)" = "true" ]; then \
-		docker compose --profile backup up -d backup \
+		docker compose --profile backup up -d --force-recreate backup \
 		|| echo "Backups not started: backup drive not mounted (see docs/operations.md)"; \
 	fi
 	@echo "built $(BUILD_VERSION) ($(BUILD_COMMIT))"
