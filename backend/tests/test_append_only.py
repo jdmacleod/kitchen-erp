@@ -15,6 +15,9 @@ TABLES = (
     "ingest_stage_result",
     "product_stage_result",
     "lookup_answer",
+    # One row per finished nightly backup or restore drill (0072): the record of
+    # what was backed up must not be editable by the thing doing the backing up.
+    "backup_run",
     # Append-only but for purging its page text on decision (criterion 78): the
     # runtime role may update only ``payload``, never ``id``, and never delete.
     "product_capture",
@@ -103,6 +106,54 @@ async def test_owner_is_stopped_by_trigger(owner_conn: asyncpg.Connection):
     assert Decimal(
         await owner_conn.fetchval("SELECT price FROM price_observation WHERE id = $1", obs)
     ) == Decimal("3.99")
+
+
+async def test_backup_runs_cannot_be_rewritten_even_by_the_owner(
+    owner_conn: asyncpg.Connection,
+):
+    """0072: the trigger is the second line of defence behind the revoked grants.
+
+    A backup's own record is the thing a person reads to decide whether the
+    household still has its receipts. Nothing gets to revise it after the fact,
+    including the owner role that writes it.
+    """
+    run = new_id()
+    now = datetime.now(UTC)
+    await owner_conn.execute(
+        "INSERT INTO backup_run (id, kind, started_at, finished_at, status, code) "
+        "VALUES ($1, 'backup', $2, $2, 'ok', 'ok')",
+        run,
+        now,
+    )
+    with pytest.raises(asyncpg.IntegrityConstraintViolationError, match="append-only"):
+        await owner_conn.execute("UPDATE backup_run SET status = 'failed' WHERE id = $1", run)
+    with pytest.raises(asyncpg.IntegrityConstraintViolationError, match="append-only"):
+        await owner_conn.execute("DELETE FROM backup_run WHERE id = $1", run)
+    assert await owner_conn.fetchval("SELECT status FROM backup_run WHERE id = $1", run) == "ok"
+
+
+@pytest.mark.parametrize(
+    ("status", "code"),
+    [("ok", "target_missing"), ("failed", "ok")],
+)
+async def test_a_backup_run_cannot_disagree_with_itself(
+    owner_conn: asyncpg.Connection, status: str, code: str
+):
+    """A row claiming success with a failure code, or the reverse, is refused (0072).
+
+    The health check and the inbox row key on `code`; letting the two drift apart
+    would let a failed night read as a successful one.
+    """
+    now = datetime.now(UTC)
+    with pytest.raises(asyncpg.IntegrityConstraintViolationError, match="status_code_agree"):
+        await owner_conn.execute(
+            "INSERT INTO backup_run (id, kind, started_at, finished_at, status, code) "
+            "VALUES ($1, 'backup', $2, $2, $3, $4)",
+            new_id(),
+            now,
+            status,
+            code,
+        )
 
 
 async def test_price_norm_is_rebuildable_by_app_role(app_conn: asyncpg.Connection):
