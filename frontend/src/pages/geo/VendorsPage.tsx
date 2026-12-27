@@ -76,7 +76,14 @@ const muted = "text-neutral-600 dark:text-neutral-400";
  * straight back to "Add vendor". Either the row or the Notice's action always
  * takes focus, so nothing is left unfocused.
  */
-function useNewVendor(q: string, includeInactive: boolean) {
+function useNewVendor(
+  q: string,
+  includeInactive: boolean,
+  view: "list" | "map",
+  kind: VendorKind | "",
+  /** Whether the create drawer is open, so the focus flag resets on each open. */
+  adding: boolean,
+) {
   // The same query VendorList reads: TanStack keys by its arguments, so this
   // shares that cache rather than making a second request.
   const vendors = useVendors(q, includeInactive);
@@ -88,11 +95,25 @@ function useNewVendor(q: string, includeInactive: boolean) {
     setFocusRowId(null);
   }, []);
   const returnFocus = useRef<FocusOnClose>(true);
+  // Reset whenever the drawer opens: a dismissal must return focus to whatever
+  // opened it, and "caller" from an earlier create would otherwise stand for the
+  // rest of the page's life and leave a later Cancel or Escape focusing nothing.
+  // In an effect rather than in an open handler, because ?new=1 opens the drawer
+  // during render, where a ref must not be written.
+  useEffect(() => {
+    if (adding) returnFocus.current = true;
+  }, [adding]);
 
   const onCreated = async (vendor: Vendor) => {
     returnFocus.current = "caller";
     const { data } = await vendors.refetch();
-    const inList = (data ?? []).some((v) => v.id === vendor.id);
+    // What the page will *show*, not just what the API returned: VendorList
+    // filters by kind on the client, and renders nothing at all in map view, so
+    // a vendor can be in the data and still have no row to focus. Getting this
+    // wrong loses a keyboard user's place, because `focusAction` below would
+    // also decline to focus the Notice.
+    const willRender = view === "list" && (!kind || vendor.kind === kind);
+    const inList = willRender && (data ?? []).some((v) => v.id === vendor.id);
     if (inList) setFocusRowId(vendor.id);
     notice.show({
       tone: "success",
@@ -124,7 +145,13 @@ export function VendorsPage() {
 
   const [adding, setAdding] = useState(false);
 
-  const { focusRowId, claimFocus, returnFocus, onCreated } = useNewVendor(q, includeInactive);
+  const { focusRowId, claimFocus, returnFocus, onCreated } = useNewVendor(
+    q,
+    includeInactive,
+    view,
+    kind,
+    adding,
+  );
 
   // The search palette's "Add …" action links here with ?new=1 (UI-2.9): the
   // drawer opens, and the parameter is consumed so Back does not reopen it.

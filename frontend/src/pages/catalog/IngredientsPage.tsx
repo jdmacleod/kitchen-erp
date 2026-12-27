@@ -72,6 +72,18 @@ export function IngredientsPage() {
   const list = useIngredients(q, includeInactive);
   const items = list.data?.pages.flatMap((p) => p.items) ?? [];
   const [adding, setAdding] = useState(false);
+  // The drawer's cleanup is a passive effect, so it runs after the row's ref
+  // attaches; without this it would take focus straight back to "Add ingredient"
+  // (`useModal`). Either the row or the Notice's action always takes focus.
+  const returnFocus = useRef<FocusOnClose>(true);
+  // Reset whenever the drawer opens: a dismissal must return focus to whatever
+  // opened it, and "caller" from an earlier create would otherwise stand for the
+  // rest of the page's life and leave a later Cancel or Escape focusing nothing.
+  // In an effect rather than in an open handler, because ?new=1 opens the drawer
+  // during render, where a ref must not be written.
+  useEffect(() => {
+    if (adding) returnFocus.current = true;
+  }, [adding]);
 
   // The search palette's "Add …" action links here with ?new=1 (UI-2.9): the
   // drawer opens, and the parameter is consumed so Back does not reopen it.
@@ -95,10 +107,6 @@ export function IngredientsPage() {
     element.focus();
     setFocusRowId(null);
   }, []);
-  // The drawer's cleanup is a passive effect, so it runs after the row's ref
-  // attaches; without this it would take focus straight back to "Add ingredient"
-  // (`useModal`). Either the row or the Notice's action always takes focus.
-  const returnFocus = useRef<FocusOnClose>(true);
 
   const onCreated = async (ingredient: Ingredient, message: NoticeData) => {
     returnFocus.current = "caller";
