@@ -167,6 +167,18 @@ class Settings(BaseSettings):
     # How fast a food spoils says nothing about how fast its price moves.
     stale_after_days: int = 90
 
+    # Nightly backups (the 2026-12 review's Part 1). Off by default: a deployment
+    # with no backup drive mounted must come up regardless, so the loop idles and
+    # says so once rather than failing. BACKUP_AT is HH:MM in HOUSEHOLD_TIMEZONE,
+    # BACKUP_KEEP the number of good slot directories kept, DISK_WARN_GB the free
+    # space on the receipts disk under which the `disk` check turns amber. The
+    # backup target itself is a bind mount, not a setting: the container sees only
+    # /backups, so the host's drive name never reaches the application.
+    backup_enabled: bool = False
+    backup_at: str = "03:30"
+    backup_keep: int = 7
+    disk_warn_gb: int = 5
+
     # Drive times (17, 4B). ROUTING_URL is an OSRM table service, reached only
     # when set: empty means every leg is an estimate, marked so, and the planner
     # plans regardless (P2, P3). ROUTING_BBOX is host-only (`make routing-prepare`)

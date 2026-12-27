@@ -21,7 +21,8 @@ BASE = (
     f"ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO {APP_ROLE}",
 )
 
-# Facts: SELECT and INSERT only (0005, 0018, 0023, 0066). A trigger is the second line of defence.
+# Facts: SELECT and INSERT only (0005, 0018, 0023, 0066, 0072). A trigger is the
+# second line of defence.
 APPEND_ONLY = (
     "price_observation",
     "price_observation_void",
@@ -30,6 +31,7 @@ APPEND_ONLY = (
     "lookup_answer",
     "flyer_run",
     "flyer_offer",
+    "backup_run",
 )
 
 # Append-only apart from the columns the runtime role may set: a suggestion's
