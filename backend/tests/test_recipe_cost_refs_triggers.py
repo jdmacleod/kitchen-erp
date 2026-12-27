@@ -143,7 +143,7 @@ async def test_recompute_recipe_reaches_its_referrers(
     order = watch_order(monkeypatch)
     syrup = await recipe_id("basics/lantern-syrup.cook")
     async with get_sessionmaker()() as db:
-        assert await recipe_costing.recompute_recipe(db, syrup) == 2  # one key each
+        assert await recipe_cost_triggers.recompute_recipe(db, syrup) == 2  # one key each
     assert order == [syrup, await recipe_id("harbor-sour.cook")]
 
 

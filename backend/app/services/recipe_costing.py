@@ -47,7 +47,10 @@ no product price covers, cost from that recipe instead
 
 The recompute triggers (hash, alias, pin, bridge and price changes) live in
 ``services/recipe_cost_triggers``; ``recompute_recipe_core`` is the entry point
-they call inside a caller's transaction, ``recompute_all`` the CLI's.
+they call inside a caller's transaction, ``recompute_all`` the CLI's. This
+module does not call back into them: recomputing after a change is that
+module's responsibility, and the committed, caller-facing form of it is
+``recipe_cost_triggers.recompute_recipe``.
 
 Qualifying prices, the price a basis chooses and each line's cost live in
 ``services/recipe_cost_lines``; this module assembles them into a recipe.
@@ -553,15 +556,6 @@ async def recompute_recipe_core(
     for basis, window, quality in keys:
         await compute_snapshot(db, recipe, basis, window, quality, commit=False, graph=graph)
     return len(keys)
-
-
-async def recompute_recipe(db: AsyncSession, recipe_id: uuid.UUID) -> int:
-    """The same, committed, with every recipe that costs from it (#526). The
-    number of snapshots recomputed."""
-    from app.services import recipe_cost_triggers  # it imports this module
-
-    result = await recipe_cost_triggers.after_recipe_changed(db, recipe_id, commit=True)
-    return result.snapshots
 
 
 async def recompute_all(db: AsyncSession, *, graph: RecipeGraph | None = None) -> int:

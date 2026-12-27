@@ -22,7 +22,7 @@ import httpx
 import pytest
 
 from app.core.db import dispose_engine, get_sessionmaker
-from app.services import recipe_costing
+from app.services import recipe_cost_triggers
 from tests.catalog_helpers import make_product as make_sibling_product
 from tests.conftest import BACKEND_ROOT, run_alembic
 from tests.geo_helpers import NEAR_A, NEAR_B, make_home_base
@@ -106,7 +106,7 @@ async def cost(client: httpx.AsyncClient, recipe_id: str, **params) -> dict:
 async def recost(recipe_id: str) -> None:
     """What package 6b's triggers will do: recompute every snapshot the recipe has."""
     async with get_sessionmaker()() as db:
-        await recipe_costing.recompute_recipe(db, uuid.UUID(recipe_id))
+        await recipe_cost_triggers.recompute_recipe(db, uuid.UUID(recipe_id))
 
 
 def lines_by_name(body: dict) -> dict[str, dict]:
@@ -655,7 +655,7 @@ async def test_a_recompute_replaces_the_snapshot_in_place_and_keys_are_unique_wi
     assert await owner_conn.fetchval("SELECT count(*) FROM recipe_cost_snapshot") == 4
     # Every key the recipe has is rebuilt by one recompute.
     async with get_sessionmaker()() as db:
-        assert await recipe_costing.recompute_recipe(db, uuid.UUID(recipe["id"])) == 4
+        assert await recipe_cost_triggers.recompute_recipe(db, uuid.UUID(recipe["id"])) == 4
     assert await owner_conn.fetchval("SELECT count(*) FROM recipe_cost_snapshot") == 4
 
 

@@ -239,6 +239,18 @@ async def after_recipe_changed(db: AsyncSession, recipe_id: uuid.UUID, *, commit
     return await _recompute(db, [recipe_id], commit=commit)
 
 
+async def recompute_recipe(db: AsyncSession, recipe_id: uuid.UUID) -> int:
+    """``after_recipe_changed`` committed, as a count of the snapshots recomputed.
+
+    The caller-facing form for a recipe whose content changed: every snapshot key
+    the recipe has, and every recipe that costs from it (#526). It lives here
+    rather than in ``recipe_costing`` because recomputing after a change is this
+    module's responsibility; costing a recipe is that one's.
+    """
+    result = await after_recipe_changed(db, recipe_id, commit=True)
+    return result.snapshots
+
+
 async def after_recipes_changed(
     db: AsyncSession, recipe_ids: Iterable[uuid.UUID], *, commit: bool = False
 ) -> RecomputeResult:
