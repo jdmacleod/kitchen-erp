@@ -291,9 +291,19 @@ it. No vendor or location is written without that click (non-negotiable 8).
 
 When a proposal is decided, its copy of the phone's position is erased.
 
-**Back to the phone.** The store list names the phone's id beside the location it
-became. At the next sync the phone swaps its own entry for the real one, renames
-the receipts it still holds, and suggests the store by itself from then on.
+**Back to the phone.** `GET /capture/stores` also lists the user's decided
+proposals: the phone's id, the outcome (`accepted`, `matched` or `dismissed`) and,
+for the first two, the location. They count towards the `ETag`. At the next sync:
+
+- `accepted` or `matched`: the phone swaps its own entry for the real one, renames
+  the receipts it still holds, and suggests that store from then on.
+- `dismissed`: the phone deletes its own entry and stops suggesting it. Receipts
+  it still holds become `unknown-store`; unsent ones go without a store.
+
+A receipt that arrives carrying an id already decided takes that outcome: the
+location, or no store when dismissed. It never reopens the proposal. A proposal
+that closes because its receipts were given a store by hand counts as `matched`
+when they all name one location, and as `dismissed` otherwise.
 
 **Data.** `store_proposal` holds the phone's id (unique per user), position,
 accuracy, proposed fields with their sources, status (`waiting`, `ready`,
@@ -318,6 +328,7 @@ migration is reversible.
 - **6D.12** Receipt text holding an instruction or markup is shown as plain text and changes nothing else.
 - **6D.13** After a decision the phone's position is gone from the proposal.
 - **6D.14** After the next sync, the phone suggests the accepted store by name.
+- **6D.15** After "Not a store" and a sync, the phone no longer suggests it, and a late receipt carrying its id is stored with no store and no new proposal.
 
 ## Building and testing
 
