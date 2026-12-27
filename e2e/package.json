@@ -25,5 +25,8 @@
     "typescript": "6.0.3",
     "typescript-eslint": "8.74.0"
   },
+  "engines": {
+    "node": ">=22.15"
+  },
   "packageManager": "pnpm@12.5.1"
 }
