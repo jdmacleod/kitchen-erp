@@ -48,9 +48,17 @@ CATCH_UP_AFTER = timedelta(hours=24)
 
 
 def parse_at(at: str) -> tuple[int, int]:
-    """``"03:30"`` as (hour, minute). Raises ValueError on anything else."""
+    """``"03:30"`` as (hour, minute).
+
+    Every rejection carries the same sentence, including a value that is not a
+    number at all: an operator who set ``BACKUP_AT=9pm`` is served by "must be
+    HH:MM in 24-hour time", not by "invalid literal for int() with base 10".
+    """
     hours, _, minutes = at.partition(":")
-    hour, minute = int(hours), int(minutes)
+    try:
+        hour, minute = int(hours), int(minutes)
+    except ValueError as exc:
+        raise ValueError(f"BACKUP_AT must be HH:MM in 24-hour time, not {at!r}") from exc
     if not (0 <= hour < 24 and 0 <= minute < 60):
         raise ValueError(f"BACKUP_AT must be HH:MM in 24-hour time, not {at!r}")
     return hour, minute
