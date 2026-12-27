@@ -380,7 +380,13 @@ otherwise it answers 409 and changes nothing. To keep every Home confirm fully r
 `decide` called from the Deals card (`source: "deals"`) refuses with 409 `alias_exists` when an
 alias for that name already exists (it would re-point or count up an alias Undo could not
 restore); the card then shows "Pick another" for that row. Undo also requires the alias's
-`last_seen_at` to equal `decided_at` (a later count-up is `later_decision`). Undo locks the
+`confirmed_count` to still be 1 (a later human decision on the same name is
+`later_decision`). Not `last_seen_at`: `resolve_offers` sets that on every offer an
+alias links automatically (`flyer_offers.py:98`) without touching
+`confirmed_count`, so requiring it to equal `decided_at` would refuse Undo after
+exactly the automatic link this section says Undo should reset. Only
+`upsert_flyer_alias` raises the count, and only for a person's decision, so that
+is the field that distinguishes one. Undo locks the
 `flyer_alias` row (`SELECT … FOR UPDATE`) and the worker's alias-apply path takes the same lock
 and re-checks the alias, so no auto link is committed from an alias Undo has deleted; reset auto
 links are limited to current offers linked at or after `decided_at`. Undo applies to current
@@ -405,7 +411,12 @@ changes in place to "Watching from next week" (2.4).
 
 2.6 Use check and the 2W gate. The use check runs on step 2A: two ad weeks counted from the
 household's first committed purchase after 2A deploys (so a quiet period doesn't fill the window), count card-led confirmations
-(links with resolution `person_deals` and status `confirmed`). Under 5 in those two weeks
+as **distinct decisions** -- separate `(vendor_id, name_norm, decided_at)` triples among
+links with resolution `person_deals` and status `confirmed`, not the link rows
+themselves. One `decide` call confirms every current offer in the vendor/name
+group, so a group carried by five stores would otherwise produce five
+"confirmations" from one press and clear a five-confirmation gate on its own.
+Under 5 in those two weeks
 means the card isn't being used: the user decides at that check whether the card stays, and
 Part 3's card-related item (3.1 on Deals rows) waits for that answer; 3.1 on the product page and
 3.2 ship regardless. A low
@@ -483,7 +494,10 @@ list"), or alone when the inbox text is empty; only the list fragment is a link,
   strings and unrounded sign test (M7); identical suggestions from read time and resuggest (M8);
   trace logs carry no `PGPASSWORD`.
 - Sequencing (uc1b): 2A ships the card without one-tap confirm or Undo (its action deep-links to
-  the queue; test that no `/undo` or `decide(source="deals")` call exists in 2A); Undo, 409
+  the queue; test that the Deals card itself calls neither `/undo` nor `decide`,
+  while the queue's own `decide(source="deals")` stays -- 2.6 needs it to record
+  `person_deals`, so forbidding it everywhere in 2A would forbid the very
+  measurement 2B is gated on); Undo, 409
   reasons, alias locking and race tests belong to 2B; 2.0 scripts are read-only except the
   ingredient `watch` PATCH the user ticks.
 - Re-review additions: a receipt stripped between `pg_dump` and copy is still in the backup or
