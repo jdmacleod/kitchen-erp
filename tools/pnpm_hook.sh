@@ -4,9 +4,9 @@
 #
 #   tools/pnpm_hook.sh <frontend|e2e> <tool> [args...] -- <file>...
 #
-# pre-commit passes paths relative to the repository root, but pnpm runs the tool
-# from the package directory, where ESLint finds its config and suppressions; so
-# the paths are made absolute first.
+# pre-commit passes paths relative to the repository root, but the tool runs from
+# the package directory, where ESLint finds its config and suppressions; so the
+# paths are made absolute first and the package directory is entered below.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -26,4 +26,8 @@ for file in "$@"; do
 done
 [ "${#files[@]}" -gt 0 ] || exit 0
 
-exec corepack pnpm --dir "$root/$package" exec "${args[@]}" "${files[@]}"
+# Entered rather than passed as --dir: corepack reads "packageManager" from the
+# working directory, and the repository root has no package.json, so from there it
+# would resolve the latest pnpm and the package's pin would then reject it.
+cd "$root/$package"
+exec corepack pnpm exec "${args[@]}" "${files[@]}"
