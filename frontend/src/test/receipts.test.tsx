@@ -378,4 +378,57 @@ describe("receipts", () => {
     const open = within(rows[0]).getByRole("link", { name: /^Open the receipt uploaded/ });
     expect(open).toHaveAttribute("href", `/api/v1/receipts/${otherDocument}/image`);
   });
+
+  // 1.5: an upload still succeeds while the model server is down, and then sits
+  // unread, which reads as the upload failing. The page says so instead.
+  describe("model server outage", () => {
+    const outage = (status: string, summary: string | null) => ({
+      ...baseRoutes(() => []),
+      "GET /health": () =>
+        jsonResponse(200, {
+          status: status === "ok" ? "ok" : "degraded",
+          checks: { model_server: { status, summary } },
+        }),
+    });
+
+    it("says receipts will wait when the model server is degraded", async () => {
+      mockApi(outage("degraded", "host.docker.internal:11434"));
+      renderApp("/shop/receipts");
+      expect(await screen.findByText(/The model server isn't answering/)).toBeInTheDocument();
+    });
+
+    it("says it for a failed model server too", async () => {
+      mockApi(outage("failed", "host.docker.internal:11434"));
+      renderApp("/shop/receipts");
+      expect(await screen.findByText(/The model server isn't answering/)).toBeInTheDocument();
+    });
+
+    it("says nothing when the model server is answering", async () => {
+      mockApi(outage("ok", "host.docker.internal:11434"));
+      renderApp("/shop/receipts");
+      await screen.findByRole("heading", { level: 1, name: "Receipts" });
+      expect(screen.queryByText(/The model server isn't answering/)).not.toBeInTheDocument();
+    });
+
+    it("says nothing when no model server is configured", async () => {
+      // No summary is how an unconfigured server reads: there is no outage to
+      // report if there is no server.
+      mockApi(outage("degraded", null));
+      renderApp("/shop/receipts");
+      await screen.findByRole("heading", { level: 1, name: "Receipts" });
+      expect(screen.queryByText(/The model server isn't answering/)).not.toBeInTheDocument();
+    });
+
+    it("says nothing before /health has answered", async () => {
+      // A pending check knows nothing; flashing a warning on every page load
+      // would train people to ignore it.
+      mockApi({
+        ...baseRoutes(() => []),
+        "GET /health": () => new Promise<Response>(() => undefined),
+      });
+      renderApp("/shop/receipts");
+      await screen.findByRole("heading", { level: 1, name: "Receipts" });
+      expect(screen.queryByText(/The model server isn't answering/)).not.toBeInTheDocument();
+    });
+  });
 });

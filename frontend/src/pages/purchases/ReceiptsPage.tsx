@@ -14,6 +14,7 @@ import {
   type ReceiptUploadResult,
   type UploadBatch,
 } from "../../api/ingest";
+import { useHealth } from "../../api/queries";
 import { Badge } from "../../components/catalog/fields";
 import { useNotice } from "../../components/Notice";
 import { ReceiptImage } from "../../components/purchases/ReceiptImage";
@@ -31,6 +32,29 @@ import { formatMoney } from "../../lib/decimal";
 import { formatDateTime } from "../../lib/format";
 import { ingestErrorText } from "../../lib/ingestErrors";
 import { usePageTitle } from "../../lib/usePageTitle";
+
+/**
+ * Says so when the model server is not answering, because an upload still
+ * succeeds and then sits unread, which looks like the upload failing (1.5).
+ *
+ * Only once /health has answered: while it is loading nothing is known, and
+ * guessing would flash a warning on every page load. Nothing either when the
+ * check carries no summary, which is how an unconfigured model server reads --
+ * there is no outage to report if there is no server.
+ */
+function ModelServerNotice() {
+  const health = useHealth();
+  if (health.isPending || health.isError) return null;
+  const check = health.data.checks?.model_server;
+  if (!check?.summary) return null;
+  if (check.status === "ok") return null;
+  return (
+    <Alert tone="info" className="mb-4">
+      The model server isn&apos;t answering. Receipts you upload will wait and be read when
+      it&apos;s back.
+    </Alert>
+  );
+}
 
 /** Upload a receipt photo and watch its job; a finished job links to its review. */
 export function ReceiptsPage() {
@@ -140,6 +164,7 @@ export function ReceiptsPage() {
         title="Receipts"
         description="Upload receipts and their lines are read for you to review."
       />
+      <ModelServerNotice />
       <div className="flex flex-col gap-6">
         <Card>
           <form

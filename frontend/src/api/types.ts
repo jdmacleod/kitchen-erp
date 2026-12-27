@@ -29,6 +29,14 @@ export interface ApiTokenCreated {
 
 export type HealthStatus = "ok" | "degraded" | "failed";
 
+/** One check of /health. Pages read a named check; the shell shows only the overall word. */
+export interface HealthCheck {
+  status: HealthStatus;
+  /** One line a person can read beside the status; null when there is nothing to say. */
+  summary?: string | null;
+  detail?: Record<string, unknown> | null;
+}
+
 export interface Health {
   status: HealthStatus;
   // Build identity, sent on the authenticated branch only, and absent from an
@@ -41,8 +49,10 @@ export interface Health {
   // The navigation sections whose migrations the database has applied (S4, D11),
   // on the authenticated branch only. They add to the Phase 1–2 defaults.
   features?: string[];
-  // Per-check details arrive only when authenticated; their shape is the
-  // backend's to define and the shell only shows the overall word.
+  // Per-check details arrive only when authenticated. The shell shows only the
+  // overall word; a page that depends on one subsystem reads its check by name
+  // (Receipts reads `model_server`, 1.5).
+  checks?: Record<string, HealthCheck | undefined>;
   [key: string]: unknown;
 }
 
