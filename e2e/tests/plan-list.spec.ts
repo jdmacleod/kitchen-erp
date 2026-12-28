@@ -357,3 +357,26 @@ test("at 390px the list, Trips and Compare fit the viewport and every control is
   await page.keyboard.press("Escape");
   expect(small, "controls under 44px").toEqual([]);
 });
+
+test("the kitchen menu is height-bounded and scrolls, so a long list stays reachable (UI-2.4)", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "only the sidebar layout has the menu");
+  await setUp(page);
+  await page.goto("/plan/list");
+
+  // The menu opens upward from the sidebar footer, so without a height bound a
+  // household with many kitchens pushes the far end of the list above the top of
+  // the viewport, where no pointer can reach it. setUp creates two kitchens and
+  // so cannot overflow: this asserts the bound, not the overflow it prevents.
+  await page.getByRole("button", { name: /^Kitchen:/ }).click();
+  const menu = page.getByRole("menu", { name: "Switch kitchen" });
+  await expect(menu).toBeVisible();
+  const bound = await menu.evaluate((el) => {
+    const style = getComputedStyle(el);
+    return { maxHeight: style.maxHeight, overflowY: style.overflowY, viewport: window.innerHeight };
+  });
+  expect(bound.overflowY).toBe("auto");
+  expect(bound.maxHeight).not.toBe("none");
+  expect(Number.parseFloat(bound.maxHeight)).toBeLessThanOrEqual(bound.viewport);
+});
