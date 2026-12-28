@@ -29,6 +29,9 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     globals: false,
+    // Runs before the jsdom environment, so it can refuse an old Node while a
+    // readable error is still possible; see the file for why that matters.
+    globalSetup: ["./src/test/node-floor.ts"],
     setupFiles: ["./src/test/setup.ts"],
     include: ["src/**/*.test.{ts,tsx}"],
     // The app's own stylesheets are loaded, not stubbed: src/test/theme.test.ts reads
