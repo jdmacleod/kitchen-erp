@@ -29,7 +29,10 @@ Basis = Literal["latest", "average", "cheapest", "offers"]
 # view only, worked out on demand and never kept, so no stored cost reads an offer.
 BASES: tuple[Basis, ...] = ("latest", "average", "cheapest")
 
-_FOUR = Decimal("0.0001")
+# Shared, so not underscored: `recipe_costing` rounds its totals to the same
+# quantum, and a leading underscore means module-private here (section 3).
+# `_SIX` stays private; only this module divides to six places.
+FOUR = Decimal("0.0001")
 _SIX = Decimal("0.000001")
 
 
