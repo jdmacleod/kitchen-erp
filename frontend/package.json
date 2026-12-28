@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "type": "module",
   "engines": {
-    "node": ">=22.15"
+    "node": ">=22.22.2"
   },
   "packageManager": "pnpm@12.5.1",
   "scripts": {
