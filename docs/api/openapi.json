@@ -33304,11 +33304,9 @@
               "anyOf": [
                 {
                   "items": {
-                    "maxLength": 200,
                     "minLength": 1,
                     "type": "string"
                   },
-                  "maxItems": 20,
                   "type": "array"
                 },
                 {
@@ -33327,7 +33325,6 @@
             "schema": {
               "anyOf": [
                 {
-                  "maxLength": 500,
                   "type": "string"
                 },
                 {

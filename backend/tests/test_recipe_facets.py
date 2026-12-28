@@ -90,6 +90,26 @@ async def test_facets_are_the_tags_and_folders_in_use(indexed: httpx.AsyncClient
     }
 
 
+async def test_every_value_offered_can_be_asked_for(
+    admin_client: httpx.AsyncClient,
+    recipes_repo: TempRepo,  # noqa: F811
+):
+    """Long values, and every tag at once: the page may send whatever it was offered."""
+    tags = [f"tag-{i}" for i in range(30)] + ["long-" * 60]
+    deep = "/".join(["a-long-folder-name" * 5] * 7)
+    path = f"{deep}/moon_loaf.cook"
+    recipes_repo.write(path, f"---\ntags: [{', '.join(tags)}]\n---\nWhisk @egg{{2}}.\n")
+    assert (await admin_client.post("/api/v1/recipes/rescan")).status_code == 200
+    offered = (await admin_client.get("/api/v1/recipes/facets")).json()
+    assert len(offered["tags"]) == 31
+    everything = {
+        "tag": [t["tag"] for t in offered["tags"]],
+        "folder": offered["folders"][-1]["path"],
+    }
+    assert len(everything["folder"]) > 500
+    assert await paths(admin_client, everything) == [path]
+
+
 async def test_facets_of_an_empty_index(admin_client: httpx.AsyncClient):
     r = await admin_client.get("/api/v1/recipes/facets")
     assert r.json() == {"tags": [], "folders": []}

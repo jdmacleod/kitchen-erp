@@ -94,12 +94,19 @@ describe("the recipes list by folder and tag (UI-7.3a)", () => {
     expect(screen.queryByRole("group", { name: "Tags" })).not.toBeInTheDocument();
   });
 
-  it("still lists recipes, and can still drop a filter, when the choices can't load", async () => {
+  it("says when the choices can't load, and still lists recipes and drops a filter", async () => {
+    let failing = true;
     const { last, user } = await open("/cook/recipes?tag=quick", () =>
-      errorResponse(500, "db_down", "The database is away."),
+      failing ? errorResponse(500, "db_down", "The database is away.") : jsonResponse(200, facets),
     );
+    const said = await screen.findByText(/Couldn't load the folders and tags/);
     await user.click(screen.getByRole("button", { name: /^quick/ }));
     await waitFor(() => expect(last().getAll("tag")).toEqual([]));
+
+    failing = false;
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("group", { name: "Folder" })).toBeInTheDocument();
+    expect(said).not.toBeInTheDocument();
   });
 
   it("says in words what was filtered", () => {

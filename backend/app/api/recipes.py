@@ -60,12 +60,14 @@ async def list_recipes(
     q: Annotated[str | None, Query(max_length=200, description="title or path")] = None,
     completeness: Completeness | None = None,
     tag: Annotated[
-        list[Annotated[str, StringConstraints(min_length=1, max_length=200)]] | None,
-        Query(max_length=20, description="repeatable; a recipe must carry every tag"),
+        list[Annotated[str, StringConstraints(min_length=1)]] | None,
+        # No upper limits here or on ``folder``: /recipes/facets offers whatever the
+        # files say, and a value it offers must never be refused.
+        Query(description="repeatable; a recipe must carry every tag"),
     ] = None,
     folder: Annotated[
         str | None,
-        Query(max_length=500, description="a folder of the repository, with its sub-folders"),
+        Query(description="a folder of the repository, with its sub-folders"),
     ] = None,
 ) -> RecipeList:
     """Ordered by title; every filter runs here, not in the browser (UI-7.3)."""
