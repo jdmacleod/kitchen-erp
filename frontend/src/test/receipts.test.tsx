@@ -417,5 +417,8 @@ describe("receipts", () => {
       "src",
       `/api/v1/receipts/${readDocument}/image?width=96`,
     );
+    // The size on the page is the fix, not only the size asked for: both crop from the top.
+    expect(first.querySelector("img")).toHaveClass("h-24", "w-40", "object-cover", "object-top");
+    expect(second.querySelector("img")).toHaveClass("h-16", "w-12", "object-cover", "object-top");
   });
 });
