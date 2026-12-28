@@ -147,7 +147,10 @@ export function KitchenSwitcher() {
           role="menu"
           aria-label="Switch kitchen"
           onKeyDown={onMenuKey}
-          className="absolute inset-x-1 bottom-full z-20 mb-1 rounded-lg border border-neutral-200 bg-white p-1 shadow-md dark:border-neutral-700 dark:bg-neutral-900"
+          // Bounded and scrollable: the menu opens upward from the sidebar footer,
+          // so an unbounded list of kitchens grows past the top of the viewport and
+          // the ones at the far end cannot be reached by pointer at all.
+          className="absolute inset-x-1 bottom-full z-20 mb-1 max-h-[60vh] overflow-y-auto rounded-lg border border-neutral-200 bg-white p-1 shadow-md dark:border-neutral-700 dark:bg-neutral-900"
         >
           {items.map((k, i) => {
             const current = k.id === kitchen.currentId;
