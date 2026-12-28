@@ -53,7 +53,7 @@
       "count": 1
     },
     "playwright/no-skipped-test": {
-      "count": 1
+      "count": 2
     }
   },
   "tests/plan-trips.spec.ts": {
