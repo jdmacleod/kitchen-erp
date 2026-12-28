@@ -128,12 +128,14 @@ async function switchTo(page: Page, project: string, name: string): Promise<void
   } else {
     if (already) return;
     await chip.click();
-    // Chosen by keyboard: the menu opens upward from the footer, and a stack that has run this spec many times has more kitchens than fit.
+    // Clicked, not focused-then-Enter: the menu moves focus to the active item
+    // when it opens and on every change of active, and opens on the kitchen in
+    // use, so a programmatic focus() is stolen back and Enter re-picks the
+    // current kitchen. The menu scrolls, so a long list stays reachable.
     await page
       .getByRole("menu", { name: "Switch kitchen" })
       .getByRole("menuitemradio", { name: `Switch to ${name}` })
-      .focus();
-    await page.keyboard.press("Enter");
+      .click();
     await expect(page.getByRole("button", { name: `Kitchen: ${name}` })).toBeVisible();
   }
 }
