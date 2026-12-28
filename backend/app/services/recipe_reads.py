@@ -6,6 +6,7 @@ removing a recipe whose file is gone. ``services/recipes`` keeps the index.
 from __future__ import annotations
 
 import uuid
+from collections.abc import Sequence
 from typing import Any
 
 from sqlalchemy import delete, func, select, update
@@ -17,6 +18,7 @@ from app.schemas.recipes import RecipeIngredientOut, RecipeListItem, RecipeOut, 
 from app.services import (
     recipe_cost_triggers,
     recipe_cost_views,
+    recipe_facets,
     recipe_resolution,
     recipe_source_views,
 )
@@ -29,12 +31,15 @@ async def list_recipes(
     dirty: bool | None = None,
     q: str | None = None,
     completeness: str | None = None,
+    tags: Sequence[str] = (),
+    folder: str | None = None,
 ) -> list[RecipeListItem]:
     """Every recipe with its default ``latest`` cost when its current content has one (3D).
 
     Ordered by title, then path (UI-7.3). ``q`` matches the title or the path, case
     folded. ``completeness`` keeps recipes whose current cost has every line priced
     (``complete``) or not (``incomplete``: some line unpriced, or no snapshot yet).
+    ``tags`` keeps recipes carrying all of them, ``folder`` those in it or below (469).
     """
     stmt = select(Recipe).order_by(func.lower(Recipe.title), Recipe.path)
     if status is not None:
@@ -46,6 +51,10 @@ async def list_recipes(
         stmt = stmt.where(
             Recipe.title.ilike(needle, escape="\\") | Recipe.path.ilike(needle, escape="\\")
         )
+    if tags:
+        stmt = stmt.where(recipe_facets.has_tags(tags))
+    if folder and (folder := folder.strip("/")):
+        stmt = stmt.where(recipe_facets.in_folder(folder))
     rows = (await db.execute(stmt)).scalars().all()
     costs = await recipe_cost_views.summaries(db, list(rows))
     items = [

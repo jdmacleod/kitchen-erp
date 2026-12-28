@@ -11,10 +11,12 @@ import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Query, Response, status
+from pydantic import StringConstraints
 
 from app.api.deps import CurrentUser, DbSession
 from app.core.config import get_settings
 from app.core.errors import ApiError
+from app.schemas.recipe_facets import RecipeFacets
 from app.schemas.recipes import (
     Completeness,
     CostBasis,
@@ -38,6 +40,7 @@ from app.schemas.recipes import (
 from app.services import (
     recipe_cost_views,
     recipe_costing,
+    recipe_facets,
     recipe_pages,
     recipe_resolution,
     recipe_resolution_exact,
@@ -56,13 +59,33 @@ async def list_recipes(
     dirty: bool | None = None,
     q: Annotated[str | None, Query(max_length=200, description="title or path")] = None,
     completeness: Completeness | None = None,
+    tag: Annotated[
+        list[Annotated[str, StringConstraints(min_length=1, max_length=200)]] | None,
+        Query(max_length=20, description="repeatable; a recipe must carry every tag"),
+    ] = None,
+    folder: Annotated[
+        str | None,
+        Query(max_length=500, description="a folder of the repository, with its sub-folders"),
+    ] = None,
 ) -> RecipeList:
     """Ordered by title; every filter runs here, not in the browser (UI-7.3)."""
     return RecipeList(
         items=await recipes.list_recipes(
-            db, status=status_, dirty=dirty, q=q, completeness=completeness
+            db,
+            status=status_,
+            dirty=dirty,
+            q=q,
+            completeness=completeness,
+            tags=tag or (),
+            folder=folder,
         )
     )
+
+
+@router.get("/recipes/facets", response_model=RecipeFacets)
+async def recipe_facets_in_use(_: CurrentUser, db: DbSession) -> RecipeFacets:
+    """The tags and folders the indexed recipes use, for the list's filters."""
+    return await recipe_facets.facets(db)
 
 
 @router.get("/recipes/status", response_model=RecipesStatus)
