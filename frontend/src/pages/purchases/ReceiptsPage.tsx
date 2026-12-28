@@ -285,7 +285,7 @@ function BatchSection({ batch, hidden }: { batch: UploadBatch; hidden?: string }
       >
         {rows.map((r) => (
           <li key={r.job.id} className="py-2">
-            <JobRow job={r.job} receipt={r} />
+            <JobRow job={r.job} receipt={r} position={positionInUpload(batch, r)} />
           </li>
         ))}
       </ul>
@@ -301,6 +301,12 @@ function receiptFacts(receipt: BatchReceipt): string | null {
   if (receipt.item_lines !== null)
     facts.push(`${receipt.item_lines} ${receipt.item_lines === 1 ? "line" : "lines"}`);
   return facts.length > 0 ? facts.join(" · ") : null;
+}
+
+/** "receipt 2 of 4", so the links of one upload don't all read the same (issue 457). */
+function positionInUpload(batch: UploadBatch, receipt: BatchReceipt): string | undefined {
+  if (batch.receipts.length < 2) return undefined;
+  return `receipt ${batch.receipts.indexOf(receipt) + 1} of ${batch.receipts.length}`;
 }
 
 const statusText: Record<string, string> = {
@@ -333,10 +339,12 @@ function jobStatusText(job: IngestJob): string {
 function JobRow({
   job,
   receipt,
+  position,
   onRemoved,
 }: {
   job: IngestJob;
   receipt?: BatchReceipt;
+  position?: string;
   onRemoved?: () => void;
 }) {
   const retry = useRetryJob();
@@ -363,6 +371,10 @@ function JobRow({
   // When it was last sent to be read: a receipt uploaded again shows that day.
   const when = job.uploaded_at ?? job.created_at;
   const facts = receipt ? receiptFacts(receipt) : null;
+  // Until the row can name the store, the picture has to: a wide crop of the top
+  // of the page, where the store and date are printed, large enough to read (issue 457).
+  const unnamed = !receipt?.store;
+  const opens = `Open the receipt uploaded ${when ? formatDateTime(when) : ""}`.trim();
   return (
     <div
       className="flex flex-wrap items-center justify-between gap-2 text-sm"
@@ -373,13 +385,16 @@ function JobRow({
       {job.receipt_document_id ? (
         <ReceiptImage
           documentId={job.receipt_document_id}
-          width={96}
+          width={unnamed ? 320 : 96}
           alt=""
-          link={{ label: `Open the receipt uploaded ${when ? formatDateTime(when) : ""}`.trim() }}
-          className="h-16 w-12 rounded-sm border border-neutral-200 bg-white object-cover object-top dark:border-neutral-800"
+          link={{ label: position ? `${opens}, ${position}` : opens }}
+          className={`${unnamed ? "h-24 w-40" : "h-16 w-12"} rounded-sm border border-neutral-200 bg-white object-cover object-top dark:border-neutral-800`}
         />
       ) : null}
-      <span className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+      {/* Beside the wide crop on a phone, the buttons drop below rather than squeeze this. */}
+      <span
+        className={`flex flex-1 flex-wrap items-center gap-2 ${unnamed ? "min-w-32" : "min-w-0"}`}
+      >
         <Badge tone={tone}>{jobStatusText(job)}</Badge>
         {job.status !== "failed" ? (
           <TrustBadge trust={receipt?.trust} gap={receipt?.gap} held={receipt?.held} />
