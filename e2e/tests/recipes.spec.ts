@@ -66,6 +66,42 @@ test("the list shows every example with its title, path and badge, and filters l
   ).toHaveAttribute("aria-pressed", "true");
 });
 
+test("folder and tags narrow the list, and survive a reload and Back", async ({ page }) => {
+  await login(page);
+  await indexExamples(page);
+  await page.goto("/cook/recipes");
+  const rows = page.getByTestId("recipe-row");
+  await expect(rows).toHaveCount(EXAMPLES);
+
+  await page
+    .getByRole("group", { name: "Folder" })
+    .getByRole("button", { name: /^sides/ })
+    .click();
+  await expect(page).toHaveURL(/[?&]folder=sides/);
+  await expect(rows).not.toHaveCount(EXAMPLES);
+  await expect(rows.first()).toContainText("sides/");
+  await page.getByRole("button", { name: "All folders" }).click();
+  await expect(rows).toHaveCount(EXAMPLES);
+
+  // Two tags: only the recipe carrying both.
+  const tags = page.getByRole("group", { name: "Tags" });
+  await tags.getByRole("button", { name: /^quick/ }).click();
+  await tags.getByRole("button", { name: /^vegetarian/ }).click();
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText("sides/caprese.cook");
+
+  await page.reload();
+  await expect(rows).toHaveCount(1);
+  await rows.getByRole("link").click();
+  await expect(page).toHaveURL(/\/cook\/recipes\/[0-9a-f-]{36}/);
+  await page.goBack();
+  await expect(rows).toHaveCount(1);
+  await expect(tags.getByRole("button", { name: /^quick/ })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+});
+
 test("the recipe page shows the cost table with a line per ingredient and a basis control in the URL", async ({
   page,
 }) => {

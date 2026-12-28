@@ -190,12 +190,13 @@ Written at the Phase 3 review (2026-10-09) for `07`, 3E. Recipes are files in a 
 - **Header:** "Recipes", with the description "What each dish costs from the price book, and how much of that figure is known." Primary "Rescan recipes": while it runs the button reads "Rescanning…", and the Notice afterwards reads "Rescanned: 2 recipes changed." or "Rescanned. Nothing changed."
 - **Names waiting:** while recipe names are unresolved, a line above the list reads "14 recipe names to resolve · Resolve", linking to the resolve page, as the Ingredients list does for skipped rows (DV14).
 - **Controls:** a search field matching title and path; a status segmented control, All, Can't read, Missing, with counts; and a completeness control, All, Complete, Incomplete. Both are kept in the URL (`?status=`, `?completeness=`), and `/cook/costing` redirects to `?completeness=incomplete`.
+- **Folder and tags** (#469): under the controls, a trail of the folder being shown ("All folders / mains / pasta") followed by a chip for each folder one level below; and a chip for each tag the recipes use, most used first, the first twelve and then "All {n} tags". Each chip carries its number of recipes. Choosing several tags lists the recipes carrying all of them. A chosen tag is dark neutral, never blue, and always shown. Both are kept in the URL (`?folder=`, repeated `?tag=`), and a row is left out when the recipes have no folders or no tags. When they can't be loaded a line says so with Try again, and the list still works.
 - **Table:** Recipe (the title in weight 600 over its path in a neutral caption, with its badges), Servings, Cost (consumed cost, "$12.40" or "$12.40–13.10" for a range, with per serving beneath; both read "at least $12.40" while any counted line has no cost), Basket (likewise), Known ("8 of 10 lines priced", negligible lines left out; squash words when fewer than all), and Indexed (relative time). Rows are ordered by title.
   - Badges always carry words: "Uncommitted" (neutral) for a dirty file, "Can't read" (tomato) for a parse error, "Missing" (squash) for a file no longer there.
   - A provisional snapshot's figures carry the caption "provisional". A recipe with no snapshot yet reads "Not costed yet".
 - **States (G11):**
   - No repository (the directory missing, empty, or without `.cook` files): "No recipes found. Point `RECIPES_PATH` at a Cooklang repository, or run `make seed-examples` to start with the example recipes." with Rescan recipes. It is an empty state, not an error, because the application is working as configured.
-  - Filtered-empty: "No recipes match 'soup' that can't be read · Clear filters".
+  - Filtered-empty: "No recipes match 'soup' that can't be read · Clear filters". Tags and folder read "tagged quick and vegetarian in mains".
   - Error: a tomato alert "Couldn't load recipes" with Try again; never the empty state.
 
 **Recipe page** (`/cook/recipes/:id`).

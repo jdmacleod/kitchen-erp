@@ -38,6 +38,23 @@ export interface RecipeList {
   items: RecipeListItem[];
 }
 
+export interface RecipeTagCount {
+  tag: string;
+  count: number;
+}
+
+/** A folder relative to the repository root; the count includes its sub-folders. */
+export interface RecipeFolderCount {
+  path: string;
+  count: number;
+}
+
+/** The tags (most used first) and folders the recipes use (issue 469). */
+export interface RecipeFacets {
+  tags: RecipeTagCount[];
+  folders: RecipeFolderCount[];
+}
+
 export interface RecipesStatus {
   mount: MountState;
   mounted: boolean;
@@ -254,6 +271,7 @@ export const recipeKeys = {
   all: ["recipes"] as const,
   list: (filters: RecipeListFilters) => ["recipes", "list", filters] as const,
   status: ["recipes", "status"] as const,
+  facets: ["recipes", "facets"] as const,
   recipe: (id: string) => ["recipes", "recipe", id] as const,
   cost: (id: string, basis: CostBasis, homeBaseId = "") =>
     ["recipes", "cost", id, basis, homeBaseId] as const,
@@ -266,16 +284,30 @@ export interface RecipeListFilters {
   q?: string;
   status?: RecipeStatus;
   completeness?: Completeness;
+  /** A recipe must carry every one of these. */
+  tags?: string[];
+  /** This folder and its sub-folders. */
+  folder?: string;
+}
+
+function listQuery({ tags = [], ...rest }: RecipeListFilters): string {
+  const query = qs({ ...rest });
+  const repeated = tags.map((tag) => `tag=${encodeURIComponent(tag)}`).join("&");
+  return repeated ? `${query || "?"}${query ? "&" : ""}${repeated}` : query;
 }
 
 /** The list, ordered by title, with every filter run on the server (UI-7.3). */
 export function useRecipes(filters: RecipeListFilters) {
   return useQuery({
     queryKey: recipeKeys.list(filters),
-    queryFn: () =>
-      api<RecipeList>(
-        `/recipes${qs({ q: filters.q, status: filters.status, completeness: filters.completeness })}`,
-      ),
+    queryFn: () => api<RecipeList>(`/recipes${listQuery(filters)}`),
+  });
+}
+
+export function useRecipeFacets() {
+  return useQuery({
+    queryKey: recipeKeys.facets,
+    queryFn: () => api<RecipeFacets>("/recipes/facets"),
   });
 }
 

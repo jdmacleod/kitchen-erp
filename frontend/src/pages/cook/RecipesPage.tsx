@@ -9,62 +9,45 @@ import {
   pricedSentence,
   type RecipeCostSummary,
 } from "../../api/recipeCosts";
-import {
-  servingsText,
-  useRecipes,
-  useRecipesStatus,
-  type Completeness,
-  type RecipeListItem,
-} from "../../api/recipes";
+import { servingsText, useRecipes, useRecipesStatus, type RecipeListItem } from "../../api/recipes";
 import { Badge } from "../../components/catalog/fields";
 import { postedFigure } from "../../components/cook/posted";
 import { RecipeBadges } from "../../components/cook/RecipeBadges";
+import { RecipeFacetFilters } from "../../components/cook/RecipeFacetFilters";
 import { RescanButton, useRescanWithNotice } from "../../components/cook/RescanButton";
 import { SegmentedControl } from "../../components/SegmentedControl";
 import { Alert, Button, EmptyState, PageHeader, focusRing, tapTarget } from "../../components/ui";
 import { formatMoney } from "../../lib/decimal";
 import { formatRelative } from "../../lib/format";
+import {
+  FILTER_KEYS,
+  filteredEmptyTitle,
+  isFiltered,
+  readFilters,
+  type CompletenessFilter,
+  type StatusFilter,
+} from "../../lib/recipeFilters";
 import { usePageTitle } from "../../lib/usePageTitle";
 import { useSearchText } from "../../lib/useSearchText";
 
 const muted = "text-neutral-600 dark:text-neutral-400";
 
-type StatusFilter = "all" | "parse_error" | "missing";
-type CompletenessFilter = "all" | Completeness;
-
-const STATUS_WORDS: Record<Exclude<StatusFilter, "all">, string> = {
-  parse_error: "that can't be read",
-  missing: "that are missing",
-};
-const COMPLETENESS_WORDS: Record<Completeness, string> = {
-  complete: "with a complete cost",
-  incomplete: "with an incomplete cost",
-};
-
-function parseStatus(value: string | null): StatusFilter {
-  return value === "parse_error" || value === "missing" ? value : "all";
-}
-function parseCompleteness(value: string | null): CompletenessFilter {
-  return value === "complete" || value === "incomplete" ? value : "all";
-}
-
 /**
  * The recipes list (10, Cook: recipes; UI-7.3–7.6): what each dish costs and how
- * much of that figure is known. Search, status and completeness live in the URL
- * and run on the server; rows are ordered by title.
+ * much of that figure is known. Search, status, completeness, tags and folder live
+ * in the URL and run on the server; rows are ordered by title.
  */
 export function RecipesPage() {
   usePageTitle("Recipes");
   const [params, setParams] = useSearchParams();
-  const q = params.get("q") ?? "";
-  const status = parseStatus(params.get("status"));
-  const completeness = parseCompleteness(params.get("completeness"));
-  const setParam = (key: string, value: string | null) =>
+  const filters = readFilters(params);
+  const { q, status, completeness, tags, folder } = filters;
+  const setParam = (key: string, value: string | string[] | null) =>
     setParams(
       (prev) => {
         const next = new URLSearchParams(prev);
-        if (value) next.set(key, value);
-        else next.delete(key);
+        next.delete(key);
+        for (const v of [value ?? []].flat()) if (v) next.append(key, v);
         return next;
       },
       { replace: true },
@@ -77,9 +60,11 @@ export function RecipesPage() {
     q: q || undefined,
     status: status === "all" ? undefined : status,
     completeness: completeness === "all" ? undefined : completeness,
+    tags,
+    folder,
   });
   const repo = useRecipesStatus();
-  const filtered = q !== "" || status !== "all" || completeness !== "all";
+  const filtered = isFiltered(filters);
 
   // The palette's "Rescan recipes" lands here with ?rescan=1 (UI-7.17): run it once
   // and drop the parameter so Back does not rescan again.
@@ -100,7 +85,7 @@ export function RecipesPage() {
     setParams(
       (prev) => {
         const next = new URLSearchParams(prev);
-        for (const key of ["q", "status", "completeness"]) next.delete(key);
+        for (const key of FILTER_KEYS) next.delete(key);
         return next;
       },
       { replace: true },
@@ -174,6 +159,12 @@ export function RecipesPage() {
             onChange={(v) => setParam("completeness", v === "all" ? null : v)}
           />
         </div>
+        <RecipeFacetFilters
+          tags={tags}
+          folder={folder}
+          onTags={(v) => setParam("tag", v)}
+          onFolder={(v) => setParam("folder", v)}
+        />
       </div>
 
       {list.isPending ? (
@@ -192,7 +183,7 @@ export function RecipesPage() {
       ) : items.length === 0 ? (
         filtered ? (
           <EmptyState
-            title={filteredEmptyTitle(q, status, completeness)}
+            title={filteredEmptyTitle(filters)}
             action={
               <Button variant="secondary" onClick={clearFilters}>
                 Clear filters
@@ -214,20 +205,6 @@ export function RecipesPage() {
       )}
     </>
   );
-}
-
-/** "No recipes match 'soup' that can't be read" (10, States). */
-export function filteredEmptyTitle(
-  q: string,
-  status: StatusFilter,
-  completeness: CompletenessFilter,
-): string {
-  const parts = [
-    q ? `match ‘${q}’` : null,
-    status !== "all" ? STATUS_WORDS[status] : null,
-    completeness !== "all" ? COMPLETENESS_WORDS[completeness] : null,
-  ].filter((p): p is string => p !== null);
-  return `No recipes ${parts.join(" ")}`;
 }
 
 const headCell = `px-3 py-2 text-left text-xs font-semibold ${muted}`;

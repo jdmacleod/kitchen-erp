@@ -582,8 +582,12 @@ counts only on the issues.
 ## 3E — Recipe screens
 
 A recipes list with title, servings, dirty and status badges, the latest
-consumed and basket cost with completeness, and filters for status and
-completeness. A recipe page shows the file's rendered structure beside a cost
+consumed and basket cost with completeness, and filters for status,
+completeness, tags and folder (`GET /recipes?tag=&tag=&folder=`: a recipe
+carries every tag given, and a folder takes in its sub-folders; `GET
+/recipes/facets` lists the tags and folders in use, with counts). `tags` stays
+whatever the file says; only a list counts, so a string such as `tags: basics,
+drinks` filters as nothing (#469). A recipe page shows the file's rendered structure beside a cost
 table: each line with its raw text, resolved ingredient (with the typeahead to
 change it, which writes an alias), pin, converted quantity and provenance,
 price used with its age and location, and line cost; totals with low and high;
