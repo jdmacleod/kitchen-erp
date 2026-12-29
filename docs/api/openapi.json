@@ -3309,6 +3309,16 @@
           "line": {
             "$ref": "#/components/schemas/RecipeIngredientOut"
           },
+          "made_from": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MadeFromOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "packs": {
             "anyOf": [
               {
@@ -6895,6 +6905,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/MadeByRecipeOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "made_from": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MadeFromOut"
               },
               {
                 "type": "null"
@@ -10513,6 +10533,83 @@
           "makes_ok"
         ],
         "title": "MadeByRecipeOut",
+        "type": "object"
+      },
+      "MadeFromIn": {
+        "additionalProperties": false,
+        "properties": {
+          "confirmed": {
+            "default": false,
+            "title": "Confirmed",
+            "type": "boolean"
+          },
+          "ingredient_id": {
+            "format": "uuid",
+            "title": "Ingredient Id",
+            "type": "string"
+          },
+          "qty": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,8}|(?=[\\d.]{1,13}0*$)\\d{0,8}\\.\\d{0,4}0*$)",
+                "type": "string"
+              }
+            ],
+            "title": "Qty"
+          },
+          "unit": {
+            "maxLength": 16,
+            "minLength": 1,
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ingredient_id",
+          "qty",
+          "unit"
+        ],
+        "title": "MadeFromIn",
+        "type": "object"
+      },
+      "MadeFromOut": {
+        "additionalProperties": false,
+        "description": "One of ``ingredient_name`` gives ``qty`` ``unit`` of the ingredient carrying this.",
+        "properties": {
+          "confirmed": {
+            "title": "Confirmed",
+            "type": "boolean"
+          },
+          "ingredient_id": {
+            "format": "uuid",
+            "title": "Ingredient Id",
+            "type": "string"
+          },
+          "ingredient_name": {
+            "title": "Ingredient Name",
+            "type": "string"
+          },
+          "qty": {
+            "title": "Qty",
+            "type": "string"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ingredient_id",
+          "ingredient_name",
+          "qty",
+          "unit",
+          "confirmed"
+        ],
+        "title": "MadeFromOut",
         "type": "object"
       },
       "MakesOut": {
@@ -27362,6 +27459,101 @@
         "summary": "Link",
         "tags": [
           "ingredient vocabulary"
+        ]
+      }
+    },
+    "/api/v1/ingredients/{ingredient_id}/made-from": {
+      "delete": {
+        "operationId": "clear_made_from_api_v1_ingredients__ingredient_id__made_from_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ingredient_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Ingredient Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IngredientOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Clear Made From",
+        "tags": [
+          "catalog"
+        ]
+      },
+      "put": {
+        "description": "What one of another ingredient gives of this one: 1 lime gives 30 ml.\n\nCommits, then recomputes the recipes with a line of this ingredient\n(``recomputed``, ``recompute_failed``). 422 ``made_from_unit`` when the amount\ndoesn't convert to this ingredient's unit.",
+        "operationId": "set_made_from_api_v1_ingredients__ingredient_id__made_from_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ingredient_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Ingredient Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MadeFromIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IngredientOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Made From",
+        "tags": [
+          "catalog"
         ]
       }
     },

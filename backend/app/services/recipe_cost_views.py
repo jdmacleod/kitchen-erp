@@ -40,6 +40,7 @@ from app.schemas.recipes import (
     UsdaLineOffer,
 )
 from app.services import (
+    made_from,
     recipe_alternatives,
     recipe_bridges,
     recipe_costing,
@@ -304,17 +305,18 @@ async def cost_out(
         names = dict(found.all())
     pins = await _pins(db, snapshot.recipe_id)
     alternatives = await recipe_alternatives.priced_as(db, [(line, ri) for line, ri in rows], pins)
-    masses = await unit_display.mass_units(
-        db, ingredient_ids | {ing_id for ing_id, _ in alternatives.values()}
-    )
+    through = await made_from.priced_through(db, [(line, ri) for line, ri in rows])
+    # The ingredient whose quantity and price a line shows, when not its own.
+    shown_as = {line_id: ing_id for line_id, (ing_id, _) in alternatives.items()}
+    shown_as |= {line_id: source.ingredient_id for line_id, source in through.items()}
+    masses = await unit_display.mass_units(db, ingredient_ids | set(shown_as.values()))
     hints = await _hints(db, rows, pins, home_base_id)
     sources = await recipe_source_views.line_sources(db, snapshot, rows, home_base_id)
     now = datetime.now(UTC)
     stale = stale_after_days()
     lines: list[CostLineOut] = []
     for line, ri in rows:
-        alternative_id, alternative = alternatives.get(line.id, (None, None))
-        used_ingredient = alternative_id or ri.ingredient_id
+        used_ingredient = shown_as.get(line.id, ri.ingredient_id)
         mass = masses.get(used_ingredient) if used_ingredient else None
         lines.append(
             CostLineOut(
@@ -341,7 +343,8 @@ async def cost_out(
                 # A line from a recipe offers no shelf price, USDA value or density.
                 usda_offer=None if line.id in sources else _offer_out(offers.get(line.id)),
                 hint=hints.get(line.id),
-                alternative=alternative,
+                alternative=alternatives.get(line.id, (None, None))[1],
+                made_from=through.get(line.id),
                 **sources.get(line.id, {}),
             )
         )

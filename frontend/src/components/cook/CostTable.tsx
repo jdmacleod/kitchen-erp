@@ -27,6 +27,7 @@ import { Badge } from "../catalog/fields";
 import { useNotice } from "../Notice";
 import { formatUnitPrice } from "../pricebook/PriceAge";
 import { Alert, Button, focusRing, tapTarget } from "../ui";
+import { MadeFromWords } from "./MadeFromWords";
 import { MoveName } from "./MoveName";
 import { DecisionPicker, useNameDecision } from "./NameDecision";
 import { PinPicker } from "./PinPicker";
@@ -522,6 +523,7 @@ function PriceCell({
               price.
             </span>
           ) : null}
+          {line.made_from ? <MadeFromWords line={line} source={line.made_from} /> : null}
         </>
       ) : (
         <RowWords line={line} />
