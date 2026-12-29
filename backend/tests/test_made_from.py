@@ -134,6 +134,34 @@ async def test_a_yield_in_another_unit_and_a_fruit_priced_by_weight(
     assert line["bridge_confirmed"] is False
 
 
+async def test_loose_fruit_is_bought_whole(admin_client: httpx.AsyncClient, bar: dict):
+    # No pack size: 1.5 are used, two are bought.
+    loose = await make_product(admin_client, "Dusklime", "Dusklime loose", canonical_unit="each")
+    await shelf(admin_client, loose["id"], bar["loc"]["id"], "0.50")
+    r = await put(admin_client, bar, ingredient_id=loose["ingredient"]["id"])
+    assert r.status_code == 200, r.text
+    line = await the_line(admin_client, bar)
+    assert (line["consumed_cost"], line["basket_cost"], line["packs"]) == ("0.7500", "1.0000", None)
+
+
+async def test_a_merge_drops_a_yield_the_survivor_cannot_convert_and_says_so(
+    admin_client: httpx.AsyncClient, bar: dict
+):
+    assert (await put(admin_client, bar)).status_code == 200
+    for unit, dropped in (("g", "Moonlime"), ("ml", None)):
+        keep = await make_ingredient(admin_client, f"Kept juice {unit}", canonical_unit=unit)
+        r = await admin_client.post(
+            "/api/v1/ingredients/merge/preview",
+            json={
+                "survivor_id": keep["id"],
+                "loser_id": bar["juice"]["id"],
+                "name": f"Kept juice {unit}",
+            },
+        )
+        assert r.status_code == 200, r.text
+        assert r.json()["made_from_dropped"] == dropped
+
+
 async def test_what_is_refused(admin_client: httpx.AsyncClient, bar: dict):
     for over, status, code in (
         ({"ingredient_id": bar["juice"]["id"]}, 422, "made_from_itself"),

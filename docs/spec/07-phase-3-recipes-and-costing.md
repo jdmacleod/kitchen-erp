@@ -526,8 +526,9 @@ A line on the juice left unpriced, with no real, posted or offer price and no
 recipe that makes it, costs from the fruit. Its canonical quantity over the yield
 is a count of the fruit (`app/units/derive.py`, which is passed the yield and stays
 pure), costed as that many of the fruit would be: a real or offer price, then a
-posted one, whole ones in the basket, through the fruit's own weight for one when
-it is priced by weight. The line shows the fruit's quantity and price, its
+posted one, through the fruit's own weight for one when
+it is priced by weight. The basket buys whole ones, then whole packs of them, also when
+the fruit is sold loose with no pack size. The line shows the fruit's quantity and price, its
 `bridge_kind` is `made_from`, and it counts in `unconfirmed_share` until the yield
 and every bridge under it are confirmed. A pinned line keeps its product, a line
 that can't be converted keeps its failure, and the yield is one step: what the
@@ -536,7 +537,9 @@ only after this.
 
 A change to the fruit's prices, measures or density recomputes the recipes with a
 line on the juice. Merging the fruit into another ingredient carries what is made
-from it. No `COSTING_VERSION` change marks this, since nothing is made from
+from it. Merging the juice carries its yield when the survivor has none and the yield
+converts to the survivor's unit; one that doesn't is dropped, and the merge and its
+preview name it (`made_from_dropped`). No `COSTING_VERSION` change marks this, since nothing is made from
 anything until a person says so.
 
 ### Lines costed from an alternative

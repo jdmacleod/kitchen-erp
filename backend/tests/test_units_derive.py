@@ -7,7 +7,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from app.units import CanonicalQty, ConversionContext, Provenance, convert
-from app.units.derive import MadeFrom, pieces_for
+from app.units.derive import MadeFrom, pieces_for, whole_pieces
 
 amounts = st.decimals(min_value="0.001", max_value="10000", places=3)
 NONE = Provenance("none")
@@ -41,3 +41,12 @@ def test_a_piece_gives_something(nothing: str):
 def test_the_pieces_give_the_amount_back(pieces: D, per: D):
     made_from = MadeFrom("moonlime", per, True)
     assert pieces_for(CanonicalQty(pieces * per, "ml", NONE), made_from).qty == pieces
+
+
+def test_whole_pieces_round_up_but_not_for_a_trace():
+    assert [whole_pieces(D(q)) for q in ("1.5", "2", "0.01", "3.0000000000000000000000001")] == [
+        D(2),
+        D(2),
+        D(1),
+        D(3),
+    ]

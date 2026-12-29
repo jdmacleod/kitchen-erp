@@ -33,7 +33,7 @@ from app.services.recipe_cost_lines import (
 )
 from app.services.units import build_context, load_units
 from app.units import CanonicalQty, ConversionFailure, Provenance, convert
-from app.units.derive import MadeFrom, pieces_for
+from app.units.derive import MadeFrom, pieces_for, whole_pieces
 
 # --- costing --------------------------------------------------------------------------
 
@@ -75,6 +75,22 @@ def _as_pieces(line: RecipeIngredient, cost: LineCost, made_from: MadeFrom) -> R
     )
 
 
+def _whole(line: RecipeIngredient) -> RecipeIngredient:
+    """The same count in whole pieces: nobody buys half a lime."""
+    assert line.qty is not None  # noqa: S101
+    return RecipeIngredient(
+        id=line.id,
+        name_norm=line.name_norm,
+        qty=whole_pieces(line.qty),
+        qty_high=whole_pieces(line.qty_high) if line.qty_high is not None else None,
+        qty_kind=line.qty_kind,
+        unit=line.unit,
+        yield_mode=line.yield_mode,
+        negligible=line.negligible,
+        resolution=line.resolution,
+    )
+
+
 async def fill(
     db: AsyncSession,
     lines: Sequence[RecipeIngredient],
@@ -112,20 +128,29 @@ async def fill(
         if isinstance(made_from, ConversionFailure):
             continue
         own = costs[i]
-        cost = await cost_line(
-            db,
-            _as_pieces(lines[i], own, made_from),
-            source,
-            real.get(source.id, []),
-            None,
-            terms.basis,
-            terms.window,
-            terms.now,
-            offers.get(source.id),
-            posted.get(source.id),
-        )
+
+        async def costed(line: RecipeIngredient, source: Ingredient = source) -> LineCost:
+            return await cost_line(
+                db,
+                line,
+                source,
+                real.get(source.id, []),
+                None,
+                terms.basis,
+                terms.window,
+                terms.now,
+                offers.get(source.id),
+                posted.get(source.id),
+            )
+
+        pieces = _as_pieces(lines[i], own, made_from)
+        cost = await costed(pieces)
         if cost.status not in ("priced", "posted"):
             continue
+        # What is used stays a fraction; what is bought is whole pieces, then packs.
+        bought = await costed(_whole(pieces))
+        cost.basket_cost, cost.packs = bought.basket_cost, bought.packs
+        cost.basket_cost_high, cost.packs_high = bought.basket_cost_high, bought.packs_high
         assert own.canonical_qty is not None  # noqa: S101
         estimated = _pieces(own, own.canonical_qty, made_from).provenance.rests_on_unconfirmed
         cost.bridge_kind = "made_from"
@@ -223,9 +248,12 @@ def _clear(ingredient: Ingredient) -> None:
     ingredient.made_from_confirmed = False
 
 
-async def carry(db: AsyncSession, survivor: Ingredient, loser: Ingredient) -> None:
+async def carry(db: AsyncSession, survivor: Ingredient, loser: Ingredient) -> str | None:
     """An ingredient merge: what was made from the loser is made from the survivor, and
-    the survivor takes the loser's own yield when it has none. Never itself."""
+    the survivor takes the loser's own yield when it has none. Never itself. A yield
+    that can't be converted to the survivor's unit would cost nothing and say nothing,
+    so it is dropped, and the name of what it was made from is returned."""
+    dropped = None
     if survivor.made_from_ingredient_id == loser.id:
         _clear(survivor)
     if survivor.made_from_ingredient_id is None and loser.made_from_ingredient_id not in (
@@ -236,6 +264,11 @@ async def carry(db: AsyncSession, survivor: Ingredient, loser: Ingredient) -> No
         survivor.made_from_unit = loser.made_from_unit
         survivor.made_from_confirmed = loser.made_from_confirmed
         survivor.made_from_ingredient_id = loser.made_from_ingredient_id
+        source = await db.get(Ingredient, loser.made_from_ingredient_id)
+        assert source is not None  # the foreign key  # noqa: S101
+        if isinstance(await _yield_of(db, survivor, source), ConversionFailure):
+            _clear(survivor)
+            dropped = source.name
     await db.flush()
     await db.execute(
         update(Ingredient)
@@ -243,3 +276,4 @@ async def carry(db: AsyncSession, survivor: Ingredient, loser: Ingredient) -> No
         .values(made_from_ingredient_id=survivor.id)
         .execution_options(synchronize_session=False)
     )
+    return dropped

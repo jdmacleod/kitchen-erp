@@ -100,6 +100,9 @@ class MergeOut(ApiModel):
     # Both were made by a recipe, different ones (#526): the survivor's recipe
     # stays and this one, the merged ingredient's, no longer makes it.
     made_by_dropped_recipe_id: uuid.UUID | None = None
+    # What the merged ingredient was made from (#524), when that yield can't be
+    # converted to the survivor's unit: it is not carried over.
+    made_from_dropped: str | None = None
 
 
 class DensityOfferOut(ApiModel):

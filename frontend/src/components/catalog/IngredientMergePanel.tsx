@@ -92,6 +92,9 @@ export function IngredientMergePanel({
         {p && p.prices_needing_bridge > 0
           ? ` ${plural(p.prices_needing_bridge, "price")} will need a bridge.`
           : ""}
+        {p?.made_from_dropped
+          ? ` “Made from ${p.made_from_dropped}” is dropped: its amount can't be converted to ${p.unit_to}.`
+          : ""}
       </p>
       <fieldset className="flex flex-col gap-1 text-sm">
         <legend className="mb-1">Keep:</legend>

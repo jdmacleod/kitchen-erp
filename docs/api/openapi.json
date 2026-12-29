@@ -11296,6 +11296,17 @@
             ],
             "title": "Made By Dropped Recipe Id"
           },
+          "made_from_dropped": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Made From Dropped"
+          },
           "measures": {
             "items": {
               "$ref": "#/components/schemas/MergeMeasureOut"

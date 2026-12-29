@@ -6,11 +6,12 @@ The yield is a household's own estimate, passed in; nothing here knows a fruit.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from decimal import ROUND_HALF_EVEN, Context, Decimal
+from decimal import ROUND_CEILING, ROUND_HALF_EVEN, Context, Decimal
 
 from app.units.convert import CanonicalQty, Provenance
 
 _CTX = Context(prec=28, rounding=ROUND_HALF_EVEN)
+_SIX = Decimal("0.000001")
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,3 +45,10 @@ def pieces_for(qty: CanonicalQty, made_from: MadeFrom) -> CanonicalQty:
             via=inner if inner.bridge_kind != "none" else None,
         ),
     )
+
+
+def whole_pieces(pieces: Decimal) -> Decimal:
+    """The pieces to buy: rounded up, a trace left by a unit's division counting for
+    nothing, so three of them never read as four."""
+    settled = pieces.quantize(_SIX, rounding=ROUND_HALF_EVEN) if pieces >= _SIX else pieces
+    return settled.to_integral_value(rounding=ROUND_CEILING)

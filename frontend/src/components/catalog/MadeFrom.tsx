@@ -1,5 +1,5 @@
-import { useState, type SubmitEvent } from "react";
-import { Link } from "react-router";
+import { useEffect, useRef, useState, type SubmitEvent } from "react";
+import { Link, useLocation } from "react-router";
 import { catalogErrorMessage, unitLabel, type Ingredient } from "../../api/catalog";
 import {
   useSetMadeFrom,
@@ -40,6 +40,13 @@ function Section({ ingredient }: { ingredient: IngredientMadeFrom }) {
   const [editing, setEditing] = useState(false);
   const source = ingredient.made_from ?? null;
 
+  // A recipe's cost line links here to confirm an estimate; the page loads first.
+  const { hash } = useLocation();
+  const section = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (hash === "#made-from-heading") section.current?.scrollIntoView({ block: "start" });
+  }, [hash]);
+
   const save = (input: MadeFromInput | null) =>
     update.mutate(input, {
       onSuccess: (done) => {
@@ -57,6 +64,7 @@ function Section({ ingredient }: { ingredient: IngredientMadeFrom }) {
 
   return (
     <section
+      ref={section}
       aria-labelledby="made-from-heading"
       className="flex flex-col gap-2"
       data-testid="made-from"

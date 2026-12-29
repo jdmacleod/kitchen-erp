@@ -362,6 +362,9 @@ class MergePreview:
     # Both made by a recipe, different ones (#526): the survivor's stays and
     # this one, the loser's, is dropped.
     made_by_dropped_recipe_id: uuid.UUID | None = None
+    # What the loser was made from (#524), when its yield can't be converted to the
+    # survivor's unit and so is dropped.
+    made_from_dropped: str | None = None
 
 
 async def _failing(db: AsyncSession, ingredient_ids: list[uuid.UUID]) -> int:
@@ -499,7 +502,7 @@ async def _merge_in_session(  # noqa: C901, PLR0915
     #    when both name one and they differ, the survivor's stays and it is said.
     #    What is made from the loser is made from the survivor (#524).
     dropped = _carry_made_by(survivor, loser)
-    await made_from.carry(db, survivor, loser)
+    yield_dropped = await made_from.carry(db, survivor, loser)
     # 6. The loser leaves.
     loser.active = False
     loser.merged_into = survivor.id
@@ -523,6 +526,7 @@ async def _merge_in_session(  # noqa: C901, PLR0915
         prices_needing_bridge=max(after - before, 0),
         measures=offered,
         made_by_dropped_recipe_id=dropped,
+        made_from_dropped=yield_dropped,
     )
 
 

@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { IngredientMatch } from "../api/catalog";
 import type { IngredientMadeFrom, MadeFrom } from "../api/madeFrom";
 import { flour, flourId, flourProduct, units } from "./catalog-fixtures";
@@ -36,7 +36,7 @@ const source: MadeFrom = {
   confirmed: false,
 };
 
-function mountIngredient(start: MadeFrom | null) {
+function mountIngredient(start: MadeFrom | null, hash = "") {
   let current: IngredientMadeFrom = { ...flour, made_from: start };
   const path = `/ingredients/${flourId}`;
   const calls = mockApi({
@@ -60,7 +60,7 @@ function mountIngredient(start: MadeFrom | null) {
       return jsonResponse(200, current);
     },
   });
-  renderApp(`/catalog/ingredients/${flourId}`);
+  renderApp(`/catalog/ingredients/${flourId}${hash}`);
   return calls;
 }
 
@@ -102,6 +102,17 @@ describe("Made from, on the ingredient page", () => {
     expect(
       await within(section).findByRole("button", { name: "Say what it's made from" }),
     ).toBeInTheDocument();
+  });
+});
+
+describe("the link to confirm an estimate", () => {
+  it("scrolls to the section once the page has loaded", async () => {
+    // jsdom has no scrollIntoView.
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = scrolled;
+    mountIngredient(source, "#made-from-heading");
+    const section = await screen.findByTestId("made-from");
+    await waitFor(() => expect(scrolled.mock.contexts).toContain(section));
   });
 });
 
