@@ -932,6 +932,9 @@ def test_a_heading_keeps_an_amount_nothing_disproves():
         ("PLUMS", "PLUMS 0.00 F\nTOTAL 4.25\n"),
         ("CINDER PLUMS", "CINDER PLUMS\nTOTAL 4.25\n"),
         ("PLUMS", "PLUMS\n0.50 lb @ 0.80 /lb 0.40\nTOTAL 4.65\n"),
+        # The same, past what a till prints between an item and its weight.
+        ("PLUMS", "PLUMS\nManual Weight\n0.50 lb @ 0.80 /lb 0.40\nTOTAL 4.65\n"),
+        ("PLUMS", "PLUMS\nRegular Price 0.60\n0.50 lb @ 0.80 /lb 0.40\nTOTAL 4.65\n"),
         # No row of the scan holds it.
         ("PLUMS", "CINDER LOAF 4.25 F\nTOTAL 4.25\n"),
     ],

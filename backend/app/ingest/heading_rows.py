@@ -9,9 +9,9 @@ from __future__ import annotations
 
 import re
 from decimal import Decimal
-from itertools import pairwise
 
 from app.ingest.lines import (
+    _REGULAR_PRICE,
     QTY_FLAGS,
     ZERO_ROW_FLAGS,
     ParsedLine,
@@ -19,7 +19,7 @@ from app.ingest.lines import (
     reconcile,
 )
 from app.ingest.printed_rows import receipt_rows
-from app.ingest.weights import _amounts, quantity_only
+from app.ingest.weights import _amounts, quantity_only, weight_label_only
 
 
 def amount_from_row_below(
@@ -70,9 +70,17 @@ def _is_heading(line: ParsedLine, rows: list[str]) -> bool:
         return False
     if any(f in ZERO_ROW_FLAGS or (f in QTY_FLAGS and f != "qty_assumed") for f in line.flags):
         return False
-    return not any(
-        above == row and quantity_only(below) is not None for above, below in pairwise(rows)
-    )
+    return not any(above == row and _over_a_quantity(rows, i) for i, above in enumerate(rows))
+
+
+def _over_a_quantity(rows: list[str], at: int) -> bool:
+    """Whether a weight or count follows the row, past the rows a till prints between an
+    item and its weight: its regular price, or a label such as "Manual Weight"."""
+    for below in rows[at + 1 :]:
+        if weight_label_only(below) or _REGULAR_PRICE.match(below):
+            continue
+        return quantity_only(below) is not None
+    return False
 
 
 def department_headings(
