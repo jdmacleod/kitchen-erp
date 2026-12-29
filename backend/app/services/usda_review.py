@@ -86,6 +86,8 @@ class ReviewGroup:
     measures: list[MeasureOffer] = field(default_factory=list)
     # How far apart the offered densities are, in percent, when over 5%.
     density_spread_pct: int | None = None
+    # Labels of the measures the ingredient has already, in lower case.
+    held: frozenset[str] = frozenset()
 
 
 @dataclass
@@ -263,6 +265,7 @@ async def groups_for(db: AsyncSession, pairs: list[tuple[Ingredient, int]]) -> l
                 densities=densities,
                 measures=measures,
                 density_spread_pct=spread,
+                held=frozenset(labels[ingredient.id]),
             )
         )
     return groups

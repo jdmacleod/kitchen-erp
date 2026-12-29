@@ -19,7 +19,13 @@ def alternatives_of(note: str | None) -> tuple[str, ...]:
 
     What follows a comma describes the food ("or fern milk, warmed") and is dropped.
     """
-    out: list[str] = []
+    return tuple(described_alternatives(note))
+
+
+def described_alternatives(note: str | None) -> dict[str, str]:
+    """Each alternative with everything the note says of it: "fern milk" and "fern
+    milk, warmed"."""
+    out: dict[str, str] = {}
     for remark in (note or "").split(";"):
         words = remark.split()
         if not words or words[0].casefold() != "or":
@@ -29,11 +35,12 @@ def alternatives_of(note: str | None) -> tuple[str, ...]:
             if word.casefold() != "or":
                 name.append(word)
                 continue
-            text = " ".join(name).split(",")[0].strip(" .")
+            said = " ".join(name)
+            text = said.split(",")[0].strip(" .")
             if text and text.split()[0].casefold() not in _NOT_A_FOOD and text not in out:
-                out.append(text)
+                out[text] = said
             name = []
-    return tuple(out)
+    return out
 
 
 def has_own_amount(name: str) -> bool:

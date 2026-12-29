@@ -584,8 +584,10 @@ has a preferred USDA reference carries the one USDA offer that would convert it
 shredded", "cup, diced"). A line that says how, in its name or its note, is
 offered that measure, and once the ingredient holds it converts by it, ahead of
 its density; the line's word has to fit exactly one such measure, or nothing is
-chosen (#434). A cup line that says nothing is offered a density, or the only cup
-there is. Yield applies by the heuristic in `05`: count and named-measure quantities are
+chosen (#434). "Not shredded" rules that measure out, offered or held. An
+alternative in the note is measured by its own words, not the main ingredient's. A
+cup line that says nothing is offered a density, or the only cup there is, counting
+those the ingredient holds already. Yield applies by the heuristic in `05`: count and named-measure quantities are
 as-purchased; mass and volume quantities are edible portion and are grossed up
 by dividing by `yield_pct`; `yield_mode` overrides per line. `yield_pct` has
 been on `ingredient` since 1G; 3D gives it a field on the ingredient form that

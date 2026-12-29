@@ -29,7 +29,7 @@ from sqlalchemy.orm import selectinload
 
 from app.catalog.names import normalize_name
 from app.models import Ingredient, Product, RecipeCostLine, RecipeIngredient
-from app.recipes.alternatives import alternatives_of, has_own_amount
+from app.recipes.alternatives import alternatives_of, described_alternatives, has_own_amount
 from app.services.recipe_cost_lines import (
     Basis,
     LineCost,
@@ -53,22 +53,23 @@ class Terms:
     now: datetime
 
 
-async def _matched(db: AsyncSession, notes: Collection[str]) -> dict[str, list[uuid.UUID]]:
-    """Each note's alternatives as ingredient ids, in the order written."""
+async def _matched(db: AsyncSession, notes: Collection[str]) -> dict[str, dict[uuid.UUID, str]]:
+    """Each note's alternatives as ingredient ids, in the order written, with what the
+    note says of each: "fern cheese, shredded" is measured by its own cup."""
     # Imported here: the lookup imports the catalog, which imports the costing.
     from app.services.recipe_lookup import load_context, lookup
 
     ctx = await load_context(db)
-    out: dict[str, list[uuid.UUID]] = {}
+    out: dict[str, dict[uuid.UUID, str]] = {}
     for note in notes:
-        found: list[uuid.UUID] = []
-        for name in alternatives_of(note):
+        found: dict[uuid.UUID, str] = {}
+        for name, words in described_alternatives(note).items():
             key = normalize_name(name)
             if has_own_amount(name) or not key or key in ctx.negligible or key in ctx.ignored:
                 continue
             hit = lookup(ctx, key)
             if hit is not None and hit.id not in found:
-                found.append(hit.id)
+                found[hit.id] = words
         out[note] = found
     return out
 
@@ -120,7 +121,7 @@ async def fill(
         # Real prices of every alternative first, then posted ones.
         for last_resort in (None, posted):
             priced = None
-            for alt_id in matched[line.note or ""]:
+            for alt_id, words in matched[line.note or ""].items():
                 alternative = alternatives.get(alt_id)
                 if alternative is None or alt_id == main.id:
                     continue
@@ -135,6 +136,7 @@ async def fill(
                     terms.now,
                     offers.get(alt_id),
                     last_resort.get(alt_id) if last_resort is not None else None,
+                    words,
                 )
                 if cost.status in ("priced", "posted"):
                     priced = cost

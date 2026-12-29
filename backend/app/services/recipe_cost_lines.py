@@ -17,13 +17,13 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Ingredient, Product, RecipeIngredient
-from app.recipes.said_measure import said_measure
+from app.recipes.said_measure import ruled_out, said_measure
 from app.services.packs import CTX as _CTX
 from app.services.packs import basket as _basket
 from app.services.packs import money as _money
 from app.services.packs import pack_canonical_qty as _pack_canonical_qty
 from app.services.units import build_context
-from app.units import ConversionContext, ConversionFailure, Measure, convert
+from app.units import CanonicalQty, ConversionContext, ConversionFailure, convert
 from app.units.convert import qualified_measures
 
 Basis = Literal["latest", "average", "cheapest", "offers"]
@@ -219,12 +219,20 @@ def from_unit_of(line: RecipeIngredient) -> str:
     return "each"
 
 
-def converts_by(line: RecipeIngredient, measures: tuple[Measure, ...]) -> str:
-    """The unit to convert a line by: its own, or the qualified measure its words name,
-    "cup, shredded" for a cup of something shredded (#434)."""
+def convert_line(
+    qty: Decimal, line: RecipeIngredient, context: ConversionContext, words: str | None = None
+) -> CanonicalQty | ConversionFailure:
+    """``qty`` of the line's unit, or of the qualified measure its words name: "cup,
+    shredded" for a cup of something shredded, and never for "not shredded" (#434).
+    ``words`` are what the note says of an alternative, in place of the line's own."""
     unit = from_unit_of(line)
-    labels = [m.label for m in qualified_measures(unit, measures)]
-    return said_measure(labels, line.raw_name, line.note) or unit
+    said = (line.raw_name, line.note) if words is None else (words, None)
+    labels = [m.label for m in qualified_measures(unit, context.measures)]
+    barred = {label for label in labels if ruled_out(label, *said)}
+    if barred:
+        kept = tuple(m for m in context.measures if m.label not in barred)
+        context = replace(context, measures=kept)
+    return convert(qty, said_measure(labels, *said) or unit, context)
 
 
 def _line_failure(failure: ConversionFailure, pin_product_id: uuid.UUID | None) -> str:
@@ -261,10 +269,12 @@ async def cost_line(
     now: datetime,
     offers: list[OfferPrice] | None = None,
     posted: list[QualifyingPrice] | None = None,
+    words: str | None = None,
 ) -> LineCost:
     """The line's cost. ``posted`` are the posted prices of its ingredient, the last
     resort (#523, P1–P3): the latest one, whatever the basis, prices a line that
-    nothing else does, of the pinned product only when there is a pin."""
+    nothing else does, of the pinned product only when there is a pin. ``words`` are
+    the note's own for ``ingredient`` when it is an alternative the note names."""
     out = LineCost(recipe_ingredient_id=line.id, status="negligible")
     if line.negligible or line.resolution == "ignored" or line.qty is None:
         return out
@@ -302,15 +312,15 @@ async def cost_line(
         # "1 of it" when the canonical unit is a mass or a volume.
         context = replace(context, product=replace(context.product, pack=None))
 
-    from_unit, converted_by = from_unit_of(line), converts_by(line, context.measures)
-    low = convert(line.qty, converted_by, context)
+    from_unit = from_unit_of(line)
+    low = convert_line(line.qty, line, context, words)
     if isinstance(low, ConversionFailure):
         out.status = "unconvertible"
         out.failure_code = _line_failure(low, pin_product_id)
         return out
     high = None
     if line.qty_kind == "range" and line.qty_high is not None:
-        high = convert(line.qty_high, converted_by, context)
+        high = convert_line(line.qty_high, line, context, words)
         if isinstance(high, ConversionFailure):
             out.status = "unconvertible"
             out.failure_code = _line_failure(high, pin_product_id)

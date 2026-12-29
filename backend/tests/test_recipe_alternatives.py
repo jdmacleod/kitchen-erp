@@ -52,6 +52,27 @@ async def test_an_alternative_prices_the_line_only_while_the_main_has_no_price(
     assert (line["consumed_cost"], line["alternative"]) == ("1.2000", None)
 
 
+async def test_an_alternative_is_measured_by_its_own_cut(
+    admin_client: httpx.AsyncClient,
+    recipes_repo: TempRepo,  # noqa: F811
+):
+    loc = await market(admin_client)
+    await bag(admin_client, "Moon barley")
+    fern = await bag(admin_client, "Fern barley")
+    await shelf(admin_client, fern["id"], loc["id"], "4.00")
+    for label, grams in (("cup, diced", "200"), ("cup, shredded", "100")):
+        r = await admin_client.post(
+            f"/api/v1/ingredients/{fern['ingredient']['id']}/measures",
+            json={"label": label, "canonical_qty": grams, "source": "manual"},
+        )
+        assert r.status_code == 201, r.text
+    text = "Serve @moon barley{1%cup}(diced; or fern barley, shredded).\n"
+    recipe = await indexed(admin_client, recipes_repo, "cut.cook", text)
+    line = await the_line(admin_client, recipe)
+    assert (line["alternative"], line["quantity"]["canonical_qty"]) == ("Fern barley", "100")
+    assert line["consumed_cost"] == "0.4000"
+
+
 async def test_a_real_price_of_a_later_alternative_beats_a_posted_one(
     admin_client: httpx.AsyncClient,
     recipes_repo: TempRepo,  # noqa: F811
