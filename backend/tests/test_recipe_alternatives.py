@@ -133,18 +133,31 @@ async def test_a_priced_main_that_cannot_convert_keeps_its_failure(
     assert (line["status"], line["failure_code"]) == ("unconvertible", "no_density")
 
 
-async def test_the_shopping_list_names_the_alternatives(
+async def test_the_shopping_list_says_which_amount_an_alternative_may_replace(
     admin_client: httpx.AsyncClient,
     recipes_repo: TempRepo,  # noqa: F811
 ):
     kitchen = await make_home_base(admin_client, "Harbor kitchen", NEAR_A)
     await make_ingredient(admin_client, "Moon barley")
-    recipe = await indexed(admin_client, recipes_repo, "bowl.cook", BOWL)
-    r = await admin_client.post(
-        "/api/v1/plan/list/items/from-recipe",
-        json={"home_base_id": kitchen["id"], "recipe_id": recipe["id"], "scale": "1"},
+
+    async def add(path: str, text: str, scale: str) -> dict:
+        recipe = await indexed(admin_client, recipes_repo, path, text)
+        r = await admin_client.post(
+            "/api/v1/plan/list/items/from-recipe",
+            json={"home_base_id": kitchen["id"], "recipe_id": recipe["id"], "scale": scale},
+        )
+        assert r.status_code == 200, r.text
+        [item] = r.json()["list"]["unchecked"]
+        assert item["ingredient"]["name"] == "Moon barley"
+        return item
+
+    item = await add("bowl.cook", BOWL, "2")
+    assert item["note"] == "or fern barley or oat groats for 400 g"
+    # A plain line folds in and leaves the note alone; an alternative with its own
+    # amount says how many times it is needed.
+    text = "Serve @moon barley{300%g}, then @moon barley{200%g}(or 50 g fern barley).\n"
+    item = await add("both.cook", text, "2")
+    assert item["amounts"][0]["amount"] == "1400"
+    assert item["note"] == (
+        "or fern barley or oat groats for 400 g; or 50 g fern barley ×2 for 400 g"
     )
-    assert r.status_code == 200, r.text
-    [item] = r.json()["list"]["unchecked"]
-    assert item["ingredient"]["name"] == "Moon barley"
-    assert item["note"] == "or fern barley or oat groats"

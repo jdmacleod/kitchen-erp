@@ -34,4 +34,8 @@ def test_an_amount_of_its_own_and_the_words_for_a_list() -> None:
     assert has_own_amount("1 tsp dried fern") and has_own_amount("½ cup fern milk")
     assert not has_own_amount("fern milk")
     assert as_note(("fern milk", "oat milk")) == "or fern milk or oat milk"
-    assert as_note(()) is None
+    assert as_note(("fern milk",), "200 g", "2") == "or fern milk for 200 g"
+    assert as_note(("1 tsp dried fern", "oat milk"), "2 cups", "2") == (
+        "or 1 tsp dried fern ×2 or oat milk for 2 cups"
+    )
+    assert as_note(()) is None and as_note((), "200 g") is None

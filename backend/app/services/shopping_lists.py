@@ -460,14 +460,32 @@ def line_quantity(
     return LineQuantity(note=f"{_plain(qty)} {from_unit}")
 
 
-def _append_notes(item: ShoppingListItem, *notes: str | None) -> None:
-    for note in notes:
-        if not note:
-            continue
-        if not item.note:
-            item.note = note
-        elif note not in item.note:
-            item.note = f"{item.note}; {note}"
+def _append_note(item: ShoppingListItem, note: str | None) -> None:
+    if not note:
+        return
+    if not item.note:
+        item.note = note
+    elif note not in item.note:
+        item.note = f"{item.note}; {note}"
+
+
+def _append_line_notes(
+    item: ShoppingListItem, line: RecipeIngredient, quantity: LineQuantity, scale: Decimal
+) -> None:
+    """The quantity's own note, then the alternatives the line's note names (#434) with
+    the amount they may replace: the item may hold other lines' amounts, which allow
+    none. Each line says its own, so two alike are both said. A pinned line's item is
+    the one product to buy, so it names none."""
+    _append_note(item, quantity.note)
+    if item.kind == "product":
+        return
+    qty = line.qty_high if line.qty_kind == "range" and line.qty_high is not None else line.qty
+    amount = None
+    if line.qty_kind not in ("text", "none") and qty is not None:
+        amount = f"{_plain(round(qty * scale, 3))} {line.unit_text or ''}".strip()
+    note = as_note(alternatives_of(line.note), amount, _plain(scale))
+    if note:
+        item.note = f"{item.note}; {note}" if item.note else note
 
 
 async def add_from_recipe(  # noqa: C901
@@ -483,7 +501,8 @@ async def add_from_recipe(  # noqa: C901
     A pinned line adds a product item for the pinned product; any other resolved
     line adds an ingredient item. A line whose target is already on the open
     list, unchecked, folds into that item. Unmatched names are skipped and
-    reported. An alternative in a line's note ("or fern milk", #434) joins the item's
+    reported. An alternative in a line's note ("or fern milk for
+    59 ml", #434) joins the item's
     note, unless the line is pinned. A recipe that still has unchecked items on the
     list is not added again: nothing changes and the response says so, unless
     ``replace`` removes those items first and adds the lines again at this scale.
@@ -581,8 +600,7 @@ async def add_from_recipe(  # noqa: C901
         else:
             merged += 1
         _merge_pairs(item, quantity.pairs)
-        # A pin names the one product to buy, so its line offers no alternative.
-        _append_notes(item, quantity.note, None if product else as_note(alternatives_of(line.note)))
+        _append_line_notes(item, line, quantity, scale)
     await db.commit()
     return FromRecipeOut(
         list=await list_out(db, lst),

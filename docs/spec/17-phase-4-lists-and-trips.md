@@ -177,7 +177,9 @@ layer; storage stays metric.
 scale}` adds the recipe's non-negligible lines, scaled. A pinned line adds a
 product item for the pinned product; any other resolved line adds an ingredient
 item with `added_from = recipe`, and an alternative its note names joins the
-item's note, "or fern milk" (#434; `07`, 3D). Quantities aggregate with `convert` in the
+item's note with the scaled amount it may replace, "or fern milk for 0.5 cup",
+since the item may hold other lines' amounts; one written with its own amount
+says how many times it is needed, "or 1 tsp dried fern ×2" (#434; `07`, 3D). Quantities aggregate with `convert` in the
 ingredient's context: a quantity that converts merges into the one canonical
 amount row of an existing item for the same ingredient; a `ConversionFailure`
 keeps the quantity as its own (amount, unit) row, as `06` settled, unless its

@@ -41,6 +41,14 @@ def has_own_amount(name: str) -> bool:
     return name[0].isnumeric()
 
 
-def as_note(names: tuple[str, ...]) -> str | None:
-    """The alternatives in words for a shopping list: "or fern milk or oat milk"."""
-    return f"or {' or '.join(names)}" if names else None
+def as_note(names: tuple[str, ...], amount: str | None = None, scale: str = "1") -> str | None:
+    """The alternatives in words for a shopping list: "or fern milk or oat milk for 200 g".
+
+    ``amount`` is the scaled amount they may replace, since a list item can hold more
+    than this line's. One with its own amount keeps it as written and says how many
+    times it is needed: "or 1 tsp dried fern ×2".
+    """
+    if not names:
+        return None
+    said = [f"{n} ×{scale}" if scale != "1" and has_own_amount(n) else n for n in names]
+    return f"or {' or '.join(said)}" + (f" for {amount}" if amount else "")
