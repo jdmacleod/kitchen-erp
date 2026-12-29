@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { errorMessage } from "../../api/client";
 import { useToIdentify, type ToIdentifyGroup } from "../../api/toIdentify";
+import { AnsweredOffers, type Offer } from "../../components/purchases/AnsweredOffers";
 import { IdentifyFilters } from "../../components/purchases/IdentifyFilters";
-import { GroupCard, RememberOffer, type Offer } from "../../components/purchases/IdentifyGroup";
+import { GroupCard } from "../../components/purchases/IdentifyGroup";
 import { filterGroups, readSort, storeCounts } from "../../components/purchases/identifyList";
 import { NameProducts } from "../../components/purchases/NameProducts";
 import {
@@ -67,7 +68,7 @@ export function ToIdentifyPage() {
           </Button>
         ) : null}
       </PageHeader>
-      {offer ? <RememberOffer offer={offer} onDone={() => setOffer(null)} /> : null}
+      {offer ? <AnsweredOffers offer={offer} onChange={setOffer} /> : null}
       {naming ? (
         <NameProducts
           vendor={params.get("store") ?? ""}

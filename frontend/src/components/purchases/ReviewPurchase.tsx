@@ -1227,6 +1227,7 @@ function LineProduct({
           hideLabel
           value={null}
           lineText={line.raw_text_norm ?? line.raw_text}
+          lineBarcode={line.barcode}
           onChange={(p) => p && onChoose(p.id)}
           disabled={busy}
         />

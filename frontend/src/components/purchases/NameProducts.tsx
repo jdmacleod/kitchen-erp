@@ -132,6 +132,7 @@ export function NameProducts({
             name: v.name.trim(),
             ...(v.brand.trim() ? { brand: v.brand.trim() } : {}),
             ...(v.packQty.trim() ? { pack_qty: v.packQty.trim(), pack_unit: v.packUnit } : {}),
+            ...(v.barcode ? { barcode: v.barcode } : {}),
             ...(v.duplicate ? { allow_duplicate: true } : {}),
             ...(forgotten(row, v).length > 0 ? { forget_words: forgotten(row, v) } : {}),
             ...choiceInput(v.ingredient!),
@@ -142,7 +143,7 @@ export function NameProducts({
       onSuccess: ({ results }) => {
         const failed: Record<string, string> = {};
         const offered: Record<string, ExistingProduct> = {};
-        let products = 0;
+        const made = new Set<string | null>();
         let used = 0;
         let lines = 0;
         for (const r of results) {
@@ -153,10 +154,12 @@ export function NameProducts({
               offered[key] = r.error.product;
           } else {
             if (using.has(key)) used += 1;
-            else products += 1;
+            else made.add(r.product_id);
             lines += r.applied;
           }
         }
+        // Rows that print one barcode make one product between them.
+        const products = made.size;
         setProblems(failed);
         setExisting(offered);
         // A created row leaves the list; a failed one keeps what was typed.
@@ -169,7 +172,7 @@ export function NameProducts({
           ),
         );
         if (products + used > 0) {
-          const made = [
+          const did = [
             products > 0 ? `Created ${products} ${products === 1 ? "product" : "products"}` : "",
             used > 0
               ? `${products > 0 ? "used" : "Used"} ${used} existing ${used === 1 ? "product" : "products"}`
@@ -177,7 +180,7 @@ export function NameProducts({
           ].filter(Boolean);
           notice.show({
             tone: "success",
-            message: `${made.join(", ")} and identified ${lines} ${lines === 1 ? "line" : "lines"}.`,
+            message: `${did.join(", ")} and identified ${lines} ${lines === 1 ? "line" : "lines"}.`,
           });
         }
       },
@@ -195,6 +198,7 @@ export function NameProducts({
   if (rows.length === 0)
     return <p className={`py-4 ${hintClass}`}>Every line has a product or is ignored.</p>;
 
+  const barcodes = ticked.filter((x) => x.v.barcode !== null).length;
   const failedCount = Object.keys(problems).length;
   // Rows the wording couldn't name, and where the model stands on them (N2, N3).
   const unnamed = rows.filter((r) => !r.ingredient);
@@ -286,6 +290,9 @@ export function NameProducts({
         </Button>
         <span className={hintClass}>
           {ticked.length} of {rows.length} ticked
+          {barcodes > 0
+            ? ` · saves ${barcodes} ${barcodes === 1 ? "barcode" : "barcodes"} from receipts`
+            : ""}
         </span>
       </div>
     </div>

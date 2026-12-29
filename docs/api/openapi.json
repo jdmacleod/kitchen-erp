@@ -691,6 +691,33 @@
         "title": "BarcodeLookupOut",
         "type": "object"
       },
+      "BarcodeOffer": {
+        "additionalProperties": false,
+        "description": "A barcode a person may remember for the product a line was identified as.",
+        "properties": {
+          "barcode": {
+            "title": "Barcode",
+            "type": "string"
+          },
+          "line_id": {
+            "format": "uuid",
+            "title": "Line Id",
+            "type": "string"
+          },
+          "purchase_id": {
+            "format": "uuid",
+            "title": "Purchase Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "purchase_id",
+          "line_id",
+          "barcode"
+        ],
+        "title": "BarcodeOffer",
+        "type": "object"
+      },
       "BatchReceiptOut": {
         "additionalProperties": false,
         "description": "One file in a batch, with what its reading came to once read.",
@@ -8854,6 +8881,22 @@
       "LineOut": {
         "additionalProperties": false,
         "properties": {
+          "barcode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Barcode"
+          },
+          "barcode_offered": {
+            "default": false,
+            "title": "Barcode Offered",
+            "type": "boolean"
+          },
           "best_by": {
             "anyOf": [
               {
@@ -11376,6 +11419,19 @@
             "title": "Allow Duplicate",
             "type": "boolean"
           },
+          "barcode": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "minLength": 4,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Barcode"
+          },
           "brand": {
             "anyOf": [
               {
@@ -11660,6 +11716,17 @@
         "additionalProperties": false,
         "description": "One waiting group with a suggested product (04, 2I).",
         "properties": {
+          "barcode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Barcode"
+          },
           "brand": {
             "anyOf": [
               {
@@ -11796,6 +11863,7 @@
           "ingredient",
           "pack_qty",
           "pack_unit",
+          "barcode",
           "model",
           "candidates",
           "latest_at",
@@ -16551,6 +16619,16 @@
           "applied": {
             "title": "Applied",
             "type": "integer"
+          },
+          "barcode_offer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BarcodeOffer"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -16658,6 +16736,17 @@
       "QueueGroup": {
         "additionalProperties": false,
         "properties": {
+          "barcode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Barcode"
+          },
           "candidates": {
             "items": {
               "$ref": "#/components/schemas/NamingCandidate"
@@ -18417,6 +18506,27 @@
           "reason"
         ],
         "title": "RelinkProposal",
+        "type": "object"
+      },
+      "RememberBarcodeOut": {
+        "additionalProperties": false,
+        "description": "The barcode now known for the line's product, at every store.",
+        "properties": {
+          "barcode": {
+            "title": "Barcode",
+            "type": "string"
+          },
+          "product_id": {
+            "format": "uuid",
+            "title": "Product Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "barcode",
+          "product_id"
+        ],
+        "title": "RememberBarcodeOut",
         "type": "object"
       },
       "RememberCodeIn": {
@@ -32620,6 +32730,60 @@
           }
         },
         "summary": "Re Resolve Line",
+        "tags": [
+          "purchases"
+        ]
+      }
+    },
+    "/api/v1/purchases/{purchase_id}/lines/{line_id}/remember-barcode": {
+      "post": {
+        "description": "Remember the barcode the line prints for its product, at every store (04, 2K).",
+        "operationId": "remember_line_barcode_api_v1_purchases__purchase_id__lines__line_id__remember_barcode_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "purchase_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Purchase Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "line_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Line Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RememberBarcodeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remember Line Barcode",
         "tags": [
           "purchases"
         ]

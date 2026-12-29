@@ -126,3 +126,42 @@ describe("remembering an item code in review", () => {
     );
   });
 });
+
+describe("remembering a barcode a line prints (issue 456)", () => {
+  const routesFor = (line: PurchaseLine) => ({
+    "GET /auth/me": () => jsonResponse(200, adminUser),
+    "GET /health": () => jsonResponse(200, { status: "ok" }),
+    "GET /units": () => jsonResponse(200, { items: units }),
+    "GET /vendor-locations": () => jsonResponse(200, { items: [chainLocation, marketLocation] }),
+    "GET /ingest-jobs": () => jsonResponse(200, { items: [] }),
+    "GET /ingredients": () => jsonResponse(200, { items: [], next_cursor: null }),
+    [`GET ${base}`]: () => jsonResponse(200, { ...receiptPurchase, lines: [line] }),
+  });
+  const printed: PurchaseLine = { ...aliasLine, resolution: "manual", barcode: "5012345678900" };
+
+  it("asks once the product has none, and saves it only on the click", async () => {
+    let remembered = 0;
+    mockApi({
+      ...routesFor({ ...printed, barcode_offered: true }),
+      [`POST ${base}/lines/${printed.id}/remember-barcode`]: () => {
+        remembered += 1;
+        return jsonResponse(200, { barcode: "5012345678900", product_id: aliasLine.product?.id });
+      },
+    });
+    const user = userEvent.setup();
+    renderApp(`/shop${base}`);
+    const [button] = await screen.findAllByRole("button", {
+      name: /Remember barcode 5012345678900 for .*All-Purpose Flour/,
+    });
+    expect(remembered).toBe(0);
+    await user.click(button);
+    await waitFor(() => expect(remembered).toBe(1));
+  });
+
+  it("asks nothing when the product has a barcode already", async () => {
+    mockApi(routesFor(printed));
+    renderApp(`/shop${base}`);
+    await screen.findAllByText(/All-Purpose Flour/);
+    expect(screen.queryByRole("button", { name: /Remember barcode/ })).not.toBeInTheDocument();
+  });
+});

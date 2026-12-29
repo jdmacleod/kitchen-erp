@@ -230,7 +230,7 @@ async def test_to_identify_can_mark_a_group_as_a_supply(
             "supply_category": "storage",
         },
     )
-    assert r.json() == {"applied": 2}
+    assert r.json() == {"applied": 2, "barcode_offer": None}
     assert (await admin_client.get("/api/v1/to-identify")).json()["items"] == []
     [alias] = await alias_rows(owner_conn)
     assert (alias["disposition"], alias["supply_category"]) == ("supply", "storage")

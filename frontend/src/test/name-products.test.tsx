@@ -120,6 +120,43 @@ describe("naming new products in bulk", () => {
     expect(screen.queryByRole("button", { name: "Name the new products" })).not.toBeInTheDocument();
   });
 
+  it("saves a printed barcode with the new product only when its box is ticked (issue 456)", async () => {
+    const barcode = "5012345678900";
+    const coded = rows.map((r) => ({ ...r, ingredient: rows[0].ingredient, barcode }));
+    const calls = mockApi({
+      ...routes(three),
+      "GET /to-identify/naming": () => jsonResponse(200, { items: coded }),
+    });
+    const user = userEvent.setup();
+    renderApp("/shop/receipts/identify");
+    await user.click(await screen.findByRole("button", { name: "Name the new products" }));
+    const row = (text: string) => screen.findByRole("group", { name: `${vendor.name}: ${text}` });
+    const include = async (text: string) =>
+      user.click(within(await row(text)).getByRole("checkbox", { name: `Include ${text}` }));
+    await include("RVRBND BREAD FLR 2KG");
+    await include("OAT MILK");
+    // Including a row does not include its barcode.
+    expect(screen.getByText(/2 of 3 ticked/)).not.toHaveTextContent("barcode");
+    const box = within(await row("RVRBND BREAD FLR 2KG")).getByRole("checkbox", {
+      name: /Save barcode/,
+    });
+    expect(box).not.toBeChecked();
+    await user.click(box);
+    expect(screen.getByText(/saves 1 barcode from receipts/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Create 2 products" }));
+    const post = await waitFor(() => {
+      const found = calls.find((c) => c.method === "POST");
+      expect(found).toBeDefined();
+      return found;
+    });
+    const sent = (post?.body as { rows: { raw_text_norm: string; barcode?: string }[] }).rows;
+    expect(sent.map((r) => [r.raw_text_norm, r.barcode])).toEqual([
+      ["RVRBND BREAD FLR 2KG", barcode],
+      ["OAT MILK", undefined],
+    ]);
+  });
+
   it("starts each row from the wording, unticked, and creates only the rows a person ticked", async () => {
     const calls = mockApi(
       routes(three, (call) => {
