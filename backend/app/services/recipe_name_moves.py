@@ -65,9 +65,11 @@ async def _use(db: AsyncSession, name_norm: str, ingredient_id: uuid.UUID) -> _U
             409, "name_moved", "That name means another ingredient now. Reload to see which."
         )
     index = await ingredient_index(db)
+    # A plural moved before is ``manual`` like the name it followed. One that a person
+    # settled by itself has its own spelling, and stays.
     settled = await db.execute(
         select(RecipeIngredient.name_norm)
-        .where(RecipeIngredient.resolution == "alias", RecipeIngredient.ingredient_id.in_(held))
+        .where(_SETTLED, RecipeIngredient.ingredient_id.in_(held))
         .distinct()
     )
     plurals = {

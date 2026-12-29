@@ -85,6 +85,26 @@ async def test_every_line_with_the_name_follows_and_is_costed_again(
     assert r.status_code == 409 and r.json()["error"]["code"] == "name_moved"
 
 
+async def test_a_second_move_takes_the_plurals_along_again(
+    admin_client: httpx.AsyncClient, moon: dict
+):
+    assert (await move(admin_client, moon, ingredient_id=moon["flour"]["id"])).status_code == 200
+    sand = await make_ingredient(admin_client, "Moon sand")
+    use = (await preview(admin_client, "moon dust", moon["flour"]["id"])).json()
+    assert (use["lines"], use["other_names"]) == (3, ["moon dusts"])
+    r = await admin_client.post(
+        MOVE,
+        json={
+            "name_norm": "moon dust",
+            "from_ingredient_id": moon["flour"]["id"],
+            "ingredient_id": sand["id"],
+        },
+    )
+    assert r.status_code == 200 and r.json()["lines"] == 3, r.text
+    cake = lines_by_name(await cost(admin_client, moon["cake"]["id"]))
+    assert {x["line"]["ingredient_name"] for x in cake.values()} == {"Moon sand"}
+
+
 async def test_a_name_moves_to_an_ingredient_created_with_that_name(
     admin_client: httpx.AsyncClient, moon: dict
 ):

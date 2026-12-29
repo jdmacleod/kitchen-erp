@@ -119,6 +119,27 @@ describe("moving a name to another ingredient", () => {
     expect(button).toHaveFocus();
   });
 
+  it("offers to create the moved name, though it still names the old ingredient", async () => {
+    const source: IngredientMatch = {
+      ...match,
+      id: pearl.id,
+      name: "barley",
+      matched_spelling: "pearl barley",
+      exact: true,
+    };
+    mount({ "GET /ingredients/search": () => jsonResponse(200, { items: [source] }) });
+    const { user, panel } = await openPanel();
+    const box = await within(panel).findByRole("combobox", { name: "Move it to" });
+    await user.type(box, "Pearl barley");
+    expect(
+      await within(panel).findByRole("option", { name: /Create new ingredient “Pearl barley”/ }),
+    ).toBeInTheDocument();
+    // Its own name still can't be created again.
+    await user.clear(box);
+    await user.type(box, "barley");
+    await waitFor(() => expect(within(panel).getAllByRole("option")).toHaveLength(1));
+  });
+
   it("keeps the panel and says why when the server refuses", async () => {
     mount({
       "POST /recipes/resolve/move": () =>

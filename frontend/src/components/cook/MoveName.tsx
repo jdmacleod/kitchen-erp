@@ -90,6 +90,7 @@ export function MoveName({
                 setChoice(next);
               }}
               disabled={move.isPending}
+              freed={{ name: nameNorm, from: ingredientId }}
               // The person just opened this panel to choose one.
               // eslint-disable-next-line jsx-a11y/no-autofocus
               autoFocus
