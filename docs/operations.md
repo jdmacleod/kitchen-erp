@@ -87,7 +87,10 @@ At `BACKUP_AT` in `HOUSEHOLD_TIMEZONE`, in this order:
    is why a full drive can still take tonight's backup.
 4. **Space check** — the newest backup's size plus a tenth must be free (on the
    first run, the database plus receipts and photos plus a tenth).
-5. **Backup** into a directory named for the night it serves (`2026-12-27`).
+5. **Backup** into a directory named for the night it serves (`2026-12-27`); a run
+   before `BACKUP_AT` serves the night before. The dump and the counts come from
+   one database snapshot, and a file that snapshot refers to but that is missing
+   from the disk fails the run.
 6. **Verify** — the manifest parses, the dump's size and hash match it,
    `pg_restore --list` reads the archive, and the file count matches.
 7. **Prune** to `BACKUP_KEEP`.
@@ -146,7 +149,9 @@ use it is not a backup you can lean on in a hurry.
 
 ```sh
 # Into an empty deployment. Refuses a non-empty database unless --force.
-docker compose exec api kerp restore --from /backups/2026-12-27
+# The api service does not mount the backup drive, so mount it here, read-only.
+docker compose run --rm -v "/Volumes/YOUR-BACKUP-DRIVE/kitchen-erp:/backups:ro" \
+  api kerp restore --from /backups/2026-12-27
 ```
 
 The restore replaces the schema, loads the dump, re-applies the runtime role's
@@ -167,7 +172,7 @@ person needs to act. The row clears when a backup succeeds.
 | `target_missing` | <a id="target_missing"></a>The marker file was not on the mounted target: the drive is unplugged, or something else is mounted in its place | Plug the drive in, then `make up` (or `docker compose --profile backup up -d --force-recreate backup`) |
 | `insufficient_space` | <a id="insufficient_space"></a>Less free space than the next backup needs | Free space on the drive, or lower `BACKUP_KEEP` and run `make backup-now` |
 | `dump_failed` | <a id="dump_failed"></a>`pg_dump` exited non-zero | Check `docker compose logs backup`; usually the database was unreachable. Wait for the next night or run `make backup-now` |
-| `verify_failed` | <a id="verify_failed"></a>The backup did not match its own manifest; the directory was kept as `<date>.bad` | Run `make backup-now`. If it fails again, suspect the drive |
+| `verify_failed` | <a id="verify_failed"></a>The backup did not match its own manifest (the directory was kept as `<date>.bad`), or a receipt or photo the database refers to is missing | Run `make backup-now`. If it says files the database refers to are missing, look for them under `data/`; otherwise, if it fails again, suspect the drive |
 | `drill_failed` | <a id="drill_failed"></a>A restore drill found a difference | Read the drill's output: it names each table, file and revision that differed |
 | `unexpected` | <a id="unexpected"></a>A pass raised something the loop did not expect | `docker compose logs backup` has the trace, with credentials scrubbed. The loop survives and tries again the next night |
 
@@ -196,7 +201,7 @@ the reason written in `.env`, so amber keeps meaning "look now" rather than
 
 | Command | Does |
 |---|---|
-| `make backup-now` | One full pass now; exits non-zero if no backup was written |
+| `make backup-now` | One full pass now; exits non-zero if it failed, and says so if the night is already backed up |
 | `make backup-drill` | Restore the newest backup into a throwaway database and check it |
 | `docker compose logs backup` | What the nightly loop has been doing |
 | `kerp backup --out DIR` | A one-off backup; writes no `backup_run` row and is not counted by the health check |

@@ -37,14 +37,15 @@ def backup(out: Path = OUT_OPTION, force: bool = BACKUP_FORCE) -> None:
     """Write a database dump, the receipt images, and a manifest to a directory."""
     from app.core.db import dispose_engine, get_sessionmaker
     from app.core.errors import ApiError
+    from app.services.backup import VerifyFailed
     from app.services.backup import backup as _backup
 
     async def _run() -> None:
         async with get_sessionmaker()() as db:
             try:
                 manifest = await _backup(db, out, force=force)
-            except ApiError as exc:
-                typer.echo(f"error: {exc.message}", err=True)
+            except (ApiError, VerifyFailed) as exc:
+                typer.echo(f"error: {exc}", err=True)
                 raise typer.Exit(code=1) from exc
         await dispose_engine()
         typer.echo(
@@ -91,11 +92,12 @@ def backup_nightly(once: bool = BACKUP_ONCE) -> None:
     """Back up every night at BACKUP_AT, or once now with --once.
 
     Writes a `backup_run` row for each pass and exits non-zero when a `--once`
-    pass did not produce a backup, so `make backup-now` fails loudly. The
-    scheduled form runs until stopped; with BACKUP_ENABLED=false it idles.
+    pass failed, so `make backup-now` fails loudly. A night already backed up is
+    not a failure: it says so, writes no row, and exits 0. The scheduled form runs
+    until stopped; with BACKUP_ENABLED=false it idles.
     """
     from app.core.config import get_settings
-    from app.services.backup_nightly import AlreadyRunning, loop, run_once
+    from app.services.backup_nightly import AlreadyRunning, loop, run_pass
 
     configure_logging(get_settings().log_level)
 
@@ -104,14 +106,18 @@ def backup_nightly(once: bool = BACKUP_ONCE) -> None:
             await loop()
             return
         try:
-            wrote = await run_once()
+            result = await run_pass()
         except AlreadyRunning as exc:
             typer.echo("a backup is already running", err=True)
             raise typer.Exit(code=1) from exc
-        if not wrote:
-            typer.echo("no backup written; see the backup_run row for why", err=True)
+        if result.code == "skipped":
+            typer.echo(f"{result.slot} is already backed up; nothing to do")
+            return
+        if result.code != "ok":
+            typer.echo(f"backup failed ({result.code}): {result.error}", err=True)
+            typer.echo(f"see docs/operations.md#{result.code}", err=True)
             raise typer.Exit(code=1)
-        typer.echo("backup written")
+        typer.echo(f"backup written: {result.slot}, {(result.size or 0) / 1_000_000:.0f} MB")
 
     asyncio.run(_run())
 

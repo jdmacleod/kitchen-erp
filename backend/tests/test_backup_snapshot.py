@@ -1,0 +1,84 @@
+"""A backup agrees with itself: one snapshot for the dump, the counts and the files.
+
+The worker keeps writing while `pg_dump` runs. Counts read afterwards would claim
+rows the dump does not hold, and a drill of a healthy backup would then fail.
+"""
+
+from __future__ import annotations
+
+import subprocess
+import uuid
+from pathlib import Path
+
+import asyncpg
+import pytest
+
+from app.core.config import get_settings
+from app.core.db import get_sessionmaker
+from app.services import backup as backup_service
+from app.services.backup import VerifyFailed, backup, split_credentials, subprocess_env
+
+
+@pytest.fixture
+def files(tmp_path: Path, monkeypatch) -> Path:
+    for name in ("receipts", "media"):
+        (tmp_path / name).mkdir()
+        monkeypatch.setattr(get_settings(), f"{name}_path", str(tmp_path / name))
+    return tmp_path
+
+
+def _insert_receipt(user: uuid.UUID, path: str) -> str:
+    return (
+        "INSERT INTO receipt_document (id, sha256, image_path, mime, bytes, uploaded_by) "
+        f"VALUES ('{uuid.uuid4()}', '{uuid.uuid4().hex}', '{path}', 'image/png', 3, '{user}')"
+    )
+
+
+def _run(*args: str) -> str:
+    dsn, password = split_credentials(get_settings().migration_database_url)
+    done = subprocess.run(  # noqa: S603
+        [arg if arg != "DSN" else dsn for arg in args],
+        check=True,
+        capture_output=True,
+        text=True,
+        env=subprocess_env(password),
+    )
+    return done.stdout
+
+
+async def test_a_receipt_added_during_the_dump_is_in_neither_the_dump_nor_the_counts(
+    files: Path, admin_client, owner_conn: asyncpg.Connection, monkeypatch
+):
+    user = await owner_conn.fetchval("SELECT id FROM app_user LIMIT 1")
+    (files / "receipts" / "before.png").write_bytes(b"one")
+    await owner_conn.execute(_insert_receipt(user, "before.png"))
+    real = backup_service._dump
+
+    def dump_while_the_worker_writes(dump: Path, snapshot: str) -> None:
+        _run("psql", "DSN", "-v", "ON_ERROR_STOP=1", "-c", _insert_receipt(user, "during.png"))
+        real(dump, snapshot)
+
+    monkeypatch.setattr(backup_service, "_dump", dump_while_the_worker_writes)
+    async with get_sessionmaker()() as db:
+        manifest = await backup(db, files / "out")
+
+    assert await owner_conn.fetchval("SELECT count(*) FROM receipt_document") == 2
+    assert manifest["counts"]["receipt_document"] == 1
+    dump = str(files / "out" / "db.dump")
+    held = _run("pg_restore", "--data-only", "--table=receipt_document", "--file=-", dump)
+    assert "before.png" in held
+    assert "during.png" not in held
+
+
+async def test_a_missing_file_the_database_refers_to_fails_the_backup(
+    files: Path, admin_client, owner_conn: asyncpg.Connection
+):
+    """A hole in the disk must not become a backup that looks whole."""
+    user = await owner_conn.fetchval("SELECT id FROM app_user LIMIT 1")
+    await owner_conn.execute(_insert_receipt(user, "gone.png"))
+
+    async with get_sessionmaker()() as db:
+        with pytest.raises(VerifyFailed, match=r"1 file\(s\) .* missing: gone\.png"):
+            await backup(db, files / "out")
+
+    assert not (files / "out" / "manifest.json").exists()

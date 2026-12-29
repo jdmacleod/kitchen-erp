@@ -12,8 +12,9 @@ already covered, and a manual `kerp backup`.
 
 from __future__ import annotations
 
+import asyncio
 import shutil
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -21,10 +22,11 @@ import asyncpg
 import pytest
 
 from app.core.config import get_settings
+from app.core.errors import ApiError
 from app.services import backup_nightly
 from app.services import backup_schedule as sched
 from app.services.backup import backup
-from app.services.backup_nightly import run_once
+from app.services.backup_nightly import MAX_SLEEP_SECONDS, run_once, run_pass, sleep_until
 
 
 @pytest.fixture
@@ -44,7 +46,7 @@ def target(tmp_path: Path, monkeypatch) -> Path:
 
 def _today(root: Path) -> Path:
     tz = ZoneInfo(get_settings().household_timezone)
-    return root / sched.slot_for(datetime.now(UTC), tz)
+    return root / sched.slot_serving(datetime.now(UTC), get_settings().backup_at, tz)
 
 
 async def _rows(owner_conn: asyncpg.Connection) -> list[asyncpg.Record]:
@@ -192,3 +194,52 @@ async def test_a_pass_prunes_to_backup_keep(
     assert len(kept) == 3
     assert _today(target).name in kept
     assert (target / sched.MARKER_NAME).is_file()
+
+
+# --- how a pass reports ---------------------------------------------------------------------
+
+
+async def test_a_failed_dump_keeps_what_pg_dump_said(
+    target: Path, owner_conn: asyncpg.Connection, monkeypatch
+):
+    async def failing(*args, **kwargs):
+        raise ApiError(500, "backup_dump_failed", "pg_dump failed.", {"stderr": "disk quota"})
+
+    monkeypatch.setattr(backup_nightly, "backup", failing)
+
+    result = await run_pass(root=target)
+
+    assert result.code == "dump_failed"
+    row = await owner_conn.fetchrow("SELECT code, error FROM backup_run")
+    assert (row["code"], row["error"]) == ("dump_failed", "pg_dump failed. disk quota")
+
+
+async def test_a_night_already_covered_is_not_a_failure(
+    target: Path, owner_conn: asyncpg.Connection
+):
+    """`make backup-now` after the nightly run says so and exits 0."""
+    assert (await run_pass(root=target)).code == "ok"
+    assert (await run_pass(root=target)).code == "skipped"
+
+
+async def test_the_wait_is_cut_into_short_sleeps(monkeypatch):
+    """A sleeping Mac host stops the timer but not the clock, so the loop re-reads
+    the clock instead of trusting one long sleep."""
+    slept: list[float] = []
+    clock = [datetime(2026, 12, 27, 1, 0, tzinfo=UTC)]
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return clock[0]
+
+    async def host_sleeps_for_an_hour(seconds: float) -> None:
+        slept.append(seconds)
+        clock[0] += timedelta(hours=1)
+
+    monkeypatch.setattr(backup_nightly, "datetime", Clock)
+    monkeypatch.setattr(asyncio, "sleep", host_sleeps_for_an_hour)
+
+    await sleep_until(datetime(2026, 12, 27, 3, 30, tzinfo=UTC))
+
+    assert slept == [MAX_SLEEP_SECONDS] * 3

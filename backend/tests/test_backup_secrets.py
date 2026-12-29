@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import subprocess
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import pytest
 
@@ -74,14 +75,19 @@ async def test_a_failing_dump_reports_without_the_password(tmp_path: Path, monke
     """
     from app.core.db import get_sessionmaker
 
-    monkeypatch.setattr(get_settings(), "migration_database_url", DSN)
+    password = urlsplit(get_settings().migration_database_url).password
+    assert password
     monkeypatch.setattr(backup_service, "receipt_files", lambda root: [])
     monkeypatch.setattr(backup_service, "media_files", lambda root: [])
 
     def failing_dump(args, **kwargs):
-        # What a real pg_dump failure looks like: it echoes the DSN it was given.
+        # The worst a tool could do: quote a URL with the password in it.
+        assert password not in " ".join(args)
         return subprocess.CompletedProcess(
-            args, 1, "", f"pg_dump: error: connection to {args[-1]} failed: no route to host"
+            args,
+            1,
+            "",
+            f"pg_dump: error: {get_settings().migration_database_url}: no route to host",
         )
 
     monkeypatch.setattr(backup_service.subprocess, "run", failing_dump)
@@ -91,10 +97,8 @@ async def test_a_failing_dump_reports_without_the_password(tmp_path: Path, monke
 
     assert caught.value.code == "backup_dump_failed"
     whole = f"{caught.value.message} {caught.value.details}"
-    assert MARKER not in whole
-    # And the DSN never reached the argv in the first place, so there was nothing
-    # for the message to quote even if it had quoted the command.
-    assert MARKER not in str(caught.value.details)
+    assert password not in whole
+    assert "no route to host" in whole
 
 
 async def test_a_failing_dump_writes_no_backup(tmp_path: Path, monkeypatch):

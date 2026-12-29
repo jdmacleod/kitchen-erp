@@ -82,6 +82,17 @@ def test_the_slot_is_named_for_the_local_date_of_the_night_it_serves() -> None:
     assert sched.slot_for(datetime(2026, 12, 28, 3, 0, tzinfo=UTC), TZ) == "2026-12-27"
 
 
+@pytest.mark.parametrize(
+    ("hour", "minute", "slot"),
+    [(0, 30, "2026-12-26"), (3, 29, "2026-12-26"), (3, 30, "2026-12-27"), (12, 0, "2026-12-27")],
+)
+def test_a_run_before_backup_at_serves_the_night_before(hour: int, minute: int, slot: str) -> None:
+    """`make backup-now` at half past midnight must not fill the coming night's slot:
+    the 03:30 run would find it taken and skip."""
+    now = datetime(2026, 12, 27, hour, minute, tzinfo=TZ)
+    assert sched.slot_serving(now, "03:30", TZ) == slot
+
+
 def test_only_date_named_directories_holding_a_manifest_count_as_backups(tmp_path: Path) -> None:
     _slot(tmp_path, "2026-12-25")
     _slot(tmp_path, "2026-12-26", manifest=False)  # a run that failed partway

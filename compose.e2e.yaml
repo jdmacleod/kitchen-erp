@@ -78,6 +78,8 @@ services:
       - "127.0.0.1:${E2E_DB_PORT:-5435}:5432"
 
   api:
+    # Its own image name: this stack's build must not replace the household's.
+    image: kerp-e2e-api
     environment: *e2e-env
     volumes: !override
       - e2e-data:/data
@@ -88,6 +90,7 @@ services:
       - "127.0.0.1:${E2E_API_PORT:-8002}:8000"
 
   worker:
+    image: kerp-e2e-api
     environment: *e2e-env
     volumes: !override
       - e2e-data:/data

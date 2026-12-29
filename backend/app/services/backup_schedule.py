@@ -23,7 +23,7 @@ from __future__ import annotations
 import json
 import re
 import shutil
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -96,6 +96,20 @@ def next_run_at(now: datetime, at: str, tz: ZoneInfo) -> datetime:
 def slot_for(scheduled: datetime, tz: ZoneInfo) -> str:
     """The directory name for the night this run serves."""
     return scheduled.astimezone(tz).date().isoformat()
+
+
+def slot_serving(now: datetime, at: str, tz: ZoneInfo) -> str:
+    """The slot a pass started ``now`` fills: the latest scheduled run already due.
+
+    Between midnight and ``BACKUP_AT`` that is still yesterday's. Taking today's
+    would fill tonight's slot early, and the scheduled run would then skip it.
+    """
+    local = now.astimezone(tz)
+    midnight = local.replace(hour=0, minute=0, second=0, microsecond=0)
+    today = next_run_at(midnight - timedelta(minutes=1), at, tz)
+    if today.astimezone(UTC) > now.astimezone(UTC):
+        return (local.date() - timedelta(days=1)).isoformat()
+    return slot_for(now, tz)
 
 
 def slot_dirs(root: Path) -> list[Path]:

@@ -26,6 +26,7 @@ call the backup itself broken.
 
 from __future__ import annotations
 
+import traceback
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -36,6 +37,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.pool import NullPool
 
 from app.core.config import get_settings
+from app.core.grants import APP_ROLE
 from app.core.grants import statements as grant_statements
 from app.core.logging import get_logger
 from app.services import backup_schedule as sched
@@ -137,25 +139,35 @@ async def _restore_into(dump: Path, url: str) -> str | None:
     return None
 
 
-async def _smoke(url: str) -> str | None:
-    """Read the restore as the runtime role would. The exception class, or None.
+async def _ensure_role(url: str, role: str) -> None:
+    """The runtime role, when the server lacks it.
 
-    The runtime role's user and password, on the drill server rather than the
-    live one: this proves the grants were re-applied, which is the thing a
-    restore most easily gets wrong.
+    Roles belong to the server, not to a dump, so the throwaway server starts
+    without this one and every grant to it would fail.
     """
-    app = urlsplit(get_settings().database_url)
-    drill = urlsplit(url)
-    # The raw components, not re-quoted: urlsplit does not percent-decode, so
-    # these are still encoded exactly as the configured URL had them. Quoting
-    # again would turn %40 into %2540.
-    host = f"{app.username}:{app.password}@{drill.hostname}"
-    if drill.port:
-        host = f"{host}:{drill.port}"
-    app_url = urlunsplit((app.scheme, host, f"/{DRILL_DATABASE}", "", ""))
-    engine = create_async_engine(app_url, poolclass=NullPool)
+    engine = create_async_engine(url, poolclass=NullPool)
+    try:
+        async with engine.connect() as conn:
+            found = await conn.execute(
+                text("SELECT 1 FROM pg_roles WHERE rolname = :role"), {"role": role}
+            )
+            exists = found.first() is not None
+    finally:
+        await engine.dispose()
+    if not exists:
+        await _run_sql_on(url, (f'CREATE ROLE "{role}" NOLOGIN',))
+
+
+async def _smoke(url: str) -> str | None:
+    """Read the restore as the runtime role. The exception class, or None.
+
+    `SET ROLE` gives up the owner's rights for the query, so this proves the
+    grants were re-applied, which is what a restore most easily gets wrong.
+    """
+    engine = create_async_engine(url, poolclass=NullPool)
     try:
         async with AsyncSession(engine) as db:
+            await db.execute(text(f'SET ROLE "{APP_ROLE}"'))
             await db.execute(text("SELECT count(*) FROM product"))
     except Exception as exc:
         return type(exc).__name__
@@ -214,6 +226,7 @@ async def drill(src: Path | None = None, *, root: Path = BACKUP_ROOT) -> DrillRe
                 )
         # The dump restores without privileges, so the runtime role has none until
         # these are re-applied; `kerp restore` does the same thing for real.
+        await _ensure_role(server, APP_ROLE)
         await _run_sql_on(target, grant_statements())
         result.smoke_error = await _smoke(target)
         result.ok = (
@@ -255,6 +268,13 @@ async def run_drill(src: Path | None = None, *, root: Path = BACKUP_ROOT) -> Dri
                         error=result.failure,
                     )
                     return result
+                except Exception as exc:
+                    # The drill server failing is a failed drill, not a missing one.
+                    log.error("drill failed\n%s", redact(traceback.format_exc()))
+                    result = DrillResult(
+                        source=src.name if src else "-",
+                        failure=redact(f"{type(exc).__name__}: {exc}")[:500],
+                    )
                 await record(
                     db,
                     kind="drill",

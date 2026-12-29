@@ -26,6 +26,7 @@ from __future__ import annotations
 import asyncio
 import shutil
 import traceback
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -36,6 +37,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.pool import NullPool
 
 from app.core.config import get_settings
+from app.core.errors import ApiError
 from app.core.logging import get_logger
 from app.models import BackupRun
 from app.services import backup_schedule as sched
@@ -57,6 +59,21 @@ BACKUP_ROOT = Path("/backups")
 # One constant for the whole pipeline, so a nightly run, `make backup-now` and
 # the drill contend with one another rather than racing.
 LOCK_KEY = 8_241_566_201_934_117
+
+
+# The longest single sleep. A sleep does not count the time a Mac host spends
+# asleep, so one long sleep would run late by exactly that much.
+MAX_SLEEP_SECONDS = 900
+
+
+@dataclass(frozen=True, slots=True)
+class PassResult:
+    """What one pass did. ``code`` is the row's code, or ``skipped`` (no row)."""
+
+    code: str
+    slot: str
+    error: str | None = None
+    size: int | None = None
 
 
 class AlreadyRunning(Exception):
@@ -157,16 +174,31 @@ async def run_pipeline(db: AsyncSession, slot: str, *, root: Path = BACKUP_ROOT)
     return manifest
 
 
-async def run_once(*, kind: str = "backup", root: Path = BACKUP_ROOT) -> bool:
-    """One scheduled pass, with its row. True when a backup was written.
+def _failure(exc: Exception) -> tuple[str, str]:
+    """The row's code and message for a pass that raised."""
+    if isinstance(exc, TargetMissing):
+        return "target_missing", "backup drive not mounted: see docs/operations.md"
+    if isinstance(exc, NotEnoughSpace):
+        return "insufficient_space", str(exc)
+    if isinstance(exc, VerifyFailed):
+        return "verify_failed", str(exc)
+    if isinstance(exc, ApiError) and exc.code == "backup_dump_failed":
+        # pg_dump's own words are the only thing that says what went wrong.
+        stderr = (exc.details or {}).get("stderr", "")
+        return "dump_failed", redact(f"{exc.message} {stderr}".strip())
+    return "unexpected", redact(f"{type(exc).__name__}: {exc}")
+
+
+async def run_pass(*, root: Path = BACKUP_ROOT) -> PassResult:
+    """One scheduled pass, with its row.
 
     Every failure is a row with a code, so the health check and the inbox row key
     on a value rather than on message text. A slot that already holds a manifest
-    is skipped silently and writes nothing: the night is already covered.
+    is skipped and writes nothing: the night is already covered.
     """
     settings = get_settings()
     tz = ZoneInfo(settings.household_timezone)
-    slot = sched.slot_for(datetime.now(UTC), tz)
+    slot = sched.slot_serving(datetime.now(UTC), settings.backup_at, tz)
     started = datetime.now(UTC)
     engine = _engine()
     try:
@@ -179,74 +211,52 @@ async def run_once(*, kind: str = "backup", root: Path = BACKUP_ROOT) -> bool:
             try:
                 if sched.has_manifest(root / slot):
                     log.info("backup slot already filled", extra={"slot": slot})
-                    return False
+                    return PassResult("skipped", slot)
                 try:
                     manifest = await run_pipeline(db, slot, root=root)
-                except TargetMissing:
-                    if not await _target_missing_recorded(db, slot):
+                except Exception as exc:
+                    code, error = _failure(exc)
+                    if code == "unexpected":
+                        log.error("backup failed\n%s", redact(traceback.format_exc()))
+                    if code != "target_missing" or not await _target_missing_recorded(db, slot):
                         await record(
                             db,
-                            kind=kind,
+                            kind="backup",
                             started_at=started,
                             status="failed",
-                            code="target_missing",
+                            code=code,
                             path=slot,
-                            error="backup drive not mounted: see docs/operations.md",
+                            error=error,
                         )
-                    return False
-                except NotEnoughSpace as exc:
-                    await record(
-                        db,
-                        kind=kind,
-                        started_at=started,
-                        status="failed",
-                        code="insufficient_space",
-                        path=slot,
-                        error=str(exc),
-                    )
-                    return False
-                except VerifyFailed as exc:
-                    await record(
-                        db,
-                        kind=kind,
-                        started_at=started,
-                        status="failed",
-                        code="verify_failed",
-                        path=slot,
-                        error=str(exc),
-                    )
-                    return False
-                except Exception as exc:
-                    code = "dump_failed" if "dump" in type(exc).__name__.lower() else "unexpected"
-                    detail = getattr(exc, "code", None)
-                    if detail == "backup_dump_failed":
-                        code = "dump_failed"
-                    await record(
-                        db,
-                        kind=kind,
-                        started_at=started,
-                        status="failed",
-                        code=code,
-                        path=slot,
-                        error=f"{type(exc).__name__}: {exc}",
-                    )
-                    log.exception("backup failed", extra={"slot": slot, "code": code})
-                    return False
+                    return PassResult(code, slot, error)
+                size = sched.dir_bytes(root / slot)
                 await record(
                     db,
-                    kind=kind,
+                    kind="backup",
                     started_at=started,
                     status="ok",
                     code="ok",
                     path=slot,
                     counts=manifest.get("counts"),
-                    size=sched.dir_bytes(root / slot),
+                    size=size,
                 )
-                return True
+                return PassResult("ok", slot, size=size)
             finally:
                 await db.execute(text("SELECT pg_advisory_unlock(:k)"), {"k": LOCK_KEY})
     finally:
         await engine.dispose()
+
+
+async def run_once(*, root: Path = BACKUP_ROOT) -> bool:
+    """One pass; True when a backup was written."""
+    return (await run_pass(root=root)).code == "ok"
+
+
+async def sleep_until(due: datetime) -> None:
+    """Wait for a wall-clock time in short steps, re-reading the clock each time."""
+    # Waiting for a time of day, which no event announces.
+    while (remaining := (due - datetime.now(UTC)).total_seconds()) > 0:  # noqa: ASYNC110
+        await asyncio.sleep(min(remaining, MAX_SLEEP_SECONDS))
 
 
 async def _catch_up_due(root: Path) -> bool:
@@ -284,11 +294,7 @@ async def loop(*, root: Path = BACKUP_ROOT) -> None:
     except Exception:
         log.error("backup catch-up failed\n%s", redact(traceback.format_exc()))
     while True:
-        now = datetime.now(UTC)
-        due = sched.next_run_at(now, settings.backup_at, tz)
-        # Recomputed each pass from the wall clock rather than one long sleep, so
-        # a clock change or a suspended container settles on the next pass.
-        await asyncio.sleep(max((due - now).total_seconds(), 1))
+        await sleep_until(sched.next_run_at(datetime.now(UTC), settings.backup_at, tz))
         try:
             await run_once(root=root)
         except AlreadyRunning:

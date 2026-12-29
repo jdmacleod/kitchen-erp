@@ -40,6 +40,8 @@ services:
       - "127.0.0.1:${DEMO_DB_PORT:-5434}:5432"
 
   api:
+    # Its own image name: this stack's build must not replace the household's.
+    image: kerp-demo-api
     environment:
       DATABASE_URL: postgresql+asyncpg://kerp_app:${DB_APP_PASSWORD:-demo-only-not-a-secret}@db:5432/kerp
       MIGRATION_DATABASE_URL: postgresql+asyncpg://kerp_owner:${DB_OWNER_PASSWORD:-demo-only-not-a-secret}@db:5432/kerp
@@ -55,6 +57,7 @@ services:
       - "127.0.0.1:${DEMO_API_PORT:-8001}:8000"
 
   worker:
+    image: kerp-demo-api
     environment:
       DATABASE_URL: postgresql+asyncpg://kerp_app:${DB_APP_PASSWORD:-demo-only-not-a-secret}@db:5432/kerp
       MIGRATION_DATABASE_URL: postgresql+asyncpg://kerp_owner:${DB_OWNER_PASSWORD:-demo-only-not-a-secret}@db:5432/kerp

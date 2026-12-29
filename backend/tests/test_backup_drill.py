@@ -20,6 +20,7 @@ import json
 import os
 from pathlib import Path
 
+import asyncpg
 import pytest
 
 from app.core.config import get_settings
@@ -159,3 +160,36 @@ async def test_a_drill_writes_its_own_run_row(drilled: Path, owner_conn):
     rows = await owner_conn.fetch("SELECT kind, status, code FROM backup_run")
     assert len(rows) == 1
     assert (rows[0]["kind"], rows[0]["status"], rows[0]["code"]) == ("drill", "ok", "ok")
+
+
+async def test_the_runtime_role_is_created_where_the_server_lacks_it(
+    owner_conn: asyncpg.Connection,
+):
+    """`drill-db` starts with no roles but its owner; the suite's server has them all,
+    so without this the drill passes here and fails on every real run."""
+    url = os.environ["MIGRATION_DATABASE_URL"]
+    exists = "SELECT count(*) FROM pg_roles WHERE rolname = 'kerp_drill_probe'"
+    try:
+        for _ in range(2):  # a second drill finds it there
+            await backup_drill._ensure_role(url, "kerp_drill_probe")
+            assert await owner_conn.fetchval(exists) == 1
+    finally:
+        await owner_conn.execute('DROP ROLE IF EXISTS "kerp_drill_probe"')
+
+
+async def test_a_broken_drill_server_is_a_recorded_failure(
+    drilled: Path, owner_conn: asyncpg.Connection, monkeypatch
+):
+    await _one_backup(drilled)
+
+    async def refuse(*args):
+        raise ConnectionRefusedError("no server")
+
+    monkeypatch.setattr(backup_drill, "_run_sql_on", refuse)
+
+    result = await backup_drill.run_drill(root=drilled)
+
+    assert result.ok is False
+    row = await owner_conn.fetchrow("SELECT kind, code, error FROM backup_run")
+    assert (row["kind"], row["code"]) == ("drill", "drill_failed")
+    assert "ConnectionRefusedError" in row["error"]

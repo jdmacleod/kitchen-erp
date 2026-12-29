@@ -99,6 +99,10 @@ BACKUP_ISOLATION = (
 # drill-db's data directory lives on the backup drive by design.
 ISOLATED_SERVICES = ("backup", "drill-db")
 ISOLATED_STACKS = ("compose.e2e.yaml", "compose.demo.yaml")
+# The household's worker and backup services run whatever the api image's name
+# points at, so a throwaway stack that built under that name would swap a
+# branch's code into the household at its next start.
+STACK_IMAGES = {"compose.e2e.yaml": "kerp-e2e-api", "compose.demo.yaml": "kerp-demo-api"}
 
 
 def backup_isolation_faults() -> list[str]:
@@ -109,6 +113,13 @@ def backup_isolation_faults() -> list[str]:
         if not path.is_file():
             continue
         text = path.read_text(encoding="utf-8")
+        for service in ("api", "worker"):
+            block = re.search(rf"^  {service}:\n((?:    .*\n|\n)+)", text, re.MULTILINE)
+            if block is None or f"    image: {STACK_IMAGES[name]}\n" not in block.group(1):
+                faults.append(
+                    f"{name}: `{service}` needs `image: {STACK_IMAGES[name]}` — "
+                    "it would replace the household's image"
+                )
         for service in ISOLATED_SERVICES:
             if f"\n  {service}:" not in text:
                 faults.append(f"{name}: no `{service}:` override — it would bind BACKUP_PATH")
