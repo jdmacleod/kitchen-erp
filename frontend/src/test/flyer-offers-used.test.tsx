@@ -120,14 +120,14 @@ describe("this week's offers on Home (UI-9.1)", () => {
   });
 
   it("adds an offer's product to the list in one tap, once, and says so in place", async () => {
-    let added = false;
+    let tries = 0;
+    let waiting = [chickpeas];
     const calls = mount("/", offers, {
-      "GET /plan/list": () => jsonResponse(200, list({ unchecked: [chickpeas] })),
+      "GET /plan/list": () => jsonResponse(200, list({ unchecked: waiting })),
       "POST /plan/list/items": () => {
-        if (!added) {
-          added = true;
-          return errorResponse(503, "unavailable", "The server is busy.");
-        }
+        tries += 1;
+        if (tries === 1) return errorResponse(503, "unavailable", "The server is busy.");
+        waiting = [chickpeas, oatMilk];
         return jsonResponse(201, oatMilk);
       },
     });
@@ -135,6 +135,7 @@ describe("this week's offers on Home (UI-9.1)", () => {
     const card = await screen.findByRole("region", { name: "This week's offers" });
     const jun = within(card).getByRole("region", { name: "Juniper Grocers" });
     const name = "Add to list: Moonfield oat milk";
+    await waitFor(() => expect(within(jun).getByRole("button", { name })).toBeEnabled());
     await user.click(within(jun).getByRole("button", { name }));
     expect(await within(jun).findByText(/Couldn't add it: The server is busy/)).toBeInTheDocument();
     await user.click(within(jun).getByRole("button", { name }));
@@ -147,6 +148,20 @@ describe("this week's offers on Home (UI-9.1)", () => {
       kind: "product",
       product_id: offers[2].product.id,
     });
+
+    // Someone else takes it off the list: the next refresh brings the button back.
+    waiting = [chickpeas];
+    window.dispatchEvent(new Event("visibilitychange"));
+    expect(await within(jun).findByRole("button", { name }, { timeout: 3000 })).toBeInTheDocument();
+  });
+
+  it("adds nothing until the list has answered", async () => {
+    mount("/", offers, {
+      "GET /plan/list": () => errorResponse(503, "unavailable", "The server is busy."),
+    });
+    const card = await screen.findByRole("region", { name: "This week's offers" });
+    for (const button of within(card).getAllByRole("button", { name: /^Add to list/ }))
+      expect(button).toBeDisabled();
   });
 
   it("says an offer's product is on the list when it already waits there", async () => {
