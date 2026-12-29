@@ -104,7 +104,8 @@ from app.services.recipe_cost_sources import (
 # another version is rebuilt by ``kerp migrate`` (``derived_versions``). 1: posted
 # prices as the last resort (#523). 2: lines costed from recipes (#526).
 # 3: an alternative in a line's note, when the main ingredient has no price (#434).
-COSTING_VERSION = 3
+# 4: a line's own word picks between "cup, shredded" and "cup, diced" (#434).
+COSTING_VERSION = 4
 
 # --- the snapshot -----------------------------------------------------------------------
 

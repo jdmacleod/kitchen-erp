@@ -24,6 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Ingredient, RecipeCostLine, RecipeIngredient
 from app.models.catalog import IngredientRef
+from app.recipes.said_measure import said_measure
 from app.services import usda_review
 from app.services.recipe_cost_lines import from_unit_of
 from app.services.usda_review import DensityOffer, MeasureOffer, ReviewGroup, measure_label
@@ -76,24 +77,22 @@ def _density(group: ReviewGroup, from_unit: str) -> LineOffer | None:
     )
 
 
-def _measure(group: ReviewGroup, from_unit: str) -> LineOffer | None:
-    """The measure the line's unit names, or for a bare count the measure for one.
+def _qualified(group: ReviewGroup, wanted: tuple[str, ...]) -> list[MeasureOffer]:
+    """The offers whose label before the comma is the unit: "slice, thin" for "slice"."""
+    return [
+        m for m in group.measures if "," in m.label and m.label.split(",", 1)[0].strip() in wanted
+    ]
 
-    The converter's rule decides: an exact label first, else the one offer whose
-    label before the comma is the unit ("slice, thin" for "slice"); two such
-    offers mean none, since saving either would leave the line unconverted."""
-    by_label = {m.label: m for m in group.measures}
-    wanted = PIECE_LABELS if from_unit.lower() == "each" else (measure_label(from_unit),)
-    found: MeasureOffer | None = next((by_label[w] for w in wanted if w in by_label), None)
-    if found is None:
-        qualified = [
-            m
-            for m in group.measures
-            if "," in m.label and m.label.split(",", 1)[0].strip() in wanted
-        ]
-        found = qualified[0] if len(qualified) == 1 else None
-    if found is None:
-        return None
+
+def _said(group: ReviewGroup, from_unit: str, line: RecipeIngredient) -> LineOffer | None:
+    """The one qualified measure the line's own words name (#434): USDA's "cup,
+    shredded" for a cup of shredded cheese, whatever else would convert it."""
+    qualified = _qualified(group, (measure_label(from_unit),))
+    label = said_measure([m.label for m in qualified], line.raw_name, line.note)
+    return next((_as_offer(group, m) for m in qualified if m.label == label), None)
+
+
+def _as_offer(group: ReviewGroup, found: MeasureOffer) -> LineOffer:
     return LineOffer(
         group.ingredient_id,
         "measure",
@@ -103,10 +102,29 @@ def _measure(group: ReviewGroup, from_unit: str) -> LineOffer | None:
     )
 
 
-def _offer(group: ReviewGroup, failure: str, from_unit: str) -> LineOffer | None:
+def _measure(group: ReviewGroup, from_unit: str) -> LineOffer | None:
+    """The measure the line's unit names, or for a bare count the measure for one.
+
+    The converter's rule decides: an exact label first, else the one qualified
+    offer; two such offers mean none, since nothing here says which is meant."""
+    by_label = {m.label: m for m in group.measures}
+    wanted = PIECE_LABELS if from_unit.lower() == "each" else (measure_label(from_unit),)
+    found: MeasureOffer | None = next((by_label[w] for w in wanted if w in by_label), None)
+    if found is None:
+        qualified = _qualified(group, wanted)
+        found = qualified[0] if len(qualified) == 1 else None
+    return _as_offer(group, found) if found is not None else None
+
+
+def _offer(group: ReviewGroup, failure: str, line: RecipeIngredient) -> LineOffer | None:
+    from_unit = from_unit_of(line)
+    said = _said(group, from_unit, line)
+    if said is not None:
+        return said
     unit = units_by_code().get(from_unit)
     if failure == "no_density" and unit is not None and unit.dimension == "volume":
-        return _density(group, from_unit)
+        # A density converts every volume; failing one, the only cup USDA weighs.
+        return _density(group, from_unit) or _measure(group, from_unit)
     if failure == "unknown_measure":
         return _measure(group, from_unit)
     return None
@@ -148,7 +166,7 @@ async def offers_for(
         group = groups.get(ri.ingredient_id) if ri.ingredient_id else None
         if group is None:
             continue
-        offer = _offer(group, line.failure_code or "", from_unit_of(ri))
+        offer = _offer(group, line.failure_code or "", ri)
         if offer is not None:
             out[line.id] = offer
     return out

@@ -17,12 +17,14 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Ingredient, Product, RecipeIngredient
+from app.recipes.said_measure import said_measure
 from app.services.packs import CTX as _CTX
 from app.services.packs import basket as _basket
 from app.services.packs import money as _money
 from app.services.packs import pack_canonical_qty as _pack_canonical_qty
 from app.services.units import build_context
-from app.units import ConversionContext, ConversionFailure, convert
+from app.units import ConversionContext, ConversionFailure, Measure, convert
+from app.units.convert import qualified_measures
 
 Basis = Literal["latest", "average", "cheapest", "offers"]
 # The bases a snapshot is kept under. "offers" (this week's, 18 X2) is a per-kitchen
@@ -217,6 +219,14 @@ def from_unit_of(line: RecipeIngredient) -> str:
     return "each"
 
 
+def converts_by(line: RecipeIngredient, measures: tuple[Measure, ...]) -> str:
+    """The unit to convert a line by: its own, or the qualified measure its words name,
+    "cup, shredded" for a cup of something shredded (#434)."""
+    unit = from_unit_of(line)
+    labels = [m.label for m in qualified_measures(unit, measures)]
+    return said_measure(labels, line.raw_name, line.note) or unit
+
+
 def _line_failure(failure: ConversionFailure, pin_product_id: uuid.UUID | None) -> str:
     """The failure as the line should name it. An unpinned line never counts in packs
     (its pack was set aside above), so "no pack" there means no weight for one piece:
@@ -292,15 +302,15 @@ async def cost_line(
         # "1 of it" when the canonical unit is a mass or a volume.
         context = replace(context, product=replace(context.product, pack=None))
 
-    from_unit = from_unit_of(line)
-    low = convert(line.qty, from_unit, context)
+    from_unit, converted_by = from_unit_of(line), converts_by(line, context.measures)
+    low = convert(line.qty, converted_by, context)
     if isinstance(low, ConversionFailure):
         out.status = "unconvertible"
         out.failure_code = _line_failure(low, pin_product_id)
         return out
     high = None
     if line.qty_kind == "range" and line.qty_high is not None:
-        high = convert(line.qty_high, from_unit, context)
+        high = convert(line.qty_high, converted_by, context)
         if isinstance(high, ConversionFailure):
             out.status = "unconvertible"
             out.failure_code = _line_failure(high, pin_product_id)
