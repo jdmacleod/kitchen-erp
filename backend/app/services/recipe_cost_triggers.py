@@ -33,6 +33,9 @@ Which recipes a change reaches:
 - prices observed, voided or renormalized: every recipe with a line of the
   observations' products' ingredients, plus snapshots whose lines used them;
 - a merge: the recipes whose rows it repointed;
+- "a line of an ingredient" above takes in a line whose note names it as an
+  alternative (#434); a spelling added on the ingredient's own page reaches those
+  at the next of these changes;
 - and, for each of these, every recipe that costs from it through a recipe
   reference or a made-by ingredient, transitively, children first (#526).
 """
@@ -58,7 +61,7 @@ from app.models import (
     RecipeIngredient,
     RecipePin,
 )
-from app.services import recipe_cost_sources, recipe_costing
+from app.services import recipe_alternatives, recipe_cost_sources, recipe_costing
 from app.services.recipe_cost_sources import RecipeGraph
 
 log = get_logger(__name__)
@@ -173,7 +176,7 @@ async def _recipes_for_ingredients(
 ) -> set[uuid.UUID]:
     """Recipes with a line resolved to one of the ingredients, or to an ingredient
     merged into one of them (a merge repoints lines, but a stale pointer costs
-    nothing to cover)."""
+    nothing to cover), or naming one as an alternative in its note (#434)."""
     ids = {i for i in ingredient_ids if i is not None}
     if not ids:
         return set()
@@ -185,7 +188,7 @@ async def _recipes_for_ingredients(
         )
         .distinct()
     )
-    return set(rows.scalars())
+    return set(rows.scalars()) | await recipe_alternatives.recipes_naming(db, ids)
 
 
 async def _recipes_with_snapshot_lines(db: AsyncSession, where) -> set[uuid.UUID]:
@@ -338,8 +341,11 @@ async def uncosted_recipes(db: AsyncSession) -> set[uuid.UUID]:
 async def after_lines_settled(
     db: AsyncSession, before: Collection[uuid.UUID], *, commit: bool = False
 ) -> RecomputeResult:
-    """Recompute ``settled_recipes``."""
-    return await _recompute(db, await settled_recipes(db, before), commit=commit)
+    """Recompute ``settled_recipes``, and every recipe with an alternative in a note:
+    the name a person just settled may be one (#434)."""
+    settled = await settled_recipes(db, before)
+    settled |= await _find(db, "alternatives", lambda: recipe_alternatives.recipes_with_any(db))
+    return await _recompute(db, settled, commit=commit)
 
 
 async def after_ingredient_bridge_changed(
