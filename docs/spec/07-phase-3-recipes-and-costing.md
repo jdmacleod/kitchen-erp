@@ -580,8 +580,14 @@ reported as `unknown_measure`: the fix is the weight of one piece, not the
 product's pack size (amended 2026-11-04). An unconvertible line whose ingredient
 has a preferred USDA reference carries the one USDA offer that would convert it
 (`usda_offer`), taken through the USDA review's write path with
-`mark_reviewed: false`. Yield
-applies by the heuristic in `05`: count and named-measure quantities are
+`mark_reviewed: false`. USDA weighs a cup by how the food was cut ("cup,
+shredded", "cup, diced"). A line that says how, in its name or its note, is
+offered that measure, and once the ingredient holds it converts by it, ahead of
+its density; the line's word has to fit exactly one such measure, or nothing is
+chosen (#434). "Not shredded" rules that measure out, offered or held. An
+alternative in the note is measured by its own words, not the main ingredient's. A
+cup line that says nothing is offered a density, or the only cup there is, counting
+those the ingredient holds already. Yield applies by the heuristic in `05`: count and named-measure quantities are
 as-purchased; mass and volume quantities are edible portion and are grossed up
 by dividing by `yield_pct`; `yield_mode` overrides per line. `yield_pct` has
 been on `ingredient` since 1G; 3D gives it a field on the ingredient form that
@@ -660,6 +666,9 @@ counts only on the issues.
 27c. A juice line with no price of its own costs from the fruit through the yield,
     unconfirmed until the yield is; a price of the juice, posted included, wins;
     the fruit's price change recomputes the juice's recipes (#524).
+27d. A cup of a shredded ingredient with no density is offered USDA's "cup,
+    shredded", not its "cup, diced"; with both held, each line converts by the
+    one it names, and a line that names neither stays unconverted (#434).
 
 ## 3E — Recipe screens
 
@@ -749,9 +758,9 @@ VS2 and VC6 entries carry that review's rulings.
   after `merged_into`, is the line's ingredient. Parent ingredients (cheese →
   parmesan → Parmigiano-Reggiano), and satisfying through parents, keep their
   TODOS.md item and are decided when something needs them.
-- **Density choice (VS5).** Choosing one USDA density per ingredient, and
-  keeping portion descriptors such as "chopped" or "packed" so a recipe note
-  selects the matching conversion, waits for recipes that need it.
+- **Density choice (VS5).** Choosing one USDA density per ingredient waits for
+  recipes that need it. A recipe's own word selecting the matching measure is
+  built (#434, 3D).
 - **Lint.** `kerp recipes lint [--strict]` reports ingredient names that are
   neither a name nor a spelling and suggests one; it is advisory unless
   `--strict`. An optional pre-commit hook for `cooklang-recipes` is documented,

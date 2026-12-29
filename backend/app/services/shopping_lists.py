@@ -41,9 +41,9 @@ from app.schemas.plan import (
     SkippedLine,
     UserBrief,
 )
-from app.services.recipe_cost_lines import from_unit_of
+from app.services.recipe_cost_lines import convert_line, from_unit_of
 from app.services.units import load_units
-from app.units import ConversionContext, ConversionFailure, Measure, convert
+from app.units import ConversionContext, ConversionFailure, Measure
 from app.units.table import Unit
 
 Pair = tuple[Decimal, str]
@@ -452,7 +452,7 @@ def line_quantity(
     qty = line.qty_high if line.qty_kind == "range" and line.qty_high is not None else line.qty
     qty = qty * scale
     from_unit = from_unit_of(line)
-    result = convert(qty, from_unit, _context(ingredient, units))
+    result = convert_line(qty, line, _context(ingredient, units))
     if not isinstance(result, ConversionFailure):
         return LineQuantity(pairs=[(result.qty, result.unit)])
     if from_unit in units:

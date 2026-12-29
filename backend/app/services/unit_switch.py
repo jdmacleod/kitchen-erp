@@ -52,7 +52,7 @@ from app.models.catalog import Ingredient, IngredientMeasure, Product
 from app.schemas.catalog import IngredientUpdate
 from app.services import catalog
 from app.services.cleanup_suggestion import Consequence, Suggestion, fingerprint, suggestion_key
-from app.services.recipe_cost_lines import from_unit_of
+from app.services.recipe_cost_lines import convert_line
 from app.services.units import build_context
 from app.units import ConversionContext, ConversionFailure, Measure, convert, is_volume
 
@@ -410,10 +410,9 @@ async def _lines(
         .order_by(Recipe.title, RecipeIngredient.seq)
     )
     for line, title in rows:
-        unit = from_unit_of(line)
-        if isinstance(convert(line.qty, unit, now), ConversionFailure):
+        if isinstance(convert_line(line.qty, line, now), ConversionFailure):
             continue
-        if isinstance(convert(line.qty, unit, after), ConversionFailure):
+        if isinstance(convert_line(line.qty, line, after), ConversionFailure):
             out.unconvertible.append(
                 _Line(f"{line.id}:unconvertible", line.recipe_id, f"{title}: {line.raw_name}")
             )

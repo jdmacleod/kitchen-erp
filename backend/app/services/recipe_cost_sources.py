@@ -57,7 +57,7 @@ from app.models import Ingredient, Recipe, RecipeCostSnapshot, RecipeIngredient
 from app.recipes import refs
 from app.services.packs import CTX as _CTX
 from app.services.packs import money as _money
-from app.services.recipe_cost_lines import LineCost, _usable, from_unit_of
+from app.services.recipe_cost_lines import LineCost, _usable, convert_line
 from app.services.units import build_context, load_units
 from app.units import ConversionFailure, convert, convert_between
 
@@ -358,7 +358,7 @@ async def _scale(
         return makes.code
     found: list[Decimal] = []
     for q in quantities:
-        converted = convert(q, from_unit_of(line), context)
+        converted = convert_line(q, line, context)
         if isinstance(converted, ConversionFailure):
             return converted.code
         found.append(converted.qty)
