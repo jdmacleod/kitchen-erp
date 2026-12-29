@@ -330,6 +330,19 @@ describe("the kitchen switcher while a switch is in flight (UI-2.5)", () => {
     const after = within(sidebar()).getByRole("button", { name: /^Kitchen:/ });
     expect(after).toHaveFocus();
     expect(after).toHaveAttribute("aria-disabled", "true");
+
+    // aria-disabled blocks nothing by itself, unlike disabled: the guards in the
+    // handlers are the whole of the refusal, so press the chip every way it can
+    // be pressed and check that none of them reopens the menu or sends a second
+    // write. Without this, dropping either guard leaves the test green.
+    await user.click(after);
+    await user.keyboard("{Enter}");
+    await user.keyboard("[Space]");
+    await user.keyboard("{ArrowDown}");
+    await user.keyboard("{ArrowUp}");
+
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    expect(puts(calls)).toHaveLength(1);
   });
 });
 
