@@ -125,10 +125,20 @@ export function KitchenSwitcher() {
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? `${ids}-menu` : undefined}
-        disabled={kitchen.switching}
+        // aria-disabled rather than disabled: choosing a kitchen focuses this
+        // button and then sets `switching`, and a browser blurs an element that
+        // becomes disabled. Returning focus here is the whole point of
+        // close(true), so the button keeps its place in the tab order and
+        // refuses the press instead of vanishing from under the caret.
+        aria-disabled={kitchen.switching || undefined}
         className={chip}
-        onClick={() => (open ? close(false) : show())}
+        onClick={() => {
+          if (kitchen.switching) return;
+          if (open) close(false);
+          else show();
+        }}
         onKeyDown={(event) => {
+          if (kitchen.switching) return;
           if (event.key === "ArrowDown" || event.key === "ArrowUp") {
             event.preventDefault();
             show();
