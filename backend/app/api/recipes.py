@@ -17,6 +17,7 @@ from app.api.deps import CurrentUser, DbSession
 from app.core.config import get_settings
 from app.core.errors import ApiError
 from app.schemas.recipe_facets import RecipeFacets
+from app.schemas.recipe_names import NameMoveIn, NameMoveOut, NameUseOut
 from app.schemas.recipes import (
     Completeness,
     CostBasis,
@@ -41,6 +42,7 @@ from app.services import (
     recipe_cost_views,
     recipe_costing,
     recipe_facets,
+    recipe_name_moves,
     recipe_pages,
     recipe_resolution,
     recipe_resolution_exact,
@@ -129,6 +131,23 @@ async def resolve_exact(user: CurrentUser, db: DbSession) -> ResolveExactOut:
 async def resolve_ask(payload: ResolveAskIn, _: CurrentUser, db: DbSession) -> ResolveAskOut:
     """The cascade for one queued name, the local model included; suggestions only."""
     return await recipe_resolution.ask(db, payload.name_norm)
+
+
+@router.get("/recipes/resolve/move", response_model=NameUseOut)
+async def name_use(
+    name_norm: Annotated[str, Query(min_length=1, max_length=500)],
+    ingredient_id: uuid.UUID,
+    _: CurrentUser,
+    db: DbSession,
+) -> NameUseOut:
+    """What moving a settled name off ``ingredient_id`` would change; writes nothing."""
+    return await recipe_name_moves.preview(db, name_norm, ingredient_id)
+
+
+@router.post("/recipes/resolve/move", response_model=NameMoveOut)
+async def move_name(payload: NameMoveIn, _: CurrentUser, db: DbSession) -> NameMoveOut:
+    """Move a settled name to another ingredient; every recipe line with it follows."""
+    return await recipe_name_moves.move(db, payload)
 
 
 @router.get("/recipes/{recipe_id}", response_model=RecipeOut)

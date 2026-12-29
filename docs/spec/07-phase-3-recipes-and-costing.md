@@ -376,6 +376,16 @@ ingredient has it and offers "Use {ingredient}" or choosing again, so the
 collision is a choice rather than a silent overwrite. Confirming a name that an
 alias already resolves bumps `confirmed_count` and `last_seen_at` on that alias.
 
+**Moving a name (#524, ruling of 2026-11-17).** A settled name can move to
+another ingredient without a merge. `GET /api/v1/recipes/resolve/move` says what
+would move (the lines, their recipes, the name's plurals and any pins) and
+`POST` to the same path moves it: the spelling goes to the chosen or newly created
+ingredient, every line with the name follows, a pin whose product isn't of the new
+ingredient is removed, and the recipes are recomputed, in one transaction. An
+ingredient's own name is refused (`own_name`), a name that is another
+ingredient's own moves only there (`alias_taken`), and a name that has moved since
+the person looked is refused (`name_moved`).
+
 **Hierarchy stays flat (Phase 3 review, 2026-10-09).** Ingredients have no
 parent in Phase 3. A product fulfils a line when `product.ingredient_id`, after
 following `merged_into`, is the line's ingredient; nothing is satisfied
@@ -409,6 +419,8 @@ bridges keep theirs; there is no separate review-queue endpoint or page.
     with their recipes; one decision applies to all of them and writes one
     alias through `add_spelling`, and a name another ingredient has is refused
     with `alias_taken` rather than moved.
+15b. Moving a settled name shows its lines and recipes before it writes, then
+    takes every line with that name, in every recipe, to the new ingredient.
 15a. A name marked as not an ingredient is recorded in `recipe_name_ignore`,
     leaves the queue, and is not counted as unmapped on any recipe.
 16. Negligible lines are excluded from the queue and from completeness counts.
