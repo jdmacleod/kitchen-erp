@@ -3202,6 +3202,17 @@
       "CostLineOut": {
         "additionalProperties": false,
         "properties": {
+          "alternative": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alternative"
+          },
           "basket_cost": {
             "anyOf": [
               {

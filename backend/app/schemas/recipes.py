@@ -500,6 +500,9 @@ class CostLineOut(ApiModel):
     packs_high: DecimalStr | None
     usda_offer: UsdaLineOffer | None = None
     hint: CostLineHint | None = None
+    # The alternative in the line's note that priced it, by name, when the line's own
+    # ingredient has no price (#434); quantity and price are then the alternative's.
+    alternative: str | None = None
     # Costed from a recipe (#526): which, whether it is incomplete, and the basis
     # it was costed under when not the table's ("latest" for a kitchen or offers).
     source_recipe: RecipeLink | None = None

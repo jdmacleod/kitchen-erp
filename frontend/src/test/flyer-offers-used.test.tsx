@@ -1,6 +1,7 @@
 // Weekly flyers 2X (spec 18; UI-9.1, UI-9.2, X5): this week's offers on Home and as a
 // mark on shopping-list items. Every store, product and offer here is invented.
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import type { CurrentOffer } from "../api/flyerOffers";
 import { chainLocation } from "./geo-fixtures";
@@ -113,9 +114,64 @@ describe("this week's offers on Home (UI-9.1)", () => {
     const card = await screen.findByRole("region", { name: "This week's offers" });
     const lines = within(card).getAllByRole("listitem");
     expect(lines.map((l) => l.textContent)).toEqual([
-      "Larkspur dried chickpeas3 for $5at Larkspur 1through Nov 10, 2026",
-      "Larkspur dried chickpeas3 for $6at Larkspur 2through Nov 10, 2026",
+      "Larkspur dried chickpeas3 for $5at Larkspur 1through Nov 10, 2026Add to list",
+      "Larkspur dried chickpeas3 for $6at Larkspur 2through Nov 10, 2026Add to list",
     ]);
+  });
+
+  it("adds an offer's product to the list in one tap, once, and says so in place", async () => {
+    let tries = 0;
+    let waiting = [chickpeas];
+    const calls = mount("/", offers, {
+      "GET /plan/list": () => jsonResponse(200, list({ unchecked: waiting })),
+      "POST /plan/list/items": () => {
+        tries += 1;
+        if (tries === 1) return errorResponse(503, "unavailable", "The server is busy.");
+        waiting = [chickpeas, oatMilk];
+        return jsonResponse(201, oatMilk);
+      },
+    });
+    const user = userEvent.setup();
+    const card = await screen.findByRole("region", { name: "This week's offers" });
+    const jun = within(card).getByRole("region", { name: "Juniper Grocers" });
+    const name = "Add to list: Moonfield oat milk";
+    await waitFor(() => expect(within(jun).getByRole("button", { name })).toBeEnabled());
+    await user.click(within(jun).getByRole("button", { name }));
+    expect(await within(jun).findByText(/Couldn't add it: The server is busy/)).toBeInTheDocument();
+    await user.click(within(jun).getByRole("button", { name }));
+    expect(await within(jun).findByText("On the list")).toBeInTheDocument();
+    await waitFor(() => expect(within(jun).getByRole("status")).toHaveFocus());
+    const posts = calls.filter((c) => c.path === "/plan/list/items");
+    expect(posts).toHaveLength(2);
+    expect(posts[1].body).toEqual({
+      home_base_id: kitchen.id,
+      kind: "product",
+      product_id: offers[2].product.id,
+    });
+
+    // Someone else takes it off the list: the next refresh brings the button back.
+    waiting = [chickpeas];
+    window.dispatchEvent(new Event("visibilitychange"));
+    expect(await within(jun).findByRole("button", { name }, { timeout: 3000 })).toBeInTheDocument();
+  });
+
+  it("adds nothing until the list has answered", async () => {
+    mount("/", offers, {
+      "GET /plan/list": () => errorResponse(503, "unavailable", "The server is busy."),
+    });
+    const card = await screen.findByRole("region", { name: "This week's offers" });
+    for (const button of within(card).getAllByRole("button", { name: /^Add to list/ }))
+      expect(button).toBeDisabled();
+  });
+
+  it("says an offer's product is on the list when it already waits there", async () => {
+    mount("/", offers);
+    const card = await screen.findByRole("region", { name: "This week's offers" });
+    const jun = within(card).getByRole("region", { name: "Juniper Grocers" });
+    expect(await within(jun).findByText("On the list")).toBeInTheDocument();
+    // An ingredient item is not the product: that offer can still be added.
+    const lark = within(card).getByRole("region", { name: "Larkspur Market" });
+    expect(within(lark).getByRole("button", { name: /^Add to list/ })).toBeInTheDocument();
   });
 
   it("shows nothing at all when the kitchen has no linked offers (X5)", async () => {

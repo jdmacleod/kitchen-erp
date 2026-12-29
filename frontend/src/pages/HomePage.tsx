@@ -4,7 +4,8 @@ import { useInbox } from "../api/inbox";
 import { useRecentCommittedPurchases } from "../api/purchases";
 import { useChrome } from "../components/chrome";
 import { FirstRunChecklist } from "../components/landing/FirstRunChecklist";
-import { InboxList, ReadingLine, useInboxSummary } from "../components/landing/InboxList";
+import { HomeSummary } from "../components/landing/HomeSummary";
+import { InboxList, ReadingLine } from "../components/landing/InboxList";
 import { OffersCard } from "../components/landing/OffersCard";
 import { RecentPurchases } from "../components/landing/RecentPurchases";
 import { ShoppingListPanel } from "../components/landing/ShoppingListPanel";
@@ -44,7 +45,6 @@ export function HomePage() {
   const locations = useLocations({});
   const recent = useRecentCommittedPurchases();
   const inbox = useInbox();
-  const summary = useInboxSummary();
   const { openCapture } = useChrome();
   const plan = usePlanBuilt();
 
@@ -97,10 +97,7 @@ export function HomePage() {
 
   return (
     <>
-      <PageHeader
-        title={greeting()}
-        description={<span className="inline-block min-h-5">{summary}</span>}
-      >
+      <PageHeader title={greeting()} description={<HomeSummary />}>
         {/* Secondary: the sidebar's (and the phone tab bar's) Capture is the primary one (issue 247). */}
         <Button variant="secondary" onClick={openCapture}>
           Capture
