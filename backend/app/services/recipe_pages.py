@@ -15,7 +15,6 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import get_settings
 from app.core.errors import ApiError
 from app.models import Ingredient, Recipe, RecipeIngredient
 from app.recipes.cooklang import (
@@ -32,6 +31,7 @@ from app.recipes.cooklang import (
 from app.recipes.cooklang import Recipe as ParsedRecipe
 from app.recipes.cooklang.hints import hints_by_place
 from app.schemas.recipes import IngredientRecipesOut, IngredientRecipeUse
+from app.services.recipe_lookup import never_costed
 
 # --- the body ------------------------------------------------------------------------
 
@@ -65,7 +65,7 @@ def serialize_body(parsed: ParsedRecipe) -> list[dict[str, Any]]:
     Decimals are strings; nothing here is a float.
     """
     seq = 0
-    hints = hints_by_place(parsed, get_settings().recipes_negligible_names)
+    hints = hints_by_place(parsed, never_costed())
     sections: list[dict[str, Any]] = []
     for section in parsed.sections:
         steps: list[list[dict[str, Any]]] = []

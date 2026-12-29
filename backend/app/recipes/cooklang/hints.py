@@ -11,7 +11,7 @@ Pure, like the parser.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from app.recipes.cooklang.model import IngredientRef, Recipe
@@ -80,7 +80,10 @@ def alias_hints(recipe: Recipe) -> list[ReferenceHint]:
             for ref in step.ingredients:
                 if "|" not in ref.raw_name:
                     continue
-                first, *others = [p.strip() for p in ref.raw_name.split("|") if p.strip()]
+                names = [p.strip() for p in ref.raw_name.split("|") if p.strip()]
+                if not names:  # `@|{}` names nothing, so there is nothing to suggest
+                    continue
+                first, *others = names
                 note = f"(or {' or '.join(others)})" if others else ""
                 hints.append(
                     ReferenceHint(
@@ -94,35 +97,44 @@ def alias_hints(recipe: Recipe) -> list[ReferenceHint]:
     return hints
 
 
-def repeat_hints(recipe: Recipe, never_costed: Iterable[str] = ()) -> list[ReferenceHint]:
-    """Each bare repeat (`@onion{}`) of an ingredient an earlier line measured.
+def _always_costed(_name: str) -> bool:
+    return False
+
+
+def repeat_hints(
+    recipe: Recipe, never_costed: Callable[[str], bool] = _always_costed
+) -> list[ReferenceHint]:
+    """Each bare repeat (`@onion{}`) of an ingredient its first line measured.
 
     It is a line of its own with no amount, so it reads "Not costed"; `@&onion{}`
     says it is the same onion. A bare name can also be meant ("more salt"), so
     this is advice and never fails `kerp recipes lint --strict`. A name that is
-    also an earlier section is `reference_hints`' to explain, and a name in
-    ``never_costed`` (salt, water) needs no amount: "a pinch of @salt{}" is fine.
+    also an earlier section is `reference_hints`' to explain, and a name
+    ``never_costed`` says yes to (salt, water) needs no amount: "a pinch of
+    @salt{}" is fine. `@&onion{}` always means the first onion, so when that one
+    has no amount there is nothing to suggest.
     """
-    skip = {name_key(name) for name in never_costed}
     hints: list[ReferenceHint] = []
     sections: set[str] = set()
-    measured: dict[str, IngredientRef] = {}
+    first: dict[str, IngredientRef] = {}
     for section in recipe.sections:
         for step in section.steps:
             for ref in step.ingredients:
                 key = name_key(ref.raw_name)
-                if ref.reference or ref.ref_path or key in sections or key in skip:
+                if ref.reference or ref.ref_path or key in sections:
                     continue
-                if ref.quantity.kind != "none":
-                    measured.setdefault(key, ref)
-                elif key in measured:
+                earlier = first.setdefault(key, ref)
+                if (
+                    ref.quantity.kind == "none"
+                    and earlier.quantity.kind != "none"
+                    and not never_costed(ref.raw_name)
+                ):
                     hints.append(
                         ReferenceHint(
                             ref.line,
                             ref.raw_name,
                             f"@&{ref.raw_name}{{}}",
-                            f"repeats the ingredient from line {measured[key].line} "
-                            "without an amount",
+                            f"repeats the ingredient from line {earlier.line} without an amount",
                             ref.span[0],
                         )
                     )
@@ -132,7 +144,7 @@ def repeat_hints(recipe: Recipe, never_costed: Iterable[str] = ()) -> list[Refer
 
 
 def hints_by_place(
-    recipe: Recipe, never_costed: Iterable[str] = ()
+    recipe: Recipe, never_costed: Callable[[str], bool] = _always_costed
 ) -> dict[tuple[int, int], list[ReferenceHint]]:
     """Every hint, by the line and column of the ingredient token it is about."""
     out: dict[tuple[int, int], list[ReferenceHint]] = {}

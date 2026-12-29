@@ -1,7 +1,7 @@
 """`|` in an ingredient name: the cooklang-rs alias, and the "this or that" it isn't."""
 
 from app.recipes.cooklang import IngredientRef, Recipe, parse
-from app.recipes.cooklang.hints import alias_hints
+from app.recipes.cooklang.hints import alias_hints, hints_by_place
 
 
 def ingredients(text: str) -> list[IngredientRef]:
@@ -35,3 +35,11 @@ def test_a_leading_pipe_stays_as_written_and_gets_a_hint():
 def test_a_hint_without_alternatives_suggests_the_name_alone():
     [hint] = alias_hints(parse("Add @|lantern cream{}."))
     assert hint.suggestion == "@lantern cream{}"
+
+
+def test_pipes_that_name_nothing_get_no_hint_and_never_raise():
+    """A scan reads the hints of every file, so one typo must not stop it."""
+    for token in ("@|{}", "@||{1%cup}", "@ | {}", "@|"):
+        recipe = parse(f"Add {token} and stir.")
+        if isinstance(recipe, Recipe):
+            assert hints_by_place(recipe) == {}

@@ -126,6 +126,17 @@ async def test_the_body_carries_an_alias_and_each_hint_at_its_ingredient(
     }
 
 
+async def test_a_pipe_that_names_nothing_does_not_stop_the_scan(
+    admin_client: httpx.AsyncClient,
+    recipes_repo: TempRepo,  # noqa: F811
+):
+    recipes_repo.write("a_typo.cook", "Add @|{} and stir.\n")
+    recipes_repo.write("cider.cook", CIDER)
+    recipes_repo.commit("one")
+    await rescan(admin_client)
+    assert set(await by_path(admin_client)) == {"a_typo.cook", "cider.cook"}
+
+
 FOCACCIA = """---
 title: Hilltop focaccia
 ---

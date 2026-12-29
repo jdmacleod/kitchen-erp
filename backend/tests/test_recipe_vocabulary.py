@@ -31,6 +31,7 @@ from app.models import Ingredient
 from app.recipes.cooklang import IngredientRef, parse
 from app.services import recipe_vocabulary as vocab
 from app.services.catalog import IngredientIndex
+from app.services.recipe_lookup import never_costed
 from app.services.recipe_resolution import Context, load_context
 from app.services.spellings import add_spelling
 from tests.catalog_helpers import make_ingredient
@@ -455,3 +456,9 @@ def test_lint_advises_on_a_bare_repeat_without_failing_strict(
     ) in out
     assert "@salt" not in out  # never costed, so it needs no amount
     assert "Every name in 1 file is a name or a spelling." in out
+
+
+def test_a_negligible_name_is_matched_as_costing_matches_it() -> None:
+    settings = get_settings().model_copy(update={"recipes_negligible_names": ["crème fraîche"]})
+    skip = never_costed(settings)
+    assert skip("creme fraiche") and skip("Crème Fraîche") and not skip("cream")

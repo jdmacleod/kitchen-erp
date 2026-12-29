@@ -167,8 +167,14 @@ def test_a_bare_repeat_of_a_measured_ingredient_is_offered_as_a_reference() -> N
 def test_a_name_that_is_never_costed_needs_no_amount_the_second_time() -> None:
     recipe = _recipe("Season with @salt{1%tsp}, then a pinch of @Salt{}.")
     assert len(repeat_hints(recipe)) == 1
-    assert repeat_hints(recipe, ["salt", "water"]) == []
-    assert hints_by_place(recipe, ["salt"]) == {}
+    assert repeat_hints(recipe, lambda name: name == "Salt") == []
+    assert hints_by_place(recipe, lambda name: name == "Salt") == {}
+
+
+def test_no_advice_when_the_first_mention_has_no_amount() -> None:
+    """`@&onion{}` means the first onion, not the measured one after it."""
+    recipe = _recipe("Peel the @onion{}.\n\nChop @onion{1}.\n\nScatter the @onion{}.")
+    assert repeat_hints(recipe) == []
 
 
 def test_a_bare_name_that_is_an_earlier_section_gets_only_the_section_hint() -> None:

@@ -143,11 +143,11 @@ def _reference_hints(files: list[CookFile]) -> int:
     """Print each ingredient line that reads as an `@&` reference (issue 367), or
     that names no ingredient before a `|`. A bare repeat (issue 434) is printed as
     advice but not counted: it may be meant, so `--strict` never fails on it."""
-    from app.core.config import get_settings
     from app.recipes.cooklang import Recipe
     from app.recipes.cooklang.hints import alias_hints, reference_hints, repeat_hints
+    from app.services.recipe_lookup import never_costed
 
-    never_costed = get_settings().recipes_negligible_names
+    skip = never_costed()
     count = 0
     for f in files:
         if not isinstance(f.parsed, Recipe):
@@ -155,7 +155,7 @@ def _reference_hints(files: list[CookFile]) -> int:
         for tag, found in (
             ("refer", reference_hints(f.parsed)),
             ("alias", alias_hints(f.parsed)),
-            ("repeat", repeat_hints(f.parsed, never_costed)),
+            ("repeat", repeat_hints(f.parsed, skip)),
         ):
             for hint in found:
                 count += tag != "repeat"

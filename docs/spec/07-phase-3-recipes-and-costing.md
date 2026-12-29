@@ -309,7 +309,7 @@ in three cases:
 - an ingredient line repeats an earlier ingredient in a measure that doesn't
   convert and differs from the first one's (`@noodles{1%portion}` after
   `@noodles{1%lb}`);
-- an ingredient line with no amount repeats one an earlier line measured
+- an ingredient line with no amount repeats one whose first line has an amount
   (`@onion{}` after `@onion{1}`), which otherwise reads "Not costed". This one
   is advice: a bare name can be meant, so `--strict` does not fail on it, and
   names in `RECIPES_NEGLIGIBLE_NAMES` never get it (#434).
