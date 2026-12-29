@@ -20,7 +20,7 @@ from app.recipes.cooklang import (
     Reference,
     parse,
 )
-from app.recipes.cooklang.hints import reference_hints
+from app.recipes.cooklang.hints import hints_by_place, reference_hints, repeat_hints
 
 FLATBREAD = """\
 = Dough
@@ -151,3 +151,41 @@ def test_hints_name_a_section_or_a_repeat_in_a_measure_that_does_not_convert() -
         (8, "glaze", "@&(=2)glaze{…}", "names section 2"),
     ]
     # More garlic in the same measure is an amount added, not a reference.
+
+
+def test_a_bare_repeat_of_a_measured_ingredient_is_offered_as_a_reference() -> None:
+    recipe = _recipe(
+        "Chop @fennel{1%bunch} and add @salt{}.\n\n"
+        "Scatter the @Fennel{} over, with @&fennel{} and more @salt{}."
+    )
+    [hint] = repeat_hints(recipe)  # salt never had an amount, so nothing to refer to
+    assert (hint.line, hint.written, hint.suggestion) == (3, "Fennel", "@&Fennel{}")
+    assert hint.why == "repeats the ingredient from line 1 without an amount"
+    assert reference_hints(recipe) == []
+
+
+def test_a_name_that_is_never_costed_needs_no_amount_the_second_time() -> None:
+    recipe = _recipe("Season with @salt{1%tsp}, then a pinch of @Salt{}.")
+    assert len(repeat_hints(recipe)) == 1
+    assert repeat_hints(recipe, ["salt", "water"]) == []
+    assert hints_by_place(recipe, ["salt"]) == {}
+
+
+def test_a_bare_name_that_is_an_earlier_section_gets_only_the_section_hint() -> None:
+    recipe = _recipe("= Glaze\nWhisk @glaze{1%cup}.\n\n= Cook\nBrush with @glaze{}.")
+    assert repeat_hints(recipe) == []
+    [hint] = reference_hints(recipe)
+    assert hint.suggestion == "@&(=1)glaze{}"
+
+
+def test_hints_are_found_by_the_place_of_their_token() -> None:
+    text = "Fry @leek{1%cup} and @leek{} then @leek{}."
+    places = hints_by_place(_recipe(text))
+    assert [text[column:].split("}")[0] for _, column in places] == ["@leek{", "@leek{"]
+    assert len(places) == 2
+
+
+def test_taking_the_suggestion_removes_the_hint_and_the_uncosted_line() -> None:
+    recipe = _recipe("Fry @leek{1%cup}.\n\nServe with @&leek{}.")
+    assert hints_by_place(recipe) == {}
+    assert [r.raw_name for s in recipe.sections for t in s.steps for r in t.ingredients] == ["leek"]

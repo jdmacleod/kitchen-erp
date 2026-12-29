@@ -73,6 +73,8 @@ async def test_the_body_holds_the_steps_with_seq_linking_each_ingredient_to_its_
         "seq": 1,
         "ref_path": None,  # set on a recipe reference only (#526)
         "recipe_id": None,
+        "alias": None,
+        "hints": [],
     }
     assert boil[3] == {"t": "cookware", "name": "pot", "qty": None}
     assert boil[5] == {"t": "timer", "name": None, "qty": "8", "unit": "minutes"}
@@ -88,6 +90,40 @@ async def test_the_body_holds_the_steps_with_seq_linking_each_ingredient_to_its_
     rows = {line["seq"]: line["raw_name"] for line in recipe["ingredients"]}
     assert all(rows[r["seq"]] == r["name"] for r in refs)
     assert "." not in str(whisk[0]["v"]) or whisk[0]["t"] == "text"  # text is kept verbatim
+
+
+CIDER = """Warm @lantern cider|cider{1%cup} with @shallot{2}.
+
+Top with @shallot{} and @|fern milk|oat milk{1%cup}.
+"""
+
+
+async def test_the_body_carries_an_alias_and_each_hint_at_its_ingredient(
+    admin_client: httpx.AsyncClient,
+    recipes_repo: TempRepo,  # noqa: F811
+):
+    """Issue 434: the step shows the alias, and the page what lint would say."""
+    recipes_repo.write("cider.cook", CIDER)
+    recipes_repo.commit("one")
+    await rescan(admin_client)
+    recipe = await detail(admin_client, (await by_path(admin_client))["cider.cook"]["id"])
+
+    [section] = recipe["body"]
+    warm, top = ([i for i in step if i["t"] == "ingredient"] for step in section["steps"])
+    assert [(i["name"], i["alias"], i["hints"]) for i in warm] == [
+        ("lantern cider", "cider", []),
+        ("shallot", None, []),
+    ]
+    assert recipe["ingredients"][0]["raw_name"] == "lantern cider"  # the cost line's name
+    assert [[h["suggestion"] for h in i["hints"]] for i in top] == [
+        ["@&shallot{}"],
+        ["@fern milk{…}(or oat milk)"],
+    ]
+    assert top[0]["hints"][0] == {
+        "written": "shallot",
+        "why": "repeats the ingredient from line 1 without an amount",
+        "suggestion": "@&shallot{}",
+    }
 
 
 FOCACCIA = """---

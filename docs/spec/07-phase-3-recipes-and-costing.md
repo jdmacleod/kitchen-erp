@@ -303,12 +303,23 @@ and costing never see it. The recipe body carries it as a `reference` item
 pointing at its section and step, and the recipe page links its name there.
 A reference whose target doesn't come before it is a `ParseError` at the
 reference. So is a malformed `(…)`. `kerp recipes lint` suggests the `@&` form
-in two cases:
+in three cases:
 
 - an ingredient line names an earlier section;
 - an ingredient line repeats an earlier ingredient in a measure that doesn't
   convert and differs from the first one's (`@noodles{1%portion}` after
-  `@noodles{1%lb}`).
+  `@noodles{1%lb}`);
+- an ingredient line with no amount repeats one an earlier line measured
+  (`@onion{}` after `@onion{1}`), which otherwise reads "Not costed". This one
+  is advice: a bare name can be meant, so `--strict` does not fail on it, and
+  names in `RECIPES_NEGLIGIBLE_NAMES` never get it (#434).
+
+An alias, `@lantern cider|cider{1%cup}`, is the ingredient "lantern cider" shown
+as "cider" in the step; the cost table and matching keep the ingredient's name.
+The recipe body carries the alias, and on each ingredient the hints lint prints
+(`written`, `why` and the `suggestion` to write), so the page shows them at the
+step they are about (#434). Recipes indexed before this keep their stored body
+until `kerp recipes rescan --reparse`.
 
 The library is validated against the Cooklang canonical test suite, vendored
 with its licence, and with property tests: parsing a rendered recipe reproduces

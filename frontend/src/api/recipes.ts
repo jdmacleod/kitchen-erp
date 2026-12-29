@@ -134,6 +134,16 @@ export interface BodyReference {
 }
 
 /**
+ * What `kerp recipes lint` says about an ingredient as written, and what to write
+ * instead; `{…}` in the suggestion stands for the amount already in the file.
+ */
+export interface BodyHint {
+  written: string;
+  why: string;
+  suggestion: string;
+}
+
+/**
  * The parsed file as the rendered recipe shows it (package 8): sections of steps
  * of items in the order written. Quantities are text ("2", "1–2", "a handful").
  */
@@ -151,6 +161,9 @@ export type BodyItem =
       /** A recipe reference (issue 526): the path as written, and the recipe it links to. */
       ref_path?: string | null;
       recipe_id?: string | null;
+      /** `@name|shown{}`: the name the step shows; the ingredient stays `name` (issue 434). */
+      alias?: string | null;
+      hints?: BodyHint[];
     }
   | BodyReference
   | { t: "cookware"; name: string; qty: string | null }
