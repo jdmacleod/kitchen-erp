@@ -276,7 +276,7 @@ docker compose start worker          # afterwards
 
 - `reading-runs/<RUN_ID>/readings.jsonl`: per-reading checkpoint, used to resume.
 - `reading-runs/<RUN_ID>/summary.txt`: the aggregate table.
-- `reading.csv`: one aggregate row per configuration per run. The columns are `run_id, started_at, receipt_set_hash, arm, model, second_model, model_digest, prompt_version, long_side, variant, n, reconcile_share, consensus_share, runaway_share, header_total_exact, item_count_mad, alias_hit_rate, ocr_support, ocr_support_tolerant, false_support, vlm_agreement, box_valid_share, box_iou50_share, seconds_p50, seconds_max, tokens_p50, load_seconds_p50, model_tag, line_amount_exact_share, wrong_preselection_count, ci80_low, ci80_high`.
+- `reading.csv`: one aggregate row per configuration per run. The columns are `run_id, started_at, receipt_set_hash, arm, model, second_model, model_digest, prompt_version, long_side, variant, n, reconcile_share, consensus_share, runaway_share, header_total_exact, item_count_mad, alias_hit_rate, ocr_support, ocr_support_tolerant, false_support, vlm_agreement, box_valid_share, box_iou50_share, seconds_p50, seconds_max, tokens_p50, load_seconds_p50, model_tag, line_amount_exact_share, wrong_preselection_count, ci80_low, ci80_high, text_model, items_first_share, column_rows`.
   - "Previous best" means the highest `reconcile_share_mean` among rows with the same `receipt_set_hash` (sha256 of the sorted document ids). The receipt set is fixed when the run starts.
 - `expected.csv` (optional).
 

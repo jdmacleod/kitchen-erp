@@ -63,7 +63,9 @@ LINE_READING_FLAGS = frozenset(
 #    past a regular-price row or a "Manual Weight" label printed between them, and
 #    the label is dropped; a line read from a row with no amount takes the row
 #    below that prints it (joined_row_below); a donation read as an item is a fee.
-LINE_RULES_VERSION = 8
+# 9: a one-word row with no amount of its own ("PRODUCE") read as an item is a
+#    department heading, kept at zero (department_heading).
+LINE_RULES_VERSION = 9
 
 
 @dataclass

@@ -320,7 +320,7 @@ def _fmt(value: Any, pct: bool = True) -> str:
 
 SUMMARY_HEADER = (
     "arm model                            reconcile [80% CI]    runaway total  items±  alias  "
-    + "amounts witness/tol/false  boxes  s p50/max  tok p50"
+    + "amounts witness/tol/false  boxes  s p50/max  tok p50  in order  column rows"
 )
 
 
@@ -337,6 +337,7 @@ def _summary_row(row: dict[str, Any]) -> str:
         f"  {witness}  {_fmt(row['box_valid_share']):>5}"
         f"  {_fmt(row['seconds_p50'], False)}/{_fmt(row['seconds_max'], False)}"
         f"  {_fmt(row['tokens_p50'], False)}"
+        f"  {_fmt(row['items_first_share']):>8}  {_fmt(row['column_rows'], False):>11}"
     )
 
 

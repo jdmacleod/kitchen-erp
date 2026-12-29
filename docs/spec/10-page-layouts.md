@@ -14,7 +14,7 @@ Main content is left-aligned beside the sidebar with 44–56px padding. List pag
 
 ## Home (Home: unified inbox · Home: first run · Home: inbox loading, empty, error)
 
-- **Header:** a time-of-day greeting without a name ("Good afternoon") and a one-line summary, "3 things need you" or "Nothing needs you" (G12). Its Capture button is secondary: the sidebar's Capture, or the phone tab bar's, is the one primary action (issue 247).
+- **Header:** a time-of-day greeting without a name ("Good afternoon") and a one-line summary, "3 things need you" or "Nothing needs you" (G12), then how many items wait on the current kitchen's list, as a link to it: "2 things need you · 3 on the list" (amended 2026-12-29, #555). An empty list adds nothing. Its Capture button is secondary: the sidebar's Capture, or the phone tab bar's, is the one primary action (issue 247).
 - **Reading line:** when receipts, product pages or product photos are being read, one line sits above Needs you: "Reading 2 receipts and 1 product page…". It turns squash, "This is taking longer than usual · Check System", when reading has stalled (G1, D21, PD7).
 - **Layout:** two columns, roughly 1.65 : 1.
 - **Left, Needs you:** one card of inbox rows, receipts first, then products and prices, then the catalog's backlog, oldest first within each (`09`; amended 2026-11-12). The footer reads "Anything the system can't finish on its own lands here, receipts first, and leaves once it's done."
@@ -22,7 +22,7 @@ Main content is left-aligned beside the sidebar with 44–56px padding. List pag
   - Kind badges are neutral pills, except "Couldn't read" in the tomato tint (G5) and "Careful look" in squash (#121).
   - Aggregate rows carry their size in the title (G6).
   - A footer line explains what the inbox is.
-- **Right column:** Recent purchases, with the "{kitchen} list" panel above it once Plan is built (Phase 4 review, 2026-10-12, L5; laid out under Plan below). The panel is desktop only. Once 2X is built, a "This week's offers" card sits between them (`18`, UI-9.1): the current kitchen's linked offers grouped by store, one line each with the price as printed and its dates, hidden when there are none.
+- **Right column:** Recent purchases, with the "{kitchen} list" panel above it once Plan is built (Phase 4 review, 2026-10-12, L5; laid out under Plan below). The panel is desktop only. Once 2X is built, a "This week's offers" card sits between them (`18`, UI-9.1): the current kitchen's linked offers grouped by store, one line each with the price as printed and its dates, hidden when there are none. Each line ends in "Add to list", which adds that product with no amount and turns into "On the list" in place; a product already waiting there reads "On the list" from the start (amended 2026-12-29, #555).
 - **States:**
   - Loading: skeleton rows, with the badge hidden.
   - Empty: "Nothing needs you", a sentence of context, and a link to Capture.
@@ -272,7 +272,7 @@ Written at the Phase 4 review (2026-10-12) for `17`. Plan is the household's wee
 
 **Home list panel** (4A; desktop only, L5). In Home's right column above Recent purchases, a card headed "{Kitchen} list" with the unchecked count in its title ("{Kitchen} list · 7 to get"): the five oldest unchecked items with their amounts and claim chips, a one-field inline add (the ingredient picker and Add; Enter adds), and "Open list" as the card's one action. A kitchen with nothing to get reads "Nothing on the list" with the add field. The panel is not on the phone Home.
 
-**"Add to list" on an ingredient and a recipe** (4A). The ingredient hub's header gains "Add to list" as a secondary action (no longer dormant): it opens a small inline panel under the header with amount, unit and "Deferrable", and "Add" confirms through the Notice "Added {ingredient} to the {kitchen} list · Open list". The recipe page's header gains "Add to list" with the same panel plus the Scale field; the Notice reports the counts afterwards, as the drawer does (package 4, 2026-10-12). Both name the current kitchen in the panel, so a person at the wrong kitchen sees it before adding.
+**"Add to list" on an ingredient, a product and a recipe** (4A; the product page added 2026-12-29, #555: a secondary action, for an active product, opening the same panel as an ingredient without the minimum quality, and adding that product). The ingredient hub's header gains "Add to list" as a secondary action (no longer dormant): it opens a small inline panel under the header with amount, unit and "Deferrable", and "Add" confirms through the Notice "Added {ingredient} to the {kitchen} list · Open list". The recipe page's header gains "Add to list" with the same panel plus the Scale field; the Notice reports the counts afterwards, as the drawer does (package 4, 2026-10-12). Both name the current kitchen in the panel, so a person at the wrong kitchen sees it before adding.
 
 **Trips** (`/plan/trips`; 4B).
 
