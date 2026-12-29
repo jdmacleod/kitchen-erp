@@ -43,7 +43,8 @@ quantity, the negligible list, or a name marked not an ingredient),
 code), ``unpriced`` (nothing qualifies), ``posted`` (only a posted price),
 ``priced``. A recipe reference, and a line on an ingredient a recipe makes that
 no product price covers, cost from that recipe instead
-(``services/recipe_cost_sources``, #526).
+(``services/recipe_cost_sources``, #526). A line still without a price then costs
+from an alternative its note names (``services/recipe_alternatives``, #434).
 
 The recompute triggers (hash, alias, pin, bridge and price changes) live in
 ``services/recipe_cost_triggers``; ``recompute_recipe_core`` is the entry point
@@ -78,6 +79,7 @@ from app.models import (
     RecipePin,
 )
 from app.models.geo import VendorLocation
+from app.services import recipe_alternatives
 from app.services.packs import CTX as _CTX
 from app.services.packs import money as _money
 from app.services.pricebook_views import stale_after_days
@@ -101,7 +103,8 @@ from app.services.recipe_cost_sources import (
 # Stamped on each snapshot computed; a snapshot of a recipe's current content with
 # another version is rebuilt by ``kerp migrate`` (``derived_versions``). 1: posted
 # prices as the last resort (#523). 2: lines costed from recipes (#526).
-COSTING_VERSION = 2
+# 3: an alternative in a line's note, when the main ingredient has no price (#434).
+COSTING_VERSION = 3
 
 # --- the snapshot -----------------------------------------------------------------------
 
@@ -346,6 +349,9 @@ async def cost_recipe(
         pin = pins.get(lines[i].name_norm)
         if ingredient is not None and takes_route_b(costs[i], ingredient, pin, prices, posted):
             await sources.route(costs[i], lines[i], ingredient.made_by_recipe_id, ingredient)
+    # Last, the alternatives a note names, for lines whose main ingredient has no price.
+    terms = recipe_alternatives.Terms(basis, window, min_quality, home_base_id, now)
+    await recipe_alternatives.fill(db, lines, costs, ingredient_of, pins, prices, offers, terms)
 
     out = Costing(lines=list(lines), costs=costs, computed_at=now)
     _total(out, recipe)
