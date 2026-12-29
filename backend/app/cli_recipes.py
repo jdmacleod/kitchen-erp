@@ -141,17 +141,24 @@ def lint(path: Path | None = PATH_OPTION, strict: bool = STRICT_OPTION) -> None:
 
 def _reference_hints(files: list[CookFile]) -> int:
     """Print each ingredient line that reads as an `@&` reference (issue 367), or
-    that names no ingredient before a `|`."""
+    that names no ingredient before a `|`. A bare repeat (issue 434) is printed as
+    advice but not counted: it may be meant, so `--strict` never fails on it."""
     from app.recipes.cooklang import Recipe
-    from app.recipes.cooklang.hints import alias_hints, reference_hints
+    from app.recipes.cooklang.hints import alias_hints, reference_hints, repeat_hints
+    from app.services.recipe_lookup import never_costed
 
+    skip = never_costed()
     count = 0
     for f in files:
         if not isinstance(f.parsed, Recipe):
             continue
-        for tag, found in (("refer", reference_hints), ("alias", alias_hints)):
-            for hint in found(f.parsed):
-                count += 1
+        for tag, found in (
+            ("refer", reference_hints(f.parsed)),
+            ("alias", alias_hints(f.parsed)),
+            ("repeat", repeat_hints(f.parsed, skip)),
+        ):
+            for hint in found:
+                count += tag != "repeat"
                 typer.echo(
                     f"{tag:<8} {f.rel}:{hint.line}  @{hint.written} {hint.why}: "
                     f"write {hint.suggestion}"

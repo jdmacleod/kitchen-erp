@@ -822,10 +822,54 @@
         "title": "BodyCookware",
         "type": "object"
       },
+      "BodyHint": {
+        "additionalProperties": false,
+        "description": "What `kerp recipes lint` says about an ingredient as written, and what to\nwrite instead; ``{\u2026}`` in ``suggestion`` stands for the amount already there.",
+        "properties": {
+          "suggestion": {
+            "title": "Suggestion",
+            "type": "string"
+          },
+          "why": {
+            "title": "Why",
+            "type": "string"
+          },
+          "written": {
+            "title": "Written",
+            "type": "string"
+          }
+        },
+        "required": [
+          "written",
+          "why",
+          "suggestion"
+        ],
+        "title": "BodyHint",
+        "type": "object"
+      },
       "BodyIngredient": {
         "additionalProperties": false,
         "description": "An ingredient reference; ``seq`` is its ``recipe_ingredient`` row, from 1.",
         "properties": {
+          "alias": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alias"
+          },
+          "hints": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/BodyHint"
+            },
+            "title": "Hints",
+            "type": "array"
+          },
           "name": {
             "title": "Name",
             "type": "string"

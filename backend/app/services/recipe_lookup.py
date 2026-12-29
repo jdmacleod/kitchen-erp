@@ -9,6 +9,7 @@ describes the rest: the queue, the cascade and decisions.
 from __future__ import annotations
 
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from sqlalchemy import select
@@ -42,6 +43,12 @@ def negligible_names(settings: Settings | None = None) -> frozenset[str]:
     return frozenset(
         key for key in (normalize_name(name) for name in settings.recipes_negligible_names) if key
     )
+
+
+def never_costed(settings: Settings | None = None) -> Callable[[str], bool]:
+    """Whether a name as written is a negligible one, compared as the lookup does."""
+    names = negligible_names(settings)
+    return lambda name: normalize_name(name) in names
 
 
 async def load_context(
