@@ -120,6 +120,17 @@ async def test_a_name_moves_to_an_ingredient_created_with_that_name(
     assert line["line"]["ingredient_name"] == "Moon dust"
 
 
+async def test_a_name_moves_with_its_plurals_to_the_ingredient_called_that(
+    admin_client: httpx.AsyncClient, moon: dict
+):
+    dust = await make_ingredient(admin_client, "Moon dust")
+    assert (await alias_rows())["moon dusts"].ingredient_id == uuid.UUID(dust["id"])
+    r = await move(admin_client, moon, ingredient_id=dust["id"])
+    assert r.status_code == 200 and r.json()["lines"] == 3, r.text
+    cake = lines_by_name(await cost(admin_client, moon["cake"]["id"]))
+    assert {x["line"]["ingredient_name"] for x in cake.values()} == {"Moon dust"}
+
+
 async def test_a_pin_of_the_old_ingredient_goes(admin_client: httpx.AsyncClient, moon: dict):
     slab = await make_sibling_product(admin_client, moon["rock"]["id"], "Moon rock slab")
     r = await admin_client.put(

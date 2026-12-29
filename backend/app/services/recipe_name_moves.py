@@ -65,8 +65,9 @@ async def _use(db: AsyncSession, name_norm: str, ingredient_id: uuid.UUID) -> _U
             409, "name_moved", "That name means another ingredient now. Reload to see which."
         )
     index = await ingredient_index(db)
-    # A plural moved before is ``manual`` like the name it followed. One that a person
-    # settled by itself has its own spelling, and stays.
+    # A plural moved before is ``manual`` like the name it followed. One spelled on the
+    # ingredient its lines are on was settled there by itself, and stays. A spelling on
+    # any other ingredient doesn't hold it: creating "Moon dust" also spells "moon dusts".
     settled = await db.execute(
         select(RecipeIngredient.name_norm)
         .where(_SETTLED, RecipeIngredient.ingredient_id.in_(held))
@@ -75,7 +76,10 @@ async def _use(db: AsyncSession, name_norm: str, ingredient_id: uuid.UUID) -> _U
     plurals = {
         name
         for name in settled.scalars()
-        if name_norm in singulars(name) and name not in index.by_norm.keys() | index.by_spelling
+        if name_norm in singulars(name)
+        and not any(
+            i.id in held for i in index.by_norm.get(name, []) + index.by_spelling.get(name, [])
+        )
     }
     return _Use(held, frozenset({name_norm} | plurals), index)
 
