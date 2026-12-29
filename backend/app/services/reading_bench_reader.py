@@ -60,6 +60,8 @@ class Reading:
     boxes_valid: int = 0
     boxes_total: int = 0
     pages_truncated: bool = False
+    # The text the lines were read from; None when they were read from the image.
+    text: str | None = None
     ledger: CallLedger = field(default_factory=CallLedger)
 
 
@@ -100,6 +102,7 @@ def _post_passes(
 
 async def _read_text(client: LlmClient, receipt_text: str, reading: Reading) -> None:
     """Arm (a)'s reading of a receipt text: today's readers and post-passes."""
+    reading.text = receipt_text
     header, _ = await readers.read_header(
         client, receipt_text, deadline_at=readers.stage_deadline_at()
     )

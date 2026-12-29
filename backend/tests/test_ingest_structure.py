@@ -886,6 +886,64 @@ def test_a_row_below_another_line_read_is_not_taken_again():
     assert lines[0].raw_text == "General"
 
 
+# --- A department heading read as an item (#455) --------------------------------
+
+_HEADED = (
+    "PRODUCE\n4041 GALA APPLES 2.95 S\nBAKERY\nCINDER LOAF 4.25 F\nClub Savings -0.50\nTOTAL 6.70\n"
+)
+
+
+def _headed(heading: str, amount: str, *, text: str = _HEADED, total: str | None = "6.70"):
+    return _passes(
+        ("GALA APPLES", "item", "2.95"),
+        (heading, "item", amount),
+        ("CINDER LOAF", "item", "4.25"),
+        ("Club Savings -0.50", "discount", "0.50", 2),
+        text=text,
+        total=total,
+    )
+
+
+def test_a_heading_at_the_receipts_saving_counts_for_nothing():
+    lines = _headed("BAKERY", "0.50")
+    heading = _by_text(lines)["BAKERY"]
+    assert (heading.line_kind, heading.line_total) == ("item", Decimal("0"))
+    assert "department_heading" in heading.flags
+    assert _by_text(lines)["CINDER LOAF"].line_total == Decimal("4.25")
+
+
+@pytest.mark.parametrize("total", ["6.70", None])
+def test_a_heading_at_zero_is_flagged_with_or_without_a_total(total):
+    assert "department_heading" in _by_text(_headed("BAKERY", "0", total=total))["BAKERY"].flags
+
+
+def test_a_heading_keeps_an_amount_nothing_disproves():
+    # The receipt adds up with it, or prints no total to check against.
+    for total in ("7.20", None):
+        heading = _by_text(_headed("BAKERY", "0.50", total=total))["BAKERY"]
+        assert heading.line_total == Decimal("0.50")
+        assert "department_heading" not in heading.flags
+
+
+@pytest.mark.parametrize(
+    ("name", "text"),
+    [
+        # Its row prints the amount; it is two words; its weight is on the row below.
+        ("PLUMS", "PLUMS 0.00 F\nTOTAL 4.25\n"),
+        ("CINDER PLUMS", "CINDER PLUMS\nTOTAL 4.25\n"),
+        ("PLUMS", "PLUMS\n0.50 lb @ 0.80 /lb 0.40\nTOTAL 4.65\n"),
+        # The same, past what a till prints between an item and its weight.
+        ("PLUMS", "PLUMS\nManual Weight\n0.50 lb @ 0.80 /lb 0.40\nTOTAL 4.65\n"),
+        ("PLUMS", "PLUMS\nRegular Price 0.60\n0.50 lb @ 0.80 /lb 0.40\nTOTAL 4.65\n"),
+        # No row of the scan holds it.
+        ("PLUMS", "CINDER LOAF 4.25 F\nTOTAL 4.25\n"),
+    ],
+)
+def test_an_item_is_not_a_heading(name, text):
+    lines = _passes((name, "item", "0"), text=text, total="4.25")
+    assert "department_heading" not in lines[0].flags
+
+
 # --- A free-item coupon read as an item ----------------------------------------
 
 _FREE_ROWS = (

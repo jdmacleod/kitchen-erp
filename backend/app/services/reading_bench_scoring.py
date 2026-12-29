@@ -21,6 +21,7 @@ from app.ingest.witness import any_support, witness_amounts
 from app.services.normalize import normalize_receipt_text
 from app.services.reading_bench_inputs import Config, Receipt, label
 from app.services.reading_bench_reader import Reading
+from app.services.reading_bench_transcript import column_rows, items_first
 
 # --- the grid --------------------------------------------------------------------
 
@@ -82,6 +83,9 @@ def score(
         "boxes_total": reading.boxes_total,
         "pages_truncated": reading.pages_truncated,
     }
+    if reading.text is not None:
+        out["items_first"] = items_first(reading.text, lines)
+        out["column_rows"] = column_rows(reading.text)
     amounts = [line.line_total for line in items]
     if receipt.item_amounts:
         out["amounts_expected"] = len(receipt.item_amounts)
@@ -150,6 +154,8 @@ CSV_COLUMNS = [
     "ci80_low",
     "ci80_high",
     "text_model",
+    "items_first_share",
+    "column_rows",
 ]
 
 # z for a two-sided 80% interval.
@@ -195,6 +201,8 @@ def aggregate(
     reconciled = sum(1 for row in rows if row["reconciled"])
     low, high = wilson80(reconciled, n)
     seconds = [row["seconds"] for row in rows]
+    in_order = [v for row in rows if (v := row.get("items_first")) is not None]
+    columns = [v for row in rows if (v := row.get("column_rows")) is not None]
     out: dict[str, Any] = dict.fromkeys(CSV_COLUMNS)
     out.update(
         run_id=run_id,
@@ -225,6 +233,8 @@ def aggregate(
         load_seconds_p50=None if n == 0 else statistics.median(row["load_seconds"] for row in rows),
         ci80_low=low,
         ci80_high=high,
+        items_first_share=_share(sum(in_order), len(in_order)),
+        column_rows=sum(columns) if columns else None,
     )
     return out
 
