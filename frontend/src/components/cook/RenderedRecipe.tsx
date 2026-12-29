@@ -209,6 +209,7 @@ function Steps({ body, prefix }: { body: BodySection[]; prefix: string }) {
                       {section.steps[j].map((item, k) => (
                         <Item key={k} item={item} body={body} prefix={prefix} section={i} />
                       ))}
+                      <StepHints step={section.steps[j]} />
                     </li>
                   ))}
                 </ol>
@@ -219,6 +220,21 @@ function Steps({ body, prefix }: { body: BodySection[]; prefix: string }) {
       )}
     </>
   );
+}
+
+/** What to write instead, under the step whose ingredient it is about (issue 434). */
+function StepHints({ step }: { step: BodyItem[] }) {
+  const hints = step.flatMap((item) => (item.t === "ingredient" ? (item.hints ?? []) : []));
+  return hints.map((hint, i) => (
+    <p
+      key={i}
+      className={`mt-1 text-xs leading-5 [overflow-wrap:anywhere] ${muted}`}
+      data-testid="step-hint"
+    >
+      <code>@{hint.written}</code> {hint.why}. In the file, write <code>{hint.suggestion}</code>
+      {hint.suggestion.includes("{…}") ? ", keeping the amount" : ""}.
+    </p>
+  ));
 }
 
 /** "2 cups", "1–2 tsp", "1/3 cup", "a handful", or "" — the quantity words for an item. */
@@ -286,10 +302,10 @@ function Item({ item, ...where }: ItemProps & { item: BodyItem }) {
               to={`/cook/recipes/${item.recipe_id}`}
               className={`rounded-sm font-semibold underline ${focusRing}`}
             >
-              {item.name}
+              {item.alias ?? item.name}
             </Link>
           ) : (
-            <span className="font-semibold">{item.name}</span>
+            <span className="font-semibold">{item.alias ?? item.name}</span>
           )}
           {words ? <span className={muted}> {words}</span> : null}
           {item.note ? <span className={muted}> ({item.note})</span> : null}

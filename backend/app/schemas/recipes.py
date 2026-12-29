@@ -94,6 +94,15 @@ class BodyNote(ApiModel):
     v: str
 
 
+class BodyHint(ApiModel):
+    """What `kerp recipes lint` says about an ingredient as written, and what to
+    write instead; ``{…}`` in ``suggestion`` stands for the amount already there."""
+
+    written: str
+    why: str
+    suggestion: str
+
+
 class BodyIngredient(ApiModel):
     """An ingredient reference; ``seq`` is its ``recipe_ingredient`` row, from 1."""
 
@@ -107,6 +116,9 @@ class BodyIngredient(ApiModel):
     # to when one is at that path (filled in when the recipe is read).
     ref_path: str | None = None
     recipe_id: uuid.UUID | None = None
+    # `@name|shown{}`: the name the step shows; the ingredient stays ``name``.
+    alias: str | None = None
+    hints: list[BodyHint] = []  # noqa: RUF012
 
 
 class BodyReference(ApiModel):
