@@ -29,7 +29,9 @@ from app.recipes.cooklang import (
     Timer,
 )
 from app.recipes.cooklang import Recipe as ParsedRecipe
+from app.recipes.cooklang.hints import hints_by_place
 from app.schemas.recipes import IngredientRecipesOut, IngredientRecipeUse
+from app.services.recipe_lookup import never_costed
 
 # --- the body ------------------------------------------------------------------------
 
@@ -52,7 +54,9 @@ def serialize_body(parsed: ParsedRecipe) -> list[dict[str, Any]]:
     "unit", "note", "seq"}`` (``seq`` is the matching ``recipe_ingredient``
     row, numbered from 1 in document order as ``_ingredient_rows`` does; a
     recipe reference adds ``"ref_path"``, and the detail read adds the
-    ``"recipe_id"`` it links to),
+    ``"recipe_id"`` it links to; `@name|shown{}` adds ``"alias"``, the name the
+    step shows; and a line written in a way that says something else adds
+    ``"hints"``, ``[{"written", "why", "suggestion"}]``, issue 434),
     ``{"t": "reference", "name", "qty", "unit", "note", "target", "section",
     "step"}`` (an `@&` reference: no row, and ``section``/``step`` index this
     list to where it came from; ``step`` is None for a whole section),
@@ -61,6 +65,7 @@ def serialize_body(parsed: ParsedRecipe) -> list[dict[str, Any]]:
     Decimals are strings; nothing here is a float.
     """
     seq = 0
+    hints = hints_by_place(parsed, never_costed())
     sections: list[dict[str, Any]] = []
     for section in parsed.sections:
         steps: list[list[dict[str, Any]]] = []
@@ -75,6 +80,7 @@ def serialize_body(parsed: ParsedRecipe) -> list[dict[str, Any]]:
                     items.append({"t": "text", "v": item.value})
                 elif isinstance(item, IngredientRef):
                     seq += 1
+                    found = hints.get((item.line, item.span[0]), [])
                     items.append(
                         {
                             "t": "ingredient",
@@ -84,6 +90,21 @@ def serialize_body(parsed: ParsedRecipe) -> list[dict[str, Any]]:
                             "note": item.note,
                             "seq": seq,
                             **({"ref_path": item.ref_path} if item.ref_path else {}),
+                            **({"alias": item.alias} if item.alias else {}),
+                            **(
+                                {
+                                    "hints": [
+                                        {
+                                            "written": h.written,
+                                            "why": h.why,
+                                            "suggestion": h.suggestion,
+                                        }
+                                        for h in found
+                                    ]
+                                }
+                                if found
+                                else {}
+                            ),
                         }
                     )
                 elif isinstance(item, Reference):

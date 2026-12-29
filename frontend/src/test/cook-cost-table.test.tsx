@@ -452,3 +452,61 @@ describe("an unpriced line's words (UI-7.9)", () => {
     expect(within(kelp).getByRole("link", { name: "Log a shelf price" })).toBeInTheDocument();
   });
 });
+
+describe("aliases and writing hints in the steps", () => {
+  it("shows an alias in the step, and each writing hint under its step (issue 434)", async () => {
+    const line = { t: "ingredient", unit: null, note: null } as const;
+    const body: BodySection[] = [
+      {
+        name: null,
+        steps: [
+          [
+            { t: "text", v: "Warm the " },
+            { ...line, name: "lantern cider", alias: "cider", qty: "1", seq: 1, hints: [] },
+          ],
+          [
+            { t: "text", v: "Top with " },
+            {
+              ...line,
+              name: "shallot",
+              qty: null,
+              seq: 2,
+              hints: [
+                {
+                  written: "shallot",
+                  why: "repeats the ingredient from line 1 without an amount",
+                  suggestion: "@&shallot{}",
+                },
+              ],
+            },
+            {
+              ...line,
+              name: "|fern milk|oat milk",
+              qty: "1",
+              seq: 3,
+              hints: [
+                {
+                  written: "|fern milk|oat milk",
+                  why: "names no ingredient before its '|'",
+                  suggestion: "@fern milk{…}(or oat milk)",
+                },
+              ],
+            },
+          ],
+        ],
+      },
+    ];
+    mount({}, () => ({ ...stewRecipe, body }));
+    const steps = await screen.findByRole("list", { name: "Steps" });
+    const [warm, top] = within(steps).getAllByRole("listitem");
+    expect(warm).toHaveTextContent(/^Warm the cider 1$/);
+    expect(within(warm).queryByTestId("step-hint")).not.toBeInTheDocument();
+    const [repeat, pipe] = within(top).getAllByTestId("step-hint");
+    expect(repeat).toHaveTextContent(
+      "@shallot repeats the ingredient from line 1 without an amount. In the file, write @&shallot{}.",
+    );
+    expect(pipe).toHaveTextContent(
+      "In the file, write @fern milk{…}(or oat milk), keeping the amount.",
+    );
+  });
+});

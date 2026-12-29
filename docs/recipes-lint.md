@@ -40,6 +40,14 @@ Prints the `drift` and `unknown` names with the suggested target where there
 is one, and the files that do not parse. The exit code is 0 unless `--strict`
 is given and any such name or parse error exists; then it is 1.
 
+It also prints what to write where a line says something else than it seems to:
+`refer` (an ingredient that names a section, or repeats an earlier one in a
+measure that doesn't convert), `alias` (a `|` with no ingredient before it) and
+`repeat` (`@onion{}` after `@onion{1}`, which `@&onion{}` would tie to the first).
+`--strict` fails on the first two; `repeat` is only advice, since a bare name can
+be meant, and names in `RECIPES_NEGLIGIBLE_NAMES` (salt, pepper, water) never
+get it. The recipe page shows all three under their step.
+
 ### An optional pre-commit hook for a recipes repository
 
 This is documented, not installed: a recipes repository stays a plain
