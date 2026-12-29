@@ -21,7 +21,15 @@ from app.schemas.purchases import (
     QueueList,
     SupplyCategoryList,
 )
-from app.services import identify_queue, naming, naming_model, proposals, supplies
+from app.services import (
+    identify_queue,
+    line_barcodes,
+    naming,
+    naming_model,
+    proposals,
+    supplies,
+    waiting_lines,
+)
 
 router = APIRouter(tags=["purchases"])
 
@@ -54,6 +62,7 @@ async def to_identify(_: CurrentUser, db: DbSession) -> QueueList:
                 "line_count": g["line_count"],
                 "lines": g["lines"],
                 "code": codes.get(key),
+                "barcode": row["barcode"],
                 "suggested_name": row["name"] or None,
                 "suggested_brand": row["brand"],
                 "candidates": row["candidates"],
@@ -66,6 +75,11 @@ async def to_identify(_: CurrentUser, db: DbSession) -> QueueList:
 
 @router.post("/to-identify/apply", response_model=QueueApplied)
 async def apply_to_identify(payload: QueueApply, user: CurrentUser, db: DbSession) -> QueueApplied:
+    offer = None
+    if payload.product_id is not None:
+        queued = await identify_queue.queued_line_ids(db, payload.vendor_id, payload.raw_text_norm)
+        targets = [i for i in queued if payload.line_ids is None or i in payload.line_ids]
+        offer = await line_barcodes.queue_offer(db, payload.product_id, targets)
     n = await identify_queue.apply_to_identify(
         db,
         user,
@@ -76,7 +90,7 @@ async def apply_to_identify(payload: QueueApply, user: CurrentUser, db: DbSessio
         line_ids=payload.line_ids,
         supply_category=payload.supply_category,
     )
-    return QueueApplied(applied=n)
+    return QueueApplied(applied=n, barcode_offer=offer)  # type: ignore[arg-type]
 
 
 @router.get("/to-identify/naming", response_model=NamingList)
@@ -104,4 +118,6 @@ async def name_products(
     # Proposals clipped before these products existed now see them (2P).
     for product_id in dict.fromkeys(r["product_id"] for r in results if r.get("product_id")):
         await proposals.rematch_pending(db, product_id)
+        # A product made with a barcode names the other waiting lines that print it.
+        await waiting_lines.match_waiting(db, user, product_id)
     return NameProductsOut(results=results)
