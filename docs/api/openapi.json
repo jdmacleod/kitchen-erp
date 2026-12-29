@@ -11410,6 +11410,84 @@
         "title": "NameChange",
         "type": "object"
       },
+      "NameMoveIn": {
+        "additionalProperties": false,
+        "description": "Exactly one of an ingredient or a new one to create. ``from_ingredient_id`` is\nwhat the person saw the name mean; a name that has moved since is refused.",
+        "properties": {
+          "from_ingredient_id": {
+            "format": "uuid",
+            "title": "From Ingredient Id",
+            "type": "string"
+          },
+          "ingredient": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IngredientCreate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ingredient_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ingredient Id"
+          },
+          "name_norm": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Name Norm",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name_norm",
+          "from_ingredient_id"
+        ],
+        "title": "NameMoveIn",
+        "type": "object"
+      },
+      "NameMoveOut": {
+        "additionalProperties": false,
+        "properties": {
+          "ingredient": {
+            "$ref": "#/components/schemas/IngredientSummary"
+          },
+          "lines": {
+            "title": "Lines",
+            "type": "integer"
+          },
+          "name_norm": {
+            "title": "Name Norm",
+            "type": "string"
+          },
+          "recipes": {
+            "title": "Recipes",
+            "type": "integer"
+          },
+          "unpinned": {
+            "title": "Unpinned",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name_norm",
+          "ingredient",
+          "lines",
+          "recipes",
+          "unpinned"
+        ],
+        "title": "NameMoveOut",
+        "type": "object"
+      },
       "NameProductRow": {
         "additionalProperties": false,
         "description": "A row a person confirmed: its product, and the group it identifies.\n\n``product_id`` uses a product that already exists instead of creating one\n(#179). Without it, a new product whose name and ingredient match an active\nproduct is refused with ``product_exists`` unless ``allow_duplicate`` is set.",
@@ -11573,6 +11651,56 @@
           "results"
         ],
         "title": "NameProductsOut",
+        "type": "object"
+      },
+      "NameUseOut": {
+        "additionalProperties": false,
+        "description": "What moving a name would change, read before anything moves.",
+        "properties": {
+          "ingredient": {
+            "$ref": "#/components/schemas/IngredientSummary"
+          },
+          "lines": {
+            "title": "Lines",
+            "type": "integer"
+          },
+          "name_norm": {
+            "title": "Name Norm",
+            "type": "string"
+          },
+          "other_names": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Other Names",
+            "type": "array"
+          },
+          "own_name": {
+            "title": "Own Name",
+            "type": "boolean"
+          },
+          "pins": {
+            "title": "Pins",
+            "type": "integer"
+          },
+          "recipes": {
+            "items": {
+              "$ref": "#/components/schemas/ResolveRecipe"
+            },
+            "title": "Recipes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name_norm",
+          "ingredient",
+          "other_names",
+          "lines",
+          "recipes",
+          "pins",
+          "own_name"
+        ],
+        "title": "NameUseOut",
         "type": "object"
       },
       "NamedProduct": {
@@ -33748,6 +33876,101 @@
           }
         },
         "summary": "Resolve Exact",
+        "tags": [
+          "recipes"
+        ]
+      }
+    },
+    "/api/v1/recipes/resolve/move": {
+      "get": {
+        "description": "What moving a settled name off ``ingredient_id`` would change; writes nothing.",
+        "operationId": "name_use_api_v1_recipes_resolve_move_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "name_norm",
+            "required": true,
+            "schema": {
+              "maxLength": 500,
+              "minLength": 1,
+              "title": "Name Norm",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "ingredient_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Ingredient Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NameUseOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Name Use",
+        "tags": [
+          "recipes"
+        ]
+      },
+      "post": {
+        "description": "Move a settled name to another ingredient; every recipe line with it follows.",
+        "operationId": "move_name_api_v1_recipes_resolve_move_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NameMoveIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NameMoveOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Move Name",
         "tags": [
           "recipes"
         ]
