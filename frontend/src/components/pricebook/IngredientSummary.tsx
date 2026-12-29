@@ -1,5 +1,4 @@
 import type { UseQueryResult } from "@tanstack/react-query";
-import type { Ingredient } from "../../api/catalog";
 import type { IngredientPriceHistory, IngredientPricePoint } from "../../api/pricebook";
 import { formatDate } from "../../lib/format";
 import { RegularPrice, formatUnitPrice } from "./PriceAge";
@@ -32,7 +31,6 @@ export function bestRecent(points: IngredientPricePoint[]): IngredientPricePoint
 export function IngredientSummary({
   history,
 }: {
-  ingredient: Ingredient;
   history: UseQueryResult<IngredientPriceHistory>;
 }) {
   const points = history.data?.points ?? [];

@@ -128,12 +128,14 @@ async function switchTo(page: Page, project: string, name: string): Promise<void
   } else {
     if (already) return;
     await chip.click();
-    // Chosen by keyboard: the menu opens upward from the footer, and a stack that has run this spec many times has more kitchens than fit.
+    // Clicked, not focused-then-Enter: the menu moves focus to the active item
+    // when it opens and on every change of active, and opens on the kitchen in
+    // use, so a programmatic focus() is stolen back and Enter re-picks the
+    // current kitchen. The menu scrolls, so a long list stays reachable.
     await page
       .getByRole("menu", { name: "Switch kitchen" })
       .getByRole("menuitemradio", { name: `Switch to ${name}` })
-      .focus();
-    await page.keyboard.press("Enter");
+      .click();
     await expect(page.getByRole("button", { name: `Kitchen: ${name}` })).toBeVisible();
   }
 }
@@ -301,7 +303,9 @@ test("Compare under Plan offers the kitchen control, All by default, and keeps a
   await expect(page).toHaveURL(/\/plan\/compare$/);
   await expect(page.getByRole("heading", { level: 1, name: "Compare" })).toBeVisible();
   const control = page.getByRole("group", { name: "Kitchen" });
-  await expect(control.getByRole("button", { name: "All" })).toHaveAttribute(
+  // exact, for the same reason as in plan-acceptance: a kitchen name carrying a
+  // stamp that spells "all" would match this too.
+  await expect(control.getByRole("button", { name: "All", exact: true })).toHaveAttribute(
     "aria-pressed",
     "true",
   );
@@ -354,4 +358,27 @@ test("at 390px the list, Trips and Compare fit the viewport and every control is
   small.push(...(await controlsUnder44(page, "[role=dialog]")).map((f) => `row actions: ${f}`));
   await page.keyboard.press("Escape");
   expect(small, "controls under 44px").toEqual([]);
+});
+
+test("the kitchen menu is height-bounded and scrolls, so a long list stays reachable (UI-2.4)", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "only the sidebar layout has the menu");
+  await setUp(page);
+  await page.goto("/plan/list");
+
+  // The menu opens upward from the sidebar footer, so without a height bound a
+  // household with many kitchens pushes the far end of the list above the top of
+  // the viewport, where no pointer can reach it. setUp creates two kitchens and
+  // so cannot overflow: this asserts the bound, not the overflow it prevents.
+  await page.getByRole("button", { name: /^Kitchen:/ }).click();
+  const menu = page.getByRole("menu", { name: "Switch kitchen" });
+  await expect(menu).toBeVisible();
+  const bound = await menu.evaluate((el) => {
+    const style = getComputedStyle(el);
+    return { maxHeight: style.maxHeight, overflowY: style.overflowY, viewport: window.innerHeight };
+  });
+  expect(bound.overflowY).toBe("auto");
+  expect(bound.maxHeight).not.toBe("none");
+  expect(Number.parseFloat(bound.maxHeight)).toBeLessThanOrEqual(bound.viewport);
 });

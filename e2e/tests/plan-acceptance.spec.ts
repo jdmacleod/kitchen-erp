@@ -399,7 +399,12 @@ test(
     await switchTo(other.name);
     expect(page.url(), "the switch leaves Compare's URL alone").toBe(url);
     await expect(
-      page.getByRole("group", { name: "Kitchen" }).getByRole("button", { name: "All" }),
+      // exact: `name` matches substrings, and both kitchen names carry the same
+      // random stamp -- one that spells "all" makes this resolve to three
+      // buttons instead of one.
+      page
+        .getByRole("group", { name: "Kitchen" })
+        .getByRole("button", { name: "All", exact: true }),
     ).toHaveAttribute("aria-pressed", "true");
     await expect(table, "no figure on Compare changed").toHaveText(figures ?? "");
 

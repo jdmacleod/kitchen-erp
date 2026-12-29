@@ -94,7 +94,7 @@ export function offersForItem(
   const matches = offers.filter((o) =>
     item.kind === "product"
       ? o.product.id === item.product?.id
-      : item.ingredient !== null && o.product.ingredient_id === item.ingredient.id,
+      : o.product.ingredient_id === item.ingredient?.id,
   );
   return distinctDeals(matches, (o) => `${o.vendor.id}:${o.product.id}`);
 }

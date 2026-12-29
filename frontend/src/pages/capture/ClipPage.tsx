@@ -225,7 +225,7 @@ function Preview({
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
   const key = useRef(newIdempotencyKey());
-  const vendors = useVendors("", false, preview !== null && preview.vendor === null);
+  const vendors = useVendors("", false, preview?.vendor === null);
   // The lines a To identify card marked (04, 2D): for them by default when the page
   // is that store's.
   const [target] = useState(() => readClipTarget());
@@ -293,7 +293,7 @@ function Preview({
     }
   };
 
-  const needsChoice = preview !== null && preview.vendor === null && !vendorId && !withoutStore;
+  const needsChoice = preview?.vendor === null && !vendorId && !withoutStore;
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-1 text-sm">

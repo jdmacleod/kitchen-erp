@@ -5,6 +5,7 @@ import type { IngestJob } from "../api/ingest";
 import { units } from "./catalog-fixtures";
 import { adminUser, jsonResponse, mockApi, renderApp } from "./helpers";
 import {
+  batchOf,
   batchRoutes,
   ingestJobId,
   receiptDocumentId,
@@ -372,8 +373,8 @@ describe("receipts", () => {
     const rows = await screen.findAllByTestId("ingest-job");
     const thumbs = rows.map((row) => row.querySelector("img")?.getAttribute("src"));
     expect(thumbs).toEqual([
-      `/api/v1/receipts/${otherDocument}/image?width=96`,
-      `/api/v1/receipts/${receiptDocumentId}/image?width=96`,
+      `/api/v1/receipts/${otherDocument}/image?width=320`,
+      `/api/v1/receipts/${receiptDocumentId}/image?width=320`,
     ]);
     const open = within(rows[0]).getByRole("link", { name: /^Open the receipt uploaded/ });
     expect(open).toHaveAttribute("href", `/api/v1/receipts/${otherDocument}/image`);
@@ -430,5 +431,47 @@ describe("receipts", () => {
       await screen.findByRole("heading", { level: 1, name: "Receipts" });
       expect(screen.queryByText(/The model server isn't answering/)).not.toBeInTheDocument();
     });
+  });
+
+  it("shows a readable top of the page until the store is known (#457)", async () => {
+    // Four receipts sent together are waiting under one time; at list size every
+    // page of small print looks the same, and so did every link's name.
+    const waiting: IngestJob = {
+      ...reviewJob,
+      stage: "captured",
+      status: "pending",
+      purchase_id: null,
+    };
+    const readDocument = "0192a1b2-3c4d-7e5f-8a6b-1c2d3e4f9003";
+    const read: IngestJob = {
+      ...reviewJob,
+      id: "0192a1b2-3c4d-7e5f-8a6b-1c2d3e4f9104",
+      receipt_document_id: readDocument,
+    };
+    const batch = batchOf([waiting, read]);
+    batch.receipts[1].store = "Gullwing Grocer";
+    mockApi({
+      ...baseRoutes(() => [waiting, read]),
+      "GET /upload-batches": () => jsonResponse(200, { items: [batch] }),
+    });
+    renderApp("/shop/receipts");
+
+    const first = await screen.findByRole("link", {
+      name: /^Open the receipt uploaded .*, receipt 1 of 2$/,
+    });
+    const second = screen.getByRole("link", {
+      name: /^Open the receipt uploaded .*, receipt 2 of 2$/,
+    });
+    expect(first.querySelector("img")).toHaveAttribute(
+      "src",
+      `/api/v1/receipts/${receiptDocumentId}/image?width=320`,
+    );
+    expect(second.querySelector("img")).toHaveAttribute(
+      "src",
+      `/api/v1/receipts/${readDocument}/image?width=96`,
+    );
+    // The size on the page is the fix, not only the size asked for: both crop from the top.
+    expect(first.querySelector("img")).toHaveClass("h-24", "w-40", "object-cover", "object-top");
+    expect(second.querySelector("img")).toHaveClass("h-16", "w-12", "object-cover", "object-top");
   });
 });

@@ -1,0 +1,31 @@
+# CodeQL configuration. The query suite itself is chosen in the workflow
+# (`security-and-quality`); this file only takes two rules out of it.
+#
+# Both exclusions are about tools disagreeing with a deliberate choice, never
+# about a finding being inconvenient. Security and correctness queries stay on:
+# the suite has been worth reading, and the reason it is worth reading is that
+# the list is short enough to read.
+name: kitchen-erp
+
+query-filters:
+  # The deferred-import idiom in app/services/, which is a flat namespace of
+  # mutually referencing modules. See "Imports and module cycles" in
+  # CODING_STANDARDS.md. The rule raised twenty alerts (severity `note`) across
+  # eleven modules, all describing the architecture rather than a defect, and
+  # because `main` requires conversation resolution each new one blocked a pull
+  # request nobody intended to act on. Excluding it does leave a gap, so it is
+  # worth being exact about the size of it: a module-level cycle raises
+  # ImportError only where a name is read before it is defined, which is the
+  # `from app.x import thing` form this project uses throughout -- so such a
+  # cycle normally announces itself on the next import. It is not a guarantee,
+  # and a green suite is not proof that none exists.
+  - exclude:
+      id: py/cyclic-import
+
+  # Flags the PEP 484 redundant-alias re-export (`from x import y as y`) that
+  # ruff's F401 correctly accepts. Ruff is this project's authority on imports
+  # (section 3), has F401 enabled, and passes the files this rule reported, so
+  # keeping it on means carrying twenty-three findings that the linter says are
+  # wrong.
+  - exclude:
+      id: py/unused-import

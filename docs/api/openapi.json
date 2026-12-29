@@ -17491,6 +17491,52 @@
         "title": "RecipeCostSummary",
         "type": "object"
       },
+      "RecipeFacets": {
+        "additionalProperties": false,
+        "description": "Tags most used first, then by name; folders by path.",
+        "properties": {
+          "folders": {
+            "items": {
+              "$ref": "#/components/schemas/RecipeFolderCount"
+            },
+            "title": "Folders",
+            "type": "array"
+          },
+          "tags": {
+            "items": {
+              "$ref": "#/components/schemas/RecipeTagCount"
+            },
+            "title": "Tags",
+            "type": "array"
+          }
+        },
+        "required": [
+          "tags",
+          "folders"
+        ],
+        "title": "RecipeFacets",
+        "type": "object"
+      },
+      "RecipeFolderCount": {
+        "additionalProperties": false,
+        "description": "A folder relative to the repository root; ``count`` includes its sub-folders.",
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "count"
+        ],
+        "title": "RecipeFolderCount",
+        "type": "object"
+      },
       "RecipeIngredientOut": {
         "additionalProperties": false,
         "description": "One ingredient reference as written, in document order (3B); resolution is 3C's.",
@@ -18063,6 +18109,25 @@
           "brand"
         ],
         "title": "RecipePinOut",
+        "type": "object"
+      },
+      "RecipeTagCount": {
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "tag": {
+            "title": "Tag",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tag",
+          "count"
+        ],
+        "title": "RecipeTagCount",
         "type": "object"
       },
       "RecipesStatus": {
@@ -33230,6 +33295,46 @@
               ],
               "title": "Completeness"
             }
+          },
+          {
+            "description": "repeatable; a recipe must carry every tag",
+            "in": "query",
+            "name": "tag",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "repeatable; a recipe must carry every tag",
+              "title": "Tag"
+            }
+          },
+          {
+            "description": "a folder of the repository, with its sub-folders",
+            "in": "query",
+            "name": "folder",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "a folder of the repository, with its sub-folders",
+              "title": "Folder"
+            }
           }
         ],
         "responses": {
@@ -33255,6 +33360,28 @@
           }
         },
         "summary": "List Recipes",
+        "tags": [
+          "recipes"
+        ]
+      }
+    },
+    "/api/v1/recipes/facets": {
+      "get": {
+        "description": "The tags and folders the indexed recipes use, for the list's filters.",
+        "operationId": "recipe_facets_in_use_api_v1_recipes_facets_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecipeFacets"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Recipe Facets In Use",
         "tags": [
           "recipes"
         ]

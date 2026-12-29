@@ -327,10 +327,16 @@ export function useAbandonTrip() {
   });
 }
 
+/** Deleting needs the kitchen too, to drop that kitchen's list from the cache. */
+interface DeleteTripVars {
+  id: string;
+  homeBaseId: string;
+}
+
 export function useDeleteTrip() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: ({ id }: { id: string; homeBaseId: string }) =>
+    mutationFn: ({ id }: DeleteTripVars) =>
       api<void>(`/plan/trips/${enc(id)}`, { method: "DELETE" }),
     onSuccess: (_, { id, homeBaseId }) => {
       client.removeQueries({ queryKey: tripKeys.detail(id) });

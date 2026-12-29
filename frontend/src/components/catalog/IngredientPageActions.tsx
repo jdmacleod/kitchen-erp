@@ -5,7 +5,7 @@ import { errorMessage, isApiError } from "../../api/client";
 import { useLinkAction, type MergeNeeded, type StandardEntry } from "../../api/ingredientLink";
 import { useNotice } from "../Notice";
 import { Alert, Button, Card, focusRing, sectionHeading } from "../ui";
-import { ChooseStandard, IngredientMergePanel } from "./IngredientMergePanel";
+import { ChooseStandard, IngredientMergePanel, type MergeResult } from "./IngredientMergePanel";
 import { IngredientPicker, type IngredientChoice } from "./IngredientPicker";
 
 /**
@@ -49,14 +49,7 @@ export function MergedInto({ survivorId }: { survivorId: string }) {
 
 function useMergedNotice(ingredient: Ingredient, onClose: () => void) {
   const notice = useNotice();
-  return ({
-    survivor,
-    loser,
-  }: {
-    survivor: { id: string; name: string };
-    loser: { name: string };
-    targetName: string;
-  }) => {
+  return ({ survivor, loser }: MergeResult) => {
     onClose();
     if (survivor.id === ingredient.id) {
       notice.show({ tone: "success", message: `Merged ${loser.name} into ${ingredient.name}.` });

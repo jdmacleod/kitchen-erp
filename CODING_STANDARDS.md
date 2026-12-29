@@ -119,6 +119,49 @@ in `backend/pyproject.toml`. It runs in `make types` and in the CI job
   count on this repository is near zero. basedpyright and mypy are the mature
   fallbacks if it stalls. Upgrade ty in its own pull request and note the new count.
 
+### Imports and module cycles
+
+- **The shape:** `app/services/` is a flat namespace of about thirty modules that
+  reference one another. Routers stay thin and the logic lives here, so a service
+  calling another service is the normal case, not a smell.
+- **The idiom:** where two modules genuinely need each other, the import that
+  closes the cycle is made inside the function that needs it, with a comment
+  saying why (`from app.services import recipe_costing  # it imports this module`).
+  Python then never attempts a circular module import, and the cost is paid once
+  per call rather than at import time.
+- **Move the function instead, when it is misplaced.** A deferred import whose
+  body is a thin delegation is usually a function sitting on the wrong side of a
+  boundary, not a real cycle. `recompute_recipe` was three lines delegating from
+  `recipe_costing` into `recipe_cost_triggers`, which both modules' docstrings
+  already named as the owner of recomputing; moving it removed the cycle outright
+  (90d99c7). Check for this before reaching for a deferred import.
+- **Keep the deferred import when the recursion is real.** Costing a recipe costs
+  its source recipes, which costs a recipe: `recipe_costing` and
+  `recipe_cost_sources` are mutually recursive by the nature of recipe
+  references. Breaking that would mean either one module past the 800-line limit
+  (§5) or injecting the recursion as a callback, which hides the very thing the
+  comment states. The honest encoding wins.
+- **What actually breaks.** Reading a name before it is defined: `from app.x
+  import thing` at module level, while `app.x` is still part-initialized, raises
+  `ImportError`. Holding the module object instead (`from app.services import x`,
+  then `x.thing()` inside a function) does not — two modules can import each
+  other that way and both load cleanly. Since this file asks for
+  `from app.x import thing`, the breaking form is the usual one here, so a true
+  cycle normally does announce itself. "Normally" is the operative word: a green
+  suite is not proof that no module-level cycle exists, so do not read it as one.
+- **CodeQL:** `py/cyclic-import` (severity `note`) is excluded in
+  `.github/codeql/codeql-config.yml`, and the twenty alerts it had raised are
+  dismissed as "won't fix" pointing here. It described this idiom accurately
+  across eleven modules; it was not finding defects, and because `main` requires
+  conversation resolution each new alert blocked a pull request nobody intended
+  to act on. `py/unused-import` is excluded for a different reason: it flags the
+  PEP 484 redundant-alias re-export (`from x import y as y`) that ruff's `F401`
+  correctly accepts, so the two tools disagree and ruff is this project's
+  authority on imports.
+- **Review point:** if `app/services/` ever gains real layers, re-enable both
+  rules and let them find what the layering forbids. Until then they report the
+  architecture, not a problem with it.
+
 ## 4. TypeScript and React
 
 - **Formatting:** Prettier 3.9.10 (pinned exactly in both packages) with

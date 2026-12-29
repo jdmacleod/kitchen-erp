@@ -23,6 +23,7 @@ async def test_recipes_need_a_session(client: httpx.AsyncClient):
     for method, path in (
         ("GET", "/api/v1/recipes"),
         ("GET", "/api/v1/recipes/status"),
+        ("GET", "/api/v1/recipes/facets"),
         ("POST", "/api/v1/recipes/rescan"),
         ("GET", f"/api/v1/recipes/{uuid.uuid4()}"),
         ("POST", f"/api/v1/recipes/{uuid.uuid4()}/relink"),
