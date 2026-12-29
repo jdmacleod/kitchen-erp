@@ -129,7 +129,7 @@ export function NamingRowItem({
   );
 }
 
-/** The barcode the lines print, saved with the new product unless unticked (issue 456). */
+/** The barcode the lines print, saved with the new product only when ticked (issue 456). */
 function SaveBarcode({
   barcode,
   checked,

@@ -100,9 +100,9 @@ function modelAnswers(row: NamingRow, edit: RowEdit | undefined) {
   };
 }
 
-/** The barcode Create will save: the printed one, unless it was unticked or a product is used. */
+/** The barcode Create will save: the printed one, only once a person ticked it. */
 function barcodeOf(row: NamingRow, edit: RowEdit | undefined): string | null {
-  if (!row.barcode || edit?.use || edit?.saveBarcode === false) return null;
+  if (!row.barcode || edit?.use || !edit?.saveBarcode) return null;
   return row.barcode;
 }
 

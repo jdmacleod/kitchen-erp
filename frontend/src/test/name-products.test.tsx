@@ -120,7 +120,7 @@ describe("naming new products in bulk", () => {
     expect(screen.queryByRole("button", { name: "Name the new products" })).not.toBeInTheDocument();
   });
 
-  it("saves a printed barcode with the new product unless it is unticked (issue 456)", async () => {
+  it("saves a printed barcode with the new product only when its box is ticked (issue 456)", async () => {
     const barcode = "5012345678900";
     const coded = rows.map((r) => ({ ...r, ingredient: rows[0].ingredient, barcode }));
     const calls = mockApi({
@@ -135,9 +135,12 @@ describe("naming new products in bulk", () => {
       user.click(within(await row(text)).getByRole("checkbox", { name: `Include ${text}` }));
     await include("RVRBND BREAD FLR 2KG");
     await include("OAT MILK");
-    expect(screen.getByText(/2 of 3 ticked · saves 2 barcodes from receipts/)).toBeInTheDocument();
-    const box = within(await row("OAT MILK")).getByRole("checkbox", { name: /Save barcode/ });
-    expect(box).toBeChecked();
+    // Including a row does not include its barcode.
+    expect(screen.getByText(/2 of 3 ticked/)).not.toHaveTextContent("barcode");
+    const box = within(await row("RVRBND BREAD FLR 2KG")).getByRole("checkbox", {
+      name: /Save barcode/,
+    });
+    expect(box).not.toBeChecked();
     await user.click(box);
     expect(screen.getByText(/saves 1 barcode from receipts/)).toBeInTheDocument();
 
