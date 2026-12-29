@@ -160,6 +160,20 @@ async def test_a_merge_drops_a_yield_the_survivor_cannot_convert_and_says_so(
         )
         assert r.status_code == 200, r.text
         assert r.json()["made_from_dropped"] == dropped
+    # The merge itself, into the one that can hold the yield.
+    r = await admin_client.post(
+        "/api/v1/ingredients/merge",
+        json={
+            "survivor_id": keep["id"],
+            "loser_id": bar["juice"]["id"],
+            "name": keep["name"],
+            "copy_measures": [],
+        },
+    )
+    assert r.status_code == 200 and r.json()["made_from_dropped"] is None, r.text
+    r = await admin_client.get(f"/api/v1/ingredients/{keep['id']}")
+    made = r.json()["made_from"]
+    assert (made["ingredient_name"], D(made["qty"]), made["unit"]) == ("Moonlime", 30, "ml")
 
 
 async def test_what_is_refused(admin_client: httpx.AsyncClient, bar: dict):

@@ -266,6 +266,9 @@ async def carry(db: AsyncSession, survivor: Ingredient, loser: Ingredient) -> st
         survivor.made_from_ingredient_id = loser.made_from_ingredient_id
         source = await db.get(Ingredient, loser.made_from_ingredient_id)
         assert source is not None  # the foreign key  # noqa: S101
+        # A merge loads neither ingredient's measures, and may just have copied some.
+        await db.flush()
+        await db.refresh(survivor, ["measures"])
         if isinstance(await _yield_of(db, survivor, source), ConversionFailure):
             _clear(survivor)
             dropped = source.name
