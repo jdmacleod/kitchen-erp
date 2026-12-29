@@ -85,6 +85,8 @@ interface ProductPickerProps {
   hint?: string;
   /** The receipt line being identified: it names a new product and suggests its ingredient (#88). */
   lineText?: string | null;
+  /** The barcode that line prints: a new product starts with it, to clear or keep (issue 456). */
+  lineBarcode?: string | null;
 }
 
 /** A receipt line's wording as a product name to start from: "WT BROCCOLI CROWNS" → "Wt broccoli crowns". */
@@ -110,6 +112,7 @@ export function ProductPicker({
   inputRef,
   hint,
   lineText,
+  lineBarcode,
 }: ProductPickerProps) {
   const [creating, setCreating] = useState(false);
   // What was searched for is what the new product is most likely called.
@@ -163,6 +166,10 @@ export function ProductPicker({
         disabled={disabled}
         initialName={typed.trim() || nameFromLine(lineText)}
         suggestFrom={lineText ?? undefined}
+        initialBarcode={lineBarcode ?? undefined}
+        barcodeHint={
+          lineBarcode ? "Read from the receipt line. Clear it to leave it out." : undefined
+        }
       />
     );
   }
@@ -211,6 +218,8 @@ interface InlineProductCreateProps {
   disabled?: boolean;
   /** A scanned or typed barcode no product has yet (UI-4.7); shows the barcode field. */
   initialBarcode?: string;
+  /** Where that barcode came from, under its field. */
+  barcodeHint?: string;
   /** What was typed in the search that found nothing. */
   initialName?: string;
   /** A receipt line whose named ingredients the ingredient box offers. */
@@ -228,6 +237,7 @@ export function InlineProductCreate({
   onCancel,
   disabled,
   initialBarcode,
+  barcodeHint,
   initialName = "",
   suggestFrom,
 }: InlineProductCreateProps) {
@@ -360,6 +370,7 @@ export function InlineProductCreate({
         <Field
           id={`${id}-barcode`}
           label="Barcode"
+          hint={barcodeHint}
           inputMode="numeric"
           autoComplete="off"
           value={barcode}

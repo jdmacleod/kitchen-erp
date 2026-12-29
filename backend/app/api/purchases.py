@@ -39,6 +39,7 @@ from app.schemas.purchases import (
     PurchaseList,
     PurchaseOut,
     RecomputeOut,
+    RememberBarcodeOut,
     RememberCodeIn,
     RememberCodeOut,
     RememberStoreCodeIn,
@@ -50,6 +51,7 @@ from app.schemas.purchases import (
 )
 from app.services import (
     catalog,
+    line_barcodes,
     new_products,
     pricebook,
     pricebook_views,
@@ -280,6 +282,7 @@ async def purchase_out(
     """
     live = await purchases.live_observations(db, purchase)
     offers = await resolution.code_offers(db, purchase) if detail else {}
+    barcodes = await line_barcodes.for_purchase(db, purchase) if detail else {}
     if names is None:
         names = await purchases.resolver_names(db, [purchase])
     recorded = await purchases.recorded_lines(db, purchase.lines) if detail else None
@@ -322,6 +325,8 @@ async def purchase_out(
             suggestions=line.suggestions or [],
             recorded=None if recorded is None else line.id in recorded,
             code_offer=offers.get(line.id),  # type: ignore[arg-type]
+            barcode=barcodes[line.id].barcode if line.id in barcodes else None,
+            barcode_offered=line.id in barcodes and barcodes[line.id].offered,
             stored_in=line.stored_in,  # type: ignore[arg-type]
             best_by=line.best_by,
             best_by_source=line.best_by_source,  # type: ignore[arg-type]
@@ -749,3 +754,15 @@ async def remember_line_code(
     held: list[dict] = []
     await waiting_lines.match_waiting(db, user, product_id, held)
     return RememberCodeOut(scheme=scheme, value=value, product_id=product_id, held=held)  # type: ignore[arg-type]
+
+
+@router.post(
+    "/purchases/{purchase_id}/lines/{line_id}/remember-barcode", response_model=RememberBarcodeOut
+)
+async def remember_line_barcode(
+    purchase_id: uuid.UUID, line_id: uuid.UUID, user: CurrentUser, db: DbSession
+) -> RememberBarcodeOut:
+    """Remember the barcode the line prints for its product, at every store (04, 2K)."""
+    product_id, barcode = await line_barcodes.remember(db, purchase_id, line_id)
+    await waiting_lines.match_waiting(db, user, product_id)
+    return RememberBarcodeOut(barcode=barcode, product_id=product_id)

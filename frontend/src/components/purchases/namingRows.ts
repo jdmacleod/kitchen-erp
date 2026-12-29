@@ -26,6 +26,8 @@ export interface RowEdit {
   /** Changed words the person put back as printed (issue 384). */
   undone?: number[];
   brand?: string;
+  /** Whether the new product gets the barcode the lines print (issue 456). */
+  saveBarcode?: boolean;
 }
 
 export interface RowValue {
@@ -42,6 +44,8 @@ export interface RowValue {
   modelOffer: string | null;
   /** The product's brand: typed, else the one the wording starts with (issue 390). */
   brand: string;
+  /** The printed barcode the new product will be saved with, or null when there is none. */
+  barcode: string | null;
   /** The changed words to show as toggles, while the name is still built from them. */
   changes: NameChange[];
   undone: ReadonlySet<number>;
@@ -96,6 +100,12 @@ function modelAnswers(row: NamingRow, edit: RowEdit | undefined) {
   };
 }
 
+/** The barcode Create will save: the printed one, unless it was unticked or a product is used. */
+function barcodeOf(row: NamingRow, edit: RowEdit | undefined): string | null {
+  if (!row.barcode || edit?.use || edit?.saveBarcode === false) return null;
+  return row.barcode;
+}
+
 /** The fields the wording or a person sets directly. */
 function plainFields(row: NamingRow, edit: RowEdit | undefined) {
   return {
@@ -104,6 +114,7 @@ function plainFields(row: NamingRow, edit: RowEdit | undefined) {
     ticked: edit?.ticked ?? false,
     use: edit?.use ?? null,
     duplicate: edit?.duplicate ?? false,
+    barcode: barcodeOf(row, edit),
     undone: new Set(edit?.undone ?? []),
   };
 }

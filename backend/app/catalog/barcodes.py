@@ -44,6 +44,23 @@ class RwLayout:
 
 DEFAULT_LAYOUT = RwLayout()
 
+# GS1 prefixes that never name one product everywhere: in-store numbers (02, 04, 20-29)
+# and coupons (05, 98, 99), read as the first digits of an EAN-13.
+_NOT_A_PRODUCT = ("02", "04", "05", "2", "98", "99")
+
+
+def names_a_product(gtin: str) -> bool:
+    """Whether a GTIN-14 can name the same product at any store.
+
+    False for numbers a store gives out itself (which mean another thing at the next
+    store), for coupons, and for a variable-measure case (a leading 9).
+    """
+    if gtin.startswith("000000"):  # a GTIN-8, whose in-store numbers start with 0 or 2
+        return gtin[6] not in "02"
+    if gtin.startswith("0"):
+        return not gtin[1:].startswith(_NOT_A_PRODUCT)
+    return not gtin.startswith("9")
+
 
 @dataclass(frozen=True)
 class RandomWeight:
