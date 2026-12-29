@@ -79,7 +79,7 @@ from app.models import (
     RecipePin,
 )
 from app.models.geo import VendorLocation
-from app.services import recipe_alternatives
+from app.services import made_from, recipe_alternatives
 from app.services.packs import CTX as _CTX
 from app.services.packs import money as _money
 from app.services.pricebook_views import stale_after_days
@@ -349,8 +349,10 @@ async def cost_recipe(
         pin = pins.get(lines[i].name_norm)
         if ingredient is not None and takes_route_b(costs[i], ingredient, pin, prices, posted):
             await sources.route(costs[i], lines[i], ingredient.made_by_recipe_id, ingredient)
-    # Last, the alternatives a note names, for lines whose main ingredient has no price.
     terms = recipe_alternatives.Terms(basis, window, min_quality, home_base_id, now)
+    # Then what the ingredient is made from, juice from the fruit (#524).
+    await made_from.fill(db, lines, costs, ingredient_of, _survivor, pins, offers, terms)
+    # Last, the alternatives a note names, for lines whose main ingredient has no price.
     await recipe_alternatives.fill(db, lines, costs, ingredient_of, pins, prices, offers, terms)
 
     out = Costing(lines=list(lines), costs=costs, computed_at=now)

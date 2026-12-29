@@ -512,16 +512,47 @@ Every trigger recomputes, with the recipes it reaches, every recipe that costs
 from one of them, transitively and children first. `COSTING_VERSION` 2 marks
 this.
 
+### Lines costed from what the ingredient is made from
+
+A household buys limes and its recipes measure lime juice (#524, ruling of
+2026-11-17). The juice keeps its own ingredient and says what one of the fruit
+gives: `made_from_ingredient_id`, `made_from_qty` and `made_from_unit` on
+`ingredient` (1 lime gives 30 ml), a household estimate until
+`made_from_confirmed`. `PUT` and `DELETE /api/v1/ingredients/{id}/made-from` set
+and clear it. An amount that doesn't convert to the juice's canonical unit is
+refused (`made_from_unit`), as is an ingredient made from itself.
+
+A line on the juice left unpriced, with no real, posted or offer price and no
+recipe that makes it, costs from the fruit. Its canonical quantity over the yield
+is a count of the fruit (`app/units/derive.py`, which is passed the yield and stays
+pure), costed as that many of the fruit would be: a real or offer price, then a
+posted one, through the fruit's own weight for one when
+it is priced by weight. The basket buys whole ones, then whole packs of them, also when
+the fruit is sold loose with no pack size. The line shows the fruit's quantity and price, its
+`bridge_kind` is `made_from`, and it counts in `unconfirmed_share` until the yield
+and every bridge under it are confirmed. A pinned line keeps its product, a line
+that can't be converted keeps its failure, and the yield is one step: what the
+fruit is itself made from is never followed. An alternative in a note is tried
+only after this.
+
+A change to the fruit's prices, measures or density recomputes the recipes with a
+line on the juice. Merging the fruit into another ingredient carries what is made
+from it. Merging the juice carries its yield when the survivor has none and the yield
+converts to the survivor's unit; one that doesn't is dropped, and the merge and its
+preview name it (`made_from_dropped`). No `COSTING_VERSION` change marks this, since nothing is made from
+anything until a person says so.
+
 ### Lines costed from an alternative
 
-A note that starts with "or" names alternatives: `@lantern cream{1/4%cup}(or fern
-milk)`, more of them parted by another "or", and any other remark set off by a
-semicolon ("chopped; or fern milk"). The file stays valid Cooklang (#434, ruling
-of 2026-11-17). The line is costed at its main ingredient. An alternative prices
-it only when the main one has no price at all: no real, posted or offer price and
-no recipe that makes it. A main ingredient that has a price but can't be
-converted keeps its failure, since the fix is the conversion; a pinned line keeps
-its product; and a line with no ingredient stays unmapped.
+A note that starts with "or" names alternatives: `@lantern cream{1/4%cup}(or
+fern milk)`, more of them parted by another "or", and any other remark set off
+by a semicolon ("chopped; or fern milk"). The file stays valid Cooklang (#434,
+ruling of 2026-11-17). The line is costed at its main ingredient. An alternative
+prices it only when the main one has no price at all: no real, posted or offer
+price, no recipe that makes it and nothing it is made from that has a price. A
+main ingredient that has a price but can't be converted keeps its failure, since
+the fix is the conversion; a pinned line keeps its product; and a line with no
+ingredient stays unmapped.
 
 An alternative's name is matched exactly, as a line's name is, and one that
 matches nothing is ignored, not queued. It takes the line's own quantity, with its
@@ -626,6 +657,9 @@ counts only on the issues.
     the referrer incomplete; a cycle is `cycle` even with snapshots stored; a
     price change on the source's ingredient recomputes the source, then the
     referrer (#526).
+27c. A juice line with no price of its own costs from the fruit through the yield,
+    unconfirmed until the yield is; a price of the juice, posted included, wins;
+    the fruit's price change recomputes the juice's recipes (#524).
 
 ## 3E — Recipe screens
 

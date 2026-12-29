@@ -180,6 +180,7 @@ async def priced_as(
         for line, ri in rows
         if line.product_id is not None
         and line.status in ("priced", "posted")
+        and line.bridge_kind != "made_from"  # the fruit its own ingredient comes from
         and ri.ingredient_id is not None
         and ri.name_norm not in pins
         and alternatives_of(ri.note)

@@ -64,6 +64,11 @@ class Ingredient(UUIDPrimaryKey, Timestamped, Base):
         CheckConstraint("keep_room_days >= 0", name="ck_ingredient_keep_room_days"),
         CheckConstraint("keep_fridge_days >= 0", name="ck_ingredient_keep_fridge_days"),
         CheckConstraint("keep_freezer_days >= 0", name="ck_ingredient_keep_freezer_days"),
+        CheckConstraint(
+            "made_from_ingredient_id IS NULL OR (made_from_ingredient_id <> id"
+            " AND made_from_qty IS NOT NULL AND made_from_qty > 0 AND made_from_unit IS NOT NULL)",
+            name="ck_ingredient_made_from",
+        ),
     )
 
     name: Mapped[str] = mapped_column(String(200), nullable=False)
@@ -103,6 +108,16 @@ class Ingredient(UUIDPrimaryKey, Timestamped, Base):
     # that no product price covers costs from that recipe instead.
     made_by_recipe_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("recipe.id", ondelete="SET NULL"), index=True
+    )
+    # One of another ingredient gives this much of it: 1 lime gives 30 ml (#524). A line
+    # on it with no price of its own costs from that ingredient's.
+    made_from_ingredient_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("ingredient.id", ondelete="SET NULL"), index=True
+    )
+    made_from_qty: Mapped[Decimal | None] = mapped_column(Numeric)
+    made_from_unit: Mapped[str | None] = mapped_column(String(16), ForeignKey("unit.code"))
+    made_from_confirmed: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
     )
 
     measures: Mapped[list[IngredientMeasure]] = relationship(

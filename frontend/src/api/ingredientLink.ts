@@ -65,6 +65,8 @@ export interface MergeResult {
   unit_from: CanonicalUnit;
   unit_to: CanonicalUnit;
   prices_needing_bridge: number;
+  /** What the merged one is made from, when that can't carry over (issue 524). */
+  made_from_dropped?: string | null;
   measures: MergeMeasure[];
 }
 

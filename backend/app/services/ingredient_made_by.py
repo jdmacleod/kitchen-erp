@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.logging import get_logger
 from app.models import Ingredient
 from app.schemas.catalog import IngredientOut
-from app.services import recipe_cost_triggers, recipe_source_views
+from app.services import made_from, recipe_cost_triggers, recipe_source_views
 
 log = get_logger(__name__)
 
@@ -25,6 +25,7 @@ async def detail_out(db: AsyncSession, ingredient: Ingredient) -> IngredientOut:
     out = IngredientOut.model_validate(ingredient)
     out.made_by_recipe = await recipe_source_views.made_by_out(db, ingredient)
     out.recipe_match = await recipe_source_views.recipe_match(db, ingredient)
+    out.made_from = await made_from.made_from_out(db, ingredient)
     return out
 
 
