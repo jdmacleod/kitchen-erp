@@ -176,7 +176,8 @@ layer; storage stays metric.
 **From a recipe.** `POST /plan/list/items/from-recipe {home_base_id, recipe_id,
 scale}` adds the recipe's non-negligible lines, scaled. A pinned line adds a
 product item for the pinned product; any other resolved line adds an ingredient
-item with `added_from = recipe`. Quantities aggregate with `convert` in the
+item with `added_from = recipe`, and an alternative its note names joins the
+item's note, "or fern milk" (#434; `07`, 3D). Quantities aggregate with `convert` in the
 ingredient's context: a quantity that converts merges into the one canonical
 amount row of an existing item for the same ingredient; a `ConversionFailure`
 keeps the quantity as its own (amount, unit) row, as `06` settled, unless its

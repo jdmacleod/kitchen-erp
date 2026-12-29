@@ -24,6 +24,7 @@ from app.core.errors import ApiError
 from app.models import AppUser, Ingredient, Product, Recipe, RecipeIngredient, RecipePin
 from app.models.geo import HomeBase
 from app.models.plan import ShoppingList, ShoppingListItem, ShoppingListItemQty
+from app.recipes.alternatives import alternatives_of, as_note
 from app.schemas.catalog import IngredientSummary
 from app.schemas.plan import (
     AmountIn,
@@ -459,13 +460,14 @@ def line_quantity(
     return LineQuantity(note=f"{_plain(qty)} {from_unit}")
 
 
-def _append_note(item: ShoppingListItem, note: str | None) -> None:
-    if not note:
-        return
-    if not item.note:
-        item.note = note
-    elif note not in item.note:
-        item.note = f"{item.note}; {note}"
+def _append_notes(item: ShoppingListItem, *notes: str | None) -> None:
+    for note in notes:
+        if not note:
+            continue
+        if not item.note:
+            item.note = note
+        elif note not in item.note:
+            item.note = f"{item.note}; {note}"
 
 
 async def add_from_recipe(  # noqa: C901
@@ -481,9 +483,10 @@ async def add_from_recipe(  # noqa: C901
     A pinned line adds a product item for the pinned product; any other resolved
     line adds an ingredient item. A line whose target is already on the open
     list, unchecked, folds into that item. Unmatched names are skipped and
-    reported. A recipe that still has unchecked items on the list is not added
-    again: nothing changes and the response says so, unless ``replace`` removes
-    those items first and adds the lines again at this scale.
+    reported. An alternative in a line's note ("or fern milk", #434) joins the item's
+    note, unless the line is pinned. A recipe that still has unchecked items on the
+    list is not added again: nothing changes and the response says so, unless
+    ``replace`` removes those items first and adds the lines again at this scale.
     """
     if lst.status != "open":
         raise ApiError(409, "list_archived", "This list is archived.")
@@ -578,7 +581,8 @@ async def add_from_recipe(  # noqa: C901
         else:
             merged += 1
         _merge_pairs(item, quantity.pairs)
-        _append_note(item, quantity.note)
+        # A pin names the one product to buy, so its line offers no alternative.
+        _append_notes(item, quantity.note, None if product else as_note(alternatives_of(line.note)))
     await db.commit()
     return FromRecipeOut(
         list=await list_out(db, lst),

@@ -489,6 +489,31 @@ Every trigger recomputes, with the recipes it reaches, every recipe that costs
 from one of them, transitively and children first. `COSTING_VERSION` 2 marks
 this.
 
+### Lines costed from an alternative
+
+A note that starts with "or" names alternatives: `@lantern cream{1/4%cup}(or fern
+milk)`, more of them parted by another "or", and any other remark set off by a
+semicolon ("chopped; or fern milk"). The file stays valid Cooklang (#434, ruling
+of 2026-11-17). The line is costed at its main ingredient. An alternative prices
+it only when the main one has no price at all: no real, posted or offer price and
+no recipe that makes it. A main ingredient that has a price but can't be
+converted keeps its failure, since the fix is the conversion; a pinned line keeps
+its product; and a line with no ingredient stays unmapped.
+
+An alternative's name is matched exactly, as a line's name is, and one that
+matches nothing is ignored, not queued. It takes the line's own quantity, with its
+own density, measures and yield; one written with its own amount ("or 1 tsp dried
+fern") is never costed, because the line's amount isn't its amount. The first
+written with a real price wins, then the first with a posted price, which marks
+the line `posted`. The cost line's `alternative` names it, and the line still
+resolves to its main ingredient everywhere else.
+
+Alternatives are read from the note at each costing and stored nowhere. A
+recompute that reaches the recipes with a line of an ingredient also reaches those
+that name it as an alternative, and settling a recipe name recomputes every recipe
+with an alternative; a spelling added on an ingredient's own page counts at the
+next such change. `COSTING_VERSION` 3 marks this.
+
 Costing is household-wide: every qualifying price counts, whichever kitchen's
 vendors recorded it (Phase 3 review, 2026-10-09, settling UI review T8 of
 2026-09-25). Phase 4 adds a per-kitchen filter with the kitchen switcher; until

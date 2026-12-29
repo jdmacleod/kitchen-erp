@@ -488,6 +488,12 @@ function PriceCell({
               .filter(Boolean)
               .join(" · ")}
           </span>
+          {line.alternative ? (
+            <span className={`block text-xs ${muted}`} data-testid="priced-as">
+              Priced as {line.alternative}: {line.line.ingredient_name ?? line.line.raw_name} has no
+              price.
+            </span>
+          ) : null}
         </>
       ) : (
         <RowWords line={line} />
