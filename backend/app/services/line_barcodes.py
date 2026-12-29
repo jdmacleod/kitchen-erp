@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.catalog import receipt_codes
@@ -82,7 +83,11 @@ async def for_purchase(db: AsyncSession, purchase: Purchase) -> dict[uuid.UUID, 
     }
 
 
-async def _of_lines(db: AsyncSession, line_ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, str]:
+async def _of_lines(
+    db: AsyncSession, line_ids: Iterable[uuid.UUID]
+) -> dict[uuid.UUID, frozenset[str]]:
+    """Per line that prints any, all its barcodes: a line with two makes its group
+    ambiguous, so it must not be dropped here."""
     wanted = set(line_ids)
     if not wanted:
         return {}
@@ -91,18 +96,23 @@ async def _of_lines(db: AsyncSession, line_ids: Iterable[uuid.UUID]) -> dict[uui
             PurchaseLine.id.in_(wanted)
         )
     )
-    return {i: gtin for i, printed, raw in rows if (gtin := _printed(printed, raw))}
+    return {
+        i: found
+        for i, printed, raw in rows
+        if (found := receipt_codes.product_barcodes(printed or raw or ""))
+    }
 
 
 async def for_groups(db: AsyncSession, groups: list[Mapping[str, Any]]) -> list[str | None]:
     """Per to-identify group, in order, the barcode its lines print. Lines that read alike
-    but print different barcodes are different items, so such a group offers none."""
+    but print different barcodes are different items, so such a group offers none; nor
+    does one with a line that prints two."""
     ids = [[uuid.UUID(str(line["line_id"])) for line in g["lines"]] for g in groups]
     printed = await _of_lines(db, (i for group in ids for i in group))
-    held = await _owners(db, printed.values())
+    held = await _owners(db, (g for found in printed.values() for g in found))
     out: list[str | None] = []
     for group in ids:
-        codes = {printed[i] for i in group if i in printed}
+        codes = {gtin for i in group for gtin in printed.get(i, ())}
         gtin = codes.pop() if len(codes) == 1 else None
         out.append(display("gtin", gtin) if gtin and gtin not in held else None)
     return out
@@ -114,10 +124,10 @@ async def queue_offer(
     """What to ask once these waiting lines are identified as the product: the line and
     the barcode to remember, or None when there is nothing to ask."""
     printed = await _of_lines(db, line_ids)
-    gtins = set(printed.values())
+    gtins = {gtin for found in printed.values() for gtin in found}
     if len(gtins) != 1 or await _with_barcode(db, [product_id]) or await _owners(db, gtins):
         return None
-    line_id, gtin = next(iter(printed.items()))
+    line_id, gtin = next(iter(printed)), next(iter(gtins))
     line = await db.get(PurchaseLine, line_id)
     if line is None:
         return None
@@ -141,6 +151,9 @@ async def remember(
     if gtin is None or line.product_id is None:
         raise ApiError(409, "no_barcode", "This line has no barcode to remember for its product.")
     product_id = line.product_id
+    # Two people may answer for the same product at once from different purchases: the
+    # second waits here, then finds the barcode the first saved.
+    await db.execute(select(Product.id).where(Product.id == product_id).with_for_update())
     owner = (await _owners(db, [gtin])).get(gtin)
     if owner is not None and owner != product_id:
         other = await db.get(Product, owner)
@@ -157,5 +170,11 @@ async def remember(
         db.add(
             ProductIdentifier(product_id=product_id, scheme="gtin", value=gtin, source="receipt")
         )
-        await db.commit()
+        try:
+            await db.commit()
+        except IntegrityError as exc:  # another product was given it meanwhile
+            await db.rollback()
+            raise ApiError(
+                409, "identifier_taken", "Another product already has that barcode."
+            ) from exc
     return product_id, display("gtin", gtin)

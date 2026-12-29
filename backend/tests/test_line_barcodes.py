@@ -6,6 +6,7 @@ example is made up, with a computed check digit.
 
 from __future__ import annotations
 
+import asyncio
 import uuid
 
 import asyncpg
@@ -164,6 +165,46 @@ async def test_the_queue_asks_after_an_answer(
         },
     }
     assert await _saved(owner_conn) == []
+
+
+async def test_a_group_with_a_line_that_prints_two_barcodes_offers_none(
+    admin_client, admin, db_session, owner_conn: asyncpg.Connection
+):
+    loc = await make_location(admin_client, "Larkspur Grocers", "Larkspur Harbour")
+    seeds = await make_product(admin_client, "Fennel seeds", "Fennel seeds 100 g")
+    # Read alike, as the queue groups them, but the second row printed two barcodes.
+    lines = [
+        {**_item("FENNEL SEEDS"), "printed_text": f"FENNEL SEEDS {SEEDS} 3.00"},
+        {**_item("FENNEL SEEDS"), "printed_text": f"FENNEL SEEDS {SEEDS} {OTHER} 3.00"},
+    ]
+    await _commit(admin_client, admin, db_session, loc, lines)
+    [group] = (await admin_client.get("/api/v1/to-identify")).json()["items"]
+    assert (group["line_count"], group["barcode"]) == (2, None)
+    r = await admin_client.post(
+        "/api/v1/to-identify/apply",
+        json={
+            "vendor_id": group["vendor"]["id"],
+            "raw_text_norm": group["raw_text_norm"],
+            "product_id": seeds["id"],
+        },
+    )
+    assert r.json() == {"applied": 2, "barcode_offer": None}
+
+
+async def test_two_answers_at_once_save_one_barcode(
+    admin_client, admin, db_session, owner_conn: asyncpg.Connection
+):
+    loc = await make_location(admin_client, "Larkspur Grocers", "Larkspur Harbour")
+    seeds = await make_product(admin_client, "Fennel seeds", "Fennel seeds 100 g")
+    urls = []
+    for printed in (SEEDS, OTHER):
+        pid = await make_receipt_purchase(admin.id, loc["id"], [_item(f"SEEDS {printed}")])
+        [line] = (await resolve(admin_client, pid, db_session))["lines"]
+        await _choose(admin_client, pid, line, seeds)
+        urls.append(f"/api/v1/purchases/{pid}/lines/{line['id']}/remember-barcode")
+    answers = await asyncio.gather(*(admin_client.post(u) for u in urls))
+    assert sorted(r.status_code for r in answers) == [200, 409]
+    assert len(await _saved(owner_conn, SEEDS) + await _saved(owner_conn, OTHER)) == 1
 
 
 def _row(group: dict, name: str, **extra) -> dict:
