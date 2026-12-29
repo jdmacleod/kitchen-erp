@@ -1,12 +1,23 @@
-"""A line the model read from a row that prints no amount, with the amount below it.
+"""Lines the model read from a row that prints no amount: the amount is on the row
+below, or the row is a department heading and there is none.
 
-Split out of :mod:`app.ingest.structure`, which runs the pass in its order.
+Split out of :mod:`app.ingest.structure`, which runs the passes in its order.
 Pure: no I/O.
 """
 
 from __future__ import annotations
 
-from app.ingest.lines import ParsedLine, prints_an_amount
+import re
+from decimal import Decimal
+from itertools import pairwise
+
+from app.ingest.lines import (
+    QTY_FLAGS,
+    ZERO_ROW_FLAGS,
+    ParsedLine,
+    prints_an_amount,
+    reconcile,
+)
 from app.ingest.printed_rows import receipt_rows
 from app.ingest.weights import _amounts, quantity_only
 
@@ -45,3 +56,59 @@ def amount_from_row_below(
         rows_at[line.seq] = below
         taken.add(below)
         line.flags.append("joined_row_below")
+
+
+# One word on a row of its own: "PRODUCE", "-- Bakery --", "DAIRY/EGGS".
+_ONE_WORD = re.compile(r"\W*[A-Za-z][A-Za-z/&'-]{2,}\W*")
+
+
+def _is_heading(line: ParsedLine, rows: list[str]) -> bool:
+    """Whether the line's own printed row is one word and no amount. A name printed
+    over its weight or count is an item, joined to that row or not."""
+    row = line.printed_row
+    if line.line_kind != "item" or row is None or _ONE_WORD.fullmatch(row) is None:
+        return False
+    if any(f in ZERO_ROW_FLAGS or (f in QTY_FLAGS and f != "qty_assumed") for f in line.flags):
+        return False
+    return not any(
+        above == row and quantity_only(below) is not None for above, below in pairwise(rows)
+    )
+
+
+def department_headings(
+    lines: list[ParsedLine],
+    receipt_text: str,
+    printed_total: Decimal | None,
+    header_tax: Decimal | None = None,
+) -> None:
+    """A department heading read as an item counts for nothing (#455, R1).
+
+    The vision transcriber keeps headings such as "PRODUCE" among the items, and
+    the model lists them, at zero or at an amount from another row (a receipt's
+    member saving). A line whose printed row is a single word with no amount is
+    flagged ``department_heading`` and kept at zero for review. An amount it was
+    read with is taken off only when the receipt then adds up more closely to its
+    printed total: a one-word item whose price is printed elsewhere, or was lost
+    by OCR, looks the same, and its money is not dropped on its wording alone.
+    """
+    rows = receipt_rows(receipt_text)
+    found: set[int] = set()
+    for line in lines:
+        if not _is_heading(line, rows):
+            continue
+        if line.line_total != 0:
+            if printed_total is None:
+                continue
+            amount = line.line_total
+            before = abs(Decimal(reconcile(lines, printed_total, header_tax)["difference"]))
+            line.line_total = Decimal("0")
+            after = abs(Decimal(reconcile(lines, printed_total, header_tax)["difference"]))
+            if after >= before:
+                line.line_total = amount
+                continue
+        line.unit_price = None
+        line.flags.append("department_heading")
+        found.add(line.seq)
+    for line in lines:
+        if line.parent_seq in found:
+            line.parent_seq = None  # nothing hangs off a heading
