@@ -255,10 +255,12 @@ def test_openapi_barcode_fields_keep_their_shape():
 
     doc = app.openapi()
     schemas = doc["components"]["schemas"]
+    # The product's own models. A receipt line's barcode (#456) is another thing.
+    models = {name for name, _ in BARCODE_FIELDS}
     found = {
         (name, field): spec
-        for name, schema in schemas.items()
-        for field, spec in schema.get("properties", {}).items()
+        for name in models
+        for field, spec in schemas[name].get("properties", {}).items()
         if field in {"barcode", "clear_barcode"}
     }
     assert found == BARCODE_FIELDS

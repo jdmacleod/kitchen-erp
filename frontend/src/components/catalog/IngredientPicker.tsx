@@ -143,6 +143,21 @@ interface IngredientPickerProps {
   autoFocus?: boolean;
   /** A product proposal being reviewed: its captured category informs a new one's (issue 344). */
   proposalId?: string;
+  /**
+   * A spelling about to leave the ingredient `from` (issue 524): "Create new" is
+   * offered for it, though it still names that ingredient.
+   */
+  freed?: { name: string; from: string };
+}
+
+/** Whether the typed text already names something, so it can't name a new ingredient. */
+function isTaken(found: IngredientMatch[], typed: string, freed?: { name: string; from: string }) {
+  const text = typed.toLowerCase();
+  const leaving = freed?.name.toLowerCase() === text ? freed.from : null;
+  return found.some(
+    (m) =>
+      m.name.toLowerCase() === text || (m.exact && !(m.kind === "ingredient" && m.id === leaving)),
+  );
 }
 
 /**
@@ -169,6 +184,7 @@ export function IngredientPicker({
   inputRef,
   autoFocus,
   proposalId,
+  freed,
 }: IngredientPickerProps) {
   const [text, setTextState] = useState("");
   const setText = (next: string) => {
@@ -194,8 +210,7 @@ export function IngredientPicker({
           .map((match): Option => ({ kind: "standard", match }))
       : []),
   ];
-  const taken = found.some((m) => m.exact || m.name.toLowerCase() === trimmed.toLowerCase());
-  if (allowCreate && trimmed && settled && !taken) {
+  if (allowCreate && trimmed && settled && !isTaken(found, trimmed, freed)) {
     options.push({ kind: "new", name: trimmed });
   }
 

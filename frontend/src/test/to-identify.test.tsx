@@ -243,6 +243,63 @@ describe("to-identify queue", () => {
     expect(remembered).toBe(1);
   });
 
+  it("asks about a printed barcode after the answer, on its own, and saves it on a click (issue 456)", async () => {
+    const line = group.lines[0].line_id;
+    const coded: ToIdentifyGroup = { ...group, code: { scheme: "vendor_sku", value: "88001" } };
+    const remember = `/purchases/${receiptPurchaseId}/lines/${line}/remember-barcode`;
+    const calls = mockApi({
+      ...baseRoutes(),
+      "GET /to-identify": () => jsonResponse(200, { items: [coded] }),
+      "POST /to-identify/apply": () =>
+        jsonResponse(200, {
+          applied: 2,
+          barcode_offer: {
+            purchase_id: receiptPurchaseId,
+            line_id: line,
+            barcode: "5012345678900",
+          },
+        }),
+      [`POST ${remember}`]: () =>
+        jsonResponse(200, { barcode: "5012345678900", product_id: hits[1].id }),
+    });
+    const user = userEvent.setup();
+    renderApp("/shop/receipts/identify");
+    const card = await screen.findByRole("group", { name: "Millstone Market: RVRBND BREAD FLR" });
+    await user.type(within(card).getByRole("combobox", { name: "Product" }), "flour");
+    await user.click(await screen.findByRole("option", { name: /Bread Flour/ }));
+    const ask = await screen.findByRole("button", {
+      name: `Remember barcode 5012345678900 for ${hits[1].name}`,
+    });
+    // Saying no to the store's code leaves the barcode question standing.
+    await user.click(screen.getAllByRole("button", { name: "No thanks" })[0]);
+    expect(screen.queryByRole("button", { name: /^Remember 88001/ })).not.toBeInTheDocument();
+    expect(calls.some((c) => c.path === remember)).toBe(false);
+    await user.click(ask);
+    expect(
+      await screen.findByText(`Remembered barcode 5012345678900 for ${hits[1].name}.`),
+    ).toBeInTheDocument();
+  });
+
+  it("starts a new product with the printed barcode, which can be cleared (issue 456)", async () => {
+    mockApi({
+      ...baseRoutes(),
+      "GET /ingredients/in-text": () => jsonResponse(200, { items: [] }),
+      "GET /to-identify": () =>
+        jsonResponse(200, { items: [{ ...group, barcode: "5012345678900" }] }),
+    });
+    const user = userEvent.setup();
+    renderApp("/shop/receipts/identify");
+    const card = await screen.findByRole("group", { name: "Millstone Market: RVRBND BREAD FLR" });
+    await user.click(within(card).getByRole("button", { name: "New product" }));
+    const field = await screen.findByRole("textbox", { name: "Barcode" });
+    expect(field).toHaveValue("5012345678900");
+    expect(field).toHaveAccessibleDescription(
+      "Read from the receipt line. Clear it to leave it out.",
+    );
+    await user.clear(field);
+    expect(field).toHaveValue("");
+  });
+
   it("asks again before remembering a weighed code other wording also prints (#448)", async () => {
     const coded: ToIdentifyGroup = { ...group, code: { scheme: "rw_item", value: "12345" } };
     const sent: unknown[] = [];

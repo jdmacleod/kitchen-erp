@@ -131,6 +131,10 @@ export interface CodeOffer {
 export interface PurchaseLine {
   /** Offered as "Remember {code} for {product}" once the line has a product (2K). */
   code_offer?: CodeOffer | null;
+  /** A barcode the line prints that no product holds yet: a new product starts with it (2K). */
+  barcode?: string | null;
+  /** The line's product has no barcode, so it may be asked to remember this one. */
+  barcode_offered?: boolean;
   id: string;
   seq: number;
   raw_text: string | null;

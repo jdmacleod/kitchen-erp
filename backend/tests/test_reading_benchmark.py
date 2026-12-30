@@ -468,6 +468,9 @@ async def test_a_run_scores_every_configuration_and_writes_no_app_data(
     assert by_arm["a"]["alias_hit_rate"] == pytest.approx(1 / items)
     assert by_arm["c"]["box_valid_share"] == 1.0
     assert by_arm["a"]["box_valid_share"] is None
+    # Scored for a text, empty for a reader of the image (#455).
+    assert (by_arm["b"]["items_first_share"], by_arm["b"]["column_rows"]) == (1.0, 0)
+    assert (by_arm["c"]["items_first_share"], by_arm["c"]["column_rows"]) == (None, None)
     assert by_arm["a"]["ocr_support"] == 1.0  # every right amount is in the OCR text
     # Vision calls send images, think off, and the vision context.
     ocr_call = next(r for r in transport.requests if r["model"] == OCR_MODEL)

@@ -124,6 +124,31 @@ describe("an ingredient's own page", () => {
     }
   });
 
+  it("says when what the merged one is made from can't carry over", async () => {
+    mockApi(
+      routes(() => flour, {
+        "POST /ingredients/merge/preview": (call) => {
+          const b = call.body as { survivor_id: string; loser_id: string; name: string };
+          return jsonResponse(200, {
+            ...preview(b.survivor_id, b.loser_id, b.name),
+            made_from_dropped: "moon wheat",
+          });
+        },
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp(`/catalog/ingredients/${flourId}`);
+    await user.click(await screen.findByRole("button", { name: "Merge into…" }));
+    await user.type(screen.getByLabelText("Merge into"), "wheat");
+    await user.click(await screen.findByRole("option", { name: /whole wheat flour/ }));
+    const panel = await screen.findByRole("group", { name: /^Merge all-purpose flour into/ });
+    await waitFor(() =>
+      expect(panel).toHaveTextContent(
+        "“Made from moon wheat” is dropped: its amount can't be converted to g.",
+      ),
+    );
+  });
+
   it("keeps this ingredient when chosen, under its own name", async () => {
     mockApi(
       routes(() => flour, {

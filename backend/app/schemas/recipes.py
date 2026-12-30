@@ -12,6 +12,7 @@ from pydantic import Field, model_validator
 
 from app.schemas.base import ApiModel, DecimalStr
 from app.schemas.catalog import IngredientCreate, IngredientSummary
+from app.schemas.made_from import MadeFromOut
 from app.schemas.recipe_sources import MakesOut, MakesUnitCost, RecipeLink
 
 RecipeStatus = Literal["ok", "parse_error", "missing"]
@@ -503,6 +504,9 @@ class CostLineOut(ApiModel):
     # The alternative in the line's note that priced it, by name, when the line's own
     # ingredient has no price (#434); quantity and price are then the alternative's.
     alternative: str | None = None
+    # Costed from what its ingredient is made from (#524, ``bridge_kind`` made_from):
+    # quantity and price are then of that ingredient, in pieces of it.
+    made_from: MadeFromOut | None = None
     # Costed from a recipe (#526): which, whether it is incomplete, and the basis
     # it was costed under when not the table's ("latest" for a kitchen or offers).
     source_recipe: RecipeLink | None = None

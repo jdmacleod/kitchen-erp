@@ -3,7 +3,7 @@ import { useParams } from "react-router";
 import { productTitle } from "../../api/catalog";
 import { errorMessage, isApiError } from "../../api/client";
 import type { PurchaseLine } from "../../api/purchases";
-import { useRememberCode, type RememberedCode } from "../../api/rememberCode";
+import { useRememberBarcode, useRememberCode, type RememberedCode } from "../../api/rememberCode";
 import { Alert, Button } from "../ui";
 
 /** Another wording that prints the same weighed-item code at this store (issue 448). */
@@ -72,8 +72,40 @@ export function heldNote(result: RememberedCode | undefined): string | null {
     : `${held} waiting lines read differently, so they stay in To identify with this as a suggestion.`;
 }
 
-/** "Remember {code} for {product}" (04, 2K): nothing is recorded without this click. */
+/** What the line can teach its product (04, 2K): the store's code, and a printed barcode. */
 export function RememberCode({ line }: { line: PurchaseLine }) {
+  return (
+    <>
+      <RememberStoreItemCode line={line} />
+      <RememberBarcode line={line} />
+    </>
+  );
+}
+
+/** "Remember barcode {barcode} for {product}": it is saved only on this click (issue 456). */
+function RememberBarcode({ line }: { line: PurchaseLine }) {
+  const { id = "" } = useParams<{ id: string }>();
+  const remember = useRememberBarcode(id);
+  if (!line.barcode || !line.barcode_offered || !line.product) return null;
+  return (
+    <span className="mt-1 flex flex-wrap items-center gap-2 text-xs">
+      <Button
+        variant="secondary"
+        className="min-h-11 px-2 text-xs lg:min-h-8"
+        disabled={remember.isPending}
+        onClick={() => remember.mutate(line.id)}
+      >
+        Remember barcode {line.barcode} for {productTitle(line.product)}
+      </Button>
+      {remember.isError ? (
+        <span className="text-red-800 dark:text-red-300">{errorMessage(remember.error)}</span>
+      ) : null}
+    </span>
+  );
+}
+
+/** "Remember {code} for {product}" (04, 2K): nothing is recorded without this click. */
+function RememberStoreItemCode({ line }: { line: PurchaseLine }) {
   const { id = "" } = useParams<{ id: string }>();
   const remember = useRememberCode(id);
   const [dismissed, setDismissed] = useState(false);

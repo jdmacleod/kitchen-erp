@@ -37,13 +37,14 @@ import {
   MergedInto,
   type IngredientPageMode,
 } from "../../components/catalog/IngredientPageActions";
+import { MadeFrom } from "../../components/catalog/MadeFrom";
 import { TestBench } from "../../components/catalog/TestBench";
 import { YieldSuggestion } from "../../components/catalog/YieldSuggestion";
 import { CategoryChip } from "../../components/CategoryChip";
 import { MadeByRecipe } from "../../components/cook/MadeByRecipe";
 import { UsedInRecipes } from "../../components/cook/UsedInRecipes";
 import { MoreActionsDialog, type MoreAction } from "../../components/MoreActionsDialog";
-import { AddIngredientToListPanel } from "../../components/plan/AddToListPanel";
+import { AddItemToListPanel } from "../../components/plan/AddToListPanel";
 import { IngredientOffers } from "../../components/pricebook/IngredientOffers";
 import { IngredientSummary } from "../../components/pricebook/IngredientSummary";
 import {
@@ -249,8 +250,9 @@ function IngredientDetail({ ingredient }: { ingredient: Ingredient }) {
       <div className="flex flex-col gap-6">
         {ingredient.merged_into ? <MergedInto survivorId={ingredient.merged_into} /> : null}
         {addingToList ? (
-          <AddIngredientToListPanel
-            ingredient={ingredient}
+          <AddItemToListPanel
+            kind="ingredient"
+            target={ingredient}
             onClose={() => setAddingToList(false)}
           />
         ) : null}
@@ -322,6 +324,7 @@ function IngredientDetail({ ingredient }: { ingredient: Ingredient }) {
           </div>
           <div className="flex min-w-0 flex-col gap-6">
             <MadeByRecipe ingredient={ingredient} />
+            <MadeFrom ingredient={ingredient} />
             <IngredientProducts ingredient={ingredient} />
             <UsedInRecipes ingredientId={ingredient.id} />
           </div>

@@ -61,7 +61,7 @@ from app.models import (
     RecipeIngredient,
     RecipePin,
 )
-from app.services import recipe_alternatives, recipe_cost_sources, recipe_costing
+from app.services import made_from, recipe_alternatives, recipe_cost_sources, recipe_costing
 from app.services.recipe_cost_sources import RecipeGraph
 
 log = get_logger(__name__)
@@ -176,10 +176,12 @@ async def _recipes_for_ingredients(
 ) -> set[uuid.UUID]:
     """Recipes with a line resolved to one of the ingredients, or to an ingredient
     merged into one of them (a merge repoints lines, but a stale pointer costs
-    nothing to cover), or naming one as an alternative in its note (#434)."""
+    nothing to cover), or naming one as an alternative in its note (#434). An
+    ingredient made from one of them counts as it: juice follows the fruit (#524)."""
     ids = {i for i in ingredient_ids if i is not None}
     if not ids:
         return set()
+    ids |= await made_from.made_of(db, ids)
     merged = select(Ingredient.id).where(Ingredient.merged_into.in_(ids))
     rows = await db.execute(
         select(RecipeIngredient.recipe_id)

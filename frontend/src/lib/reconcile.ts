@@ -18,6 +18,7 @@ const ZERO_ROW_FLAGS = [
   "rate_note",
   "deposit_rate_row",
   "deposit_total",
+  "department_heading",
 ];
 
 export interface Breakdown {

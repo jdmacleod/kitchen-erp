@@ -237,7 +237,7 @@ async def _holder(db: AsyncSession, name_norm: str, exclude: uuid.UUID) -> Ingre
     )
 
 
-async def _learn(db: AsyncSession, ingredient: Ingredient, name_norm: str) -> None:
+async def learn_name(db: AsyncSession, ingredient: Ingredient, name_norm: str) -> None:
     """Write the name as the ingredient's spelling (kind synonym, source recipe).
 
     A name another ingredient has is refused with ``409 alias_taken`` naming the
@@ -274,7 +274,7 @@ async def _learn(db: AsyncSession, ingredient: Ingredient, name_norm: str) -> No
     await db.flush()
 
 
-async def _create(db: AsyncSession, spec: IngredientCreate) -> Ingredient:
+async def create_ingredient(db: AsyncSession, spec: IngredientCreate) -> Ingredient:
     """Create the ingredient inline, flushed; a taken name names its holder."""
     taken = (
         (
@@ -301,7 +301,7 @@ async def _create(db: AsyncSession, spec: IngredientCreate) -> Ingredient:
         ) from exc
 
 
-async def _chosen(db: AsyncSession, ingredient_id: uuid.UUID) -> Ingredient:
+async def chosen_ingredient(db: AsyncSession, ingredient_id: uuid.UUID) -> Ingredient:
     ingredient = await db.get(Ingredient, ingredient_id)
     if ingredient is None:
         raise ApiError(404, "not_found", "No such ingredient.")
@@ -351,14 +351,14 @@ async def decide(db: AsyncSession, user: AppUser, payload: ResolveDecisionIn) ->
             action = "created"
             if payload.fdc_id is not None and await db.get(FdcFood, payload.fdc_id) is None:
                 raise ApiError(422, "unknown_fdc_id", "No loaded USDA food has that id.")
-            ingredient = await _create(db, payload.ingredient)
+            ingredient = await create_ingredient(db, payload.ingredient)
             if payload.fdc_id is not None:
                 await set_preferred_fdc(db, ingredient.id, payload.fdc_id)
         else:
             action = "matched"
             assert payload.ingredient_id is not None  # the schema requires one choice  # noqa: S101
-            ingredient = await _chosen(db, payload.ingredient_id)
-        await _learn(db, ingredient, name_norm)
+            ingredient = await chosen_ingredient(db, payload.ingredient_id)
+        await learn_name(db, ingredient, name_norm)
         values: dict = {"resolution": "manual", "ingredient_id": ingredient.id}
         if payload.note:
             # The prep tier's stripped words go in front of whatever the line said:

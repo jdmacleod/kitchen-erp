@@ -437,7 +437,7 @@ function invalidateIngredient(client: QueryClient, id: string) {
   void client.invalidateQueries({ queryKey: [...catalogKeys.ingredients, "search"] });
 }
 
-function invalidateProduct(client: QueryClient, id: string) {
+export function invalidateProduct(client: QueryClient, id: string) {
   void client.invalidateQueries({ queryKey: catalogKeys.product(id) });
   void client.invalidateQueries({ queryKey: [...catalogKeys.products, "list"] });
   void client.invalidateQueries({ queryKey: [...catalogKeys.products, "search"] });

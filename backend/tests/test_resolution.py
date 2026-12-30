@@ -316,7 +316,7 @@ async def test_commit_with_unresolved_lines_queues_them_and_identify_applies_to_
             "product_id": mystery["id"],
         },
     )
-    assert r.json() == {"applied": 2}
+    assert r.json() == {"applied": 2, "barcode_offer": None}
     assert (await admin_client.get("/api/v1/to-identify")).json()["items"] == []
     obs = (
         await admin_client.get("/api/v1/price-observations", params={"product_id": mystery["id"]})

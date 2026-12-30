@@ -19,7 +19,7 @@ from decimal import Decimal
 from typing import Any
 
 from app.ingest.donations import donations_paid
-from app.ingest.heading_rows import amount_from_row_below
+from app.ingest.heading_rows import amount_from_row_below, department_headings
 from app.ingest.lines import (
     _REGULAR_PRICE,
     _SAVING,
@@ -87,6 +87,8 @@ from app.ingest.tax_rows import tax_from_print, tax_from_rate
 #   deposit counts for nothing (pattern 14).
 # deposit_total: a line that totals the deposits already read counts for
 #   nothing (pattern 14).
+# department_heading: a one-word row with no amount ("PRODUCE") read as an item
+#   counts for nothing (app.ingest.heading_rows).
 # qty_from_text: an item takes the count or weight printed on the row beneath
 #   or above it, which the model left out (printed_rows.quantity_from_text).
 STRUCTURE_FLAGS = frozenset(
@@ -107,6 +109,7 @@ STRUCTURE_FLAGS = frozenset(
         "saving_already_netted",
         "deposit_rate_row",
         "deposit_total",
+        "department_heading",
         "qty_from_text",
     }
 )
@@ -159,6 +162,7 @@ def post_passes(
     savings_already_netted(parsed, printed_total, header_tax)
     savings_in_price(parsed, printed_total, header_tax, savings)
     payment_rows(parsed, printed_total, header_tax)
+    department_headings(parsed, receipt_text, printed_total, header_tax)
     # Again, once a payment read as an item no longer hides the items' sum.
     tax_from_print(parsed, receipt_text, header_tax)
     unread = rows_not_read(parsed, receipt_text, merged + dropped, printed_total)

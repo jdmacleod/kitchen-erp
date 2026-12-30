@@ -389,6 +389,7 @@ PRICE_FLAGS = frozenset(
         "continuation_row",
         "deposit_rate_row",
         "deposit_total",
+        "department_heading",
     }
 )
 
@@ -403,6 +404,7 @@ ZERO_ROW_FLAGS = (
     "rate_note",
     "deposit_rate_row",
     "deposit_total",
+    "department_heading",
 )
 
 # The last amount on a line, and whatever tax or flag letters follow it.

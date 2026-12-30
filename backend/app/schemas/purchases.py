@@ -210,6 +210,11 @@ class LineOut(ApiModel):
     # A code on the line its product could be remembered by, for this vendor
     # (04, 2K): offered as "Remember {code} for {product}", recorded on a click.
     code_offer: CodeOffer | None = None
+    # A barcode the line prints that no product holds yet (2K, #456): what a new product
+    # made from the line starts with. ``barcode_offered`` when the line's product has no
+    # barcode, so it may be asked to remember this one.
+    barcode: str | None = None
+    barcode_offered: bool = False
     # Where it is kept and when it is best by (2Q); the date's source is
     # inferred from a keep time, printed on the label, or a person's.
     stored_in: Literal["room", "fridge", "freezer"] | None = None
@@ -505,6 +510,8 @@ class QueueGroup(ApiModel):
     # The item code these lines carry where the vendor prints codes (04, 2K): once
     # identified, the person may remember it for the product.
     code: CodeOffer | None = None
+    # The barcode these lines print that no product holds yet (2K, #456).
+    barcode: str | None = None
     # The name and brand the wording suggests, as in bulk naming (2I).
     suggested_name: str | None = None
     suggested_brand: str | None = None
@@ -535,8 +542,18 @@ class QueueApply(ApiModel):
         return self
 
 
+class BarcodeOffer(ApiModel):
+    """A barcode a person may remember for the product a line was identified as."""
+
+    purchase_id: uuid.UUID
+    line_id: uuid.UUID
+    barcode: str
+
+
 class QueueApplied(ApiModel):
     applied: int
+    # Asked next when the lines print a barcode and the product has none (2K, #456).
+    barcode_offer: BarcodeOffer | None = None
 
 
 class SupplyCategoryOut(ApiModel):
@@ -584,6 +601,8 @@ class NamingRow(ApiModel):
     ingredient: IngredientMatch | None
     pack_qty: DecimalStr | None
     pack_unit: str | None
+    # The barcode the group's lines print that no product holds yet (#456).
+    barcode: str | None
     model: ModelNaming | None
     # Products the suggested ingredient already has, closest first (#386).
     candidates: list[NamingCandidate]
@@ -624,6 +643,8 @@ class NameProductRow(ApiModel):
     ingredient: IngredientCreate | None = None
     pack_qty: Decimal | None = Field(default=None, gt=0)
     pack_unit: str | None = Field(default=None, max_length=16)
+    # The barcode to create the product with; not used with ``product_id``.
+    barcode: str | None = Field(default=None, min_length=4, max_length=32)
     # Learned expansions the person undid on this row, offered less from now on.
     forget_words: list[ForgottenWord] = Field(default_factory=list, max_length=20)
 
@@ -682,3 +703,10 @@ class RememberCodeOut(ApiModel):
     value: str
     product_id: uuid.UUID
     held: list[HeldLine] = Field(default_factory=list)
+
+
+class RememberBarcodeOut(ApiModel):
+    """The barcode now known for the line's product, at every store."""
+
+    barcode: str
+    product_id: uuid.UUID

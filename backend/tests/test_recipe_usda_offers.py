@@ -192,3 +192,52 @@ async def test_a_qualified_offer_serves_its_unit_when_it_is_the_only_one(
     assert r.status_code == 200, r.text
     after = lines_by_text(await cost(admin_client, recipe["id"]))[("rye bread", "slices")]
     assert after["quantity"]["canonical_qty"] == "50"
+
+
+SHREDS = """\
+Scatter @lantern cheese{1%cup}(shredded) and @shredded lantern cheese{2%tbsp}.
+
+Fold in @lantern cheese{2%cups}(diced) and @lantern cheese{1/2%cup}.
+"""
+
+
+async def test_a_cup_is_offered_and_converted_by_how_the_line_says_it_was_cut(
+    admin_client: httpx.AsyncClient,
+    db_session,
+    owner_conn: asyncpg.Connection,
+    tmp_path: Path,
+    recipes_repo: TempRepo,  # noqa: F811
+):
+    await _setup(admin_client, db_session, owner_conn, tmp_path)
+    cheese = await make_ingredient(admin_client, "Lantern cheese")
+    await _portion(owner_conn, 1008, "cup, diced", 132)
+    await _portion(owner_conn, 1008, "cup, shredded", 113)
+    await _ref(owner_conn, cheese["id"], 1008)
+    recipe = await indexed(admin_client, recipes_repo, "harbor-melt.cook", SHREDS)
+
+    async def by_note() -> dict:
+        lines = (await cost(admin_client, recipe["id"]))["lines"]
+        return {(line["line"]["note"], line["line"]["unit"]): line for line in lines}
+
+    async def use(line: dict) -> None:
+        r = await admin_client.post(
+            f"/api/v1/usda/review/{cheese['id']}",
+            json={"measures": [line["usda_offer"]["measure_label"]], "mark_reviewed": False},
+        )
+        assert r.status_code == 200 and r.json()["saved"] == 1, r.text
+
+    got = await by_note()
+    shredded, diced, plain = got[("shredded", "cup")], got[("diced", "cup")], got[(None, "cup")]
+    assert shredded["failure_code"] == "no_density"
+    assert shredded["usda_offer"]["kind"] == "measure"
+    assert shredded["usda_offer"]["text"] == "1 cup, shredded = 113 g"
+    assert diced["usda_offer"]["text"] == "1 cup, diced = 132 g"
+    assert plain["usda_offer"] is None, "two cups, and the line says neither"
+
+    await use(diced)
+    await use(shredded)
+    got = await by_note()
+    assert got[("shredded", "cup")]["quantity"]["canonical_qty"] == "113"
+    assert got[("diced", "cup")]["quantity"]["canonical_qty"] == "264"
+    assert got[("shredded", "cup")]["bridge_confirmed"] is False
+    assert got[(None, "cup")]["failure_code"] == "no_density"
