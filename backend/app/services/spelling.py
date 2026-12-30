@@ -11,11 +11,13 @@ from __future__ import annotations
 import re
 import string
 from collections.abc import Iterable
+from datetime import datetime
 
-from sqlalchemy import select
+from sqlalchemy import ColumnElement, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Ingredient, IngredientAlias, Product
+from app.models.base import Timestamped
 
 # Shorter words are mostly abbreviations ("BBY", "ORG"), where one edit finds
 # a different word as often as the right one.
@@ -96,12 +98,22 @@ def suggest(text: str | None, vocabulary: frozenset[str]) -> list[dict[str, str]
     return out
 
 
-async def vocabulary(db: AsyncSession) -> frozenset[str]:
+def known_by(model: type[Timestamped], before: datetime | None) -> ColumnElement[bool]:
+    """What was recorded by then, for ``offer_replay``; everything when no time is given."""
+    return true() if before is None else model.created_at < before
+
+
+async def vocabulary(db: AsyncSession, before: datetime | None = None) -> frozenset[str]:
     """The catalog's words: ingredient names and aliases, product names and brands."""
+    ingredients, products = known_by(Ingredient, before), known_by(Product, before)
     rows = [
-        *(await db.scalars(select(Ingredient.name))),
-        *(await db.scalars(select(IngredientAlias.name_norm))),
-        *(await db.scalars(select(Product.name))),
-        *(await db.scalars(select(Product.brand))),
+        *(await db.scalars(select(Ingredient.name).where(ingredients))),
+        *(
+            await db.scalars(
+                select(IngredientAlias.name_norm).where(known_by(IngredientAlias, before))
+            )
+        ),
+        *(await db.scalars(select(Product.name).where(products))),
+        *(await db.scalars(select(Product.brand).where(products))),
     ]
     return words(rows)
