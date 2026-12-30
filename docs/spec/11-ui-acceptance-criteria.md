@@ -163,6 +163,7 @@ Added 2026-10-09 at the Phase 3 review with sub-phase 3E (`07`); layouts and cop
 - **UI-7.11** "Pin product…" offers only products of the line's ingredient; a pinned line shows the product with Unpin, and a refused pin shows its reason at the row.
 - **UI-7.11a** "Resolve to another ingredient…" on a resolved line says how many lines in which recipes will move before anything does, and moves them only on the button that names the new ingredient (`07` criterion 15b; issue 524).
 - **UI-7.11b** A line costed from the fruit names it and its yield under the price; while the yield is an estimate the line links to the ingredient's "Made from" section, where one click confirms it (`07` criterion 27c; issue 524).
+- **UI-7.11c** A line priced by a kind of its ingredient names the kind under the price and says no product of its own has a price; pinned, it names the kind only. "Pin product…" offers the kinds' products too (`07` criterion 27e; issue 525).
 - **UI-7.12** A ten-line recipe can be fully resolved and pinned without a pointing device: every picker is a combobox, Enter chooses, and focus moves to the next line that needs one (`07` criterion 31).
 - **UI-7.13** The cost history chart draws committed snapshots for the current basis with provisional points hollow and labelled, hides with fewer than two points, and uses only the chart palette.
 - **UI-7.14** The ingredient hub's "Used in" card lists the recipes using the ingredient with the quantity as written, up to ten then "All {n} recipes", and is omitted when none uses it.

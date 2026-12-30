@@ -2319,7 +2319,7 @@
       },
       "CleanupResultOut": {
         "additionalProperties": false,
-        "description": "What one accepted move or unit switch changed.",
+        "description": "What one accepted move, unit switch or \"a kind of\" link changed.",
         "properties": {
           "key": {
             "title": "Key",
@@ -2338,6 +2338,11 @@
           "prices_renormalized": {
             "default": 0,
             "title": "Prices Renormalized",
+            "type": "integer"
+          },
+          "recipes_failed": {
+            "default": 0,
+            "title": "Recipes Failed",
             "type": "integer"
           },
           "recipes_recomputed": {
@@ -2402,7 +2407,8 @@
               "product_brand",
               "product_pack",
               "product_move",
-              "unit_mismatch"
+              "unit_mismatch",
+              "ingredient_parent"
             ],
             "title": "Kind",
             "type": "string"
@@ -3305,6 +3311,17 @@
             "format": "uuid",
             "title": "Id",
             "type": "string"
+          },
+          "kind_used": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind Used"
           },
           "line": {
             "$ref": "#/components/schemas/RecipeIngredientOut"
@@ -6901,6 +6918,14 @@
             ],
             "title": "Keep Room Days"
           },
+          "kinds": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/RelatedIngredient"
+            },
+            "title": "Kinds",
+            "type": "array"
+          },
           "made_by_recipe": {
             "anyOf": [
               {
@@ -6955,6 +6980,16 @@
               }
             ],
             "title": "Notes"
+          },
+          "parent": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RelatedIngredient"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "perishability": {
             "enum": [
@@ -13649,6 +13684,21 @@
         "title": "PageCaptureIn",
         "type": "object"
       },
+      "ParentIn": {
+        "additionalProperties": false,
+        "properties": {
+          "parent_id": {
+            "format": "uuid",
+            "title": "Parent Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "parent_id"
+        ],
+        "title": "ParentIn",
+        "type": "object"
+      },
       "PasswordChange": {
         "additionalProperties": false,
         "description": "Changing your own password: the current one proves it is you.",
@@ -18696,6 +18746,26 @@
           "mismatch"
         ],
         "title": "Reconciliation",
+        "type": "object"
+      },
+      "RelatedIngredient": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "RelatedIngredient",
         "type": "object"
       },
       "RelinkIn": {
@@ -27748,6 +27818,101 @@
         ]
       }
     },
+    "/api/v1/ingredients/{ingredient_id}/parent": {
+      "delete": {
+        "operationId": "clear_parent_api_v1_ingredients__ingredient_id__parent_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ingredient_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Ingredient Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IngredientOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Clear Parent",
+        "tags": [
+          "catalog"
+        ]
+      },
+      "put": {
+        "description": "Say what this ingredient is a kind of: bourbon, of whiskey.\n\nCommits, then recomputes the recipes with a line of either, and of the parent it\nhad (``recomputed``, ``recompute_failed``). 409 ``parent_is_kind`` or ``has_kinds``\nwhen that would make two levels; 422 ``parent_unit`` when their units differ.",
+        "operationId": "set_parent_api_v1_ingredients__ingredient_id__parent_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ingredient_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Ingredient Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ParentIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IngredientOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Parent",
+        "tags": [
+          "catalog"
+        ]
+      }
+    },
     "/api/v1/ingredients/{ingredient_id}/price-history": {
       "get": {
         "operationId": "ingredient_price_history_api_v1_ingredients__ingredient_id__price_history_get",
@@ -31173,6 +31338,18 @@
                 }
               ],
               "title": "Ingredient Id"
+            }
+          },
+          {
+            "description": "with ingredient_id: the products of its kinds too",
+            "in": "query",
+            "name": "include_kinds",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "with ingredient_id: the products of its kinds too",
+              "title": "Include Kinds",
+              "type": "boolean"
             }
           },
           {

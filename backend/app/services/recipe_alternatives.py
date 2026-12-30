@@ -176,7 +176,7 @@ async def priced_as(
     pins: Mapping[str, uuid.UUID],
 ) -> dict[uuid.UUID, tuple[uuid.UUID, str]]:
     """The alternative that priced each line, by the line's id: the ingredient of the
-    product used, when it isn't the line's own."""
+    product used, when it is neither the line's own nor a kind of it (#525)."""
     maybe = [
         (line, ri)
         for line, ri in rows
@@ -190,13 +190,17 @@ async def priced_as(
     if not maybe:
         return {}
     found = await db.execute(
-        select(Product.id, Ingredient.id, Ingredient.name)
+        select(Product.id, Ingredient.id, Ingredient.name, Ingredient.parent_id)
         .join(Ingredient, Ingredient.id == Product.ingredient_id)
         .where(Product.id.in_({line.product_id for line, _ in maybe}))
     )
-    of = {product_id: (ing_id, name) for product_id, ing_id, name in found}
+    of, parent_of = {}, {}
+    for product_id, ing_id, name, parent_id in found:
+        of[product_id] = (ing_id, name)
+        parent_of[product_id] = parent_id
     return {
         line.id: of[line.product_id]
         for line, ri in maybe
-        if line.product_id in of and of[line.product_id][0] != ri.ingredient_id
+        if line.product_id in of
+        and ri.ingredient_id not in (of[line.product_id][0], parent_of[line.product_id])
     }

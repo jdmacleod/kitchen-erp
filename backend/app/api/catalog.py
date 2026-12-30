@@ -43,6 +43,7 @@ from app.services import (
     ingredient_category,
     ingredient_made_by,
     ingredient_names,
+    ingredient_parent,
     product_codes,
     product_duplicates,
     product_merge,
@@ -225,6 +226,9 @@ async def list_products(
     _: CurrentUser,
     db: DbSession,
     ingredient_id: uuid.UUID | None = None,
+    include_kinds: bool = Query(
+        default=False, description="with ingredient_id: the products of its kinds too"
+    ),
     include_inactive: bool = False,
     q: str | None = Query(
         default=None,
@@ -239,11 +243,14 @@ async def list_products(
     limit: int = Query(50, ge=1, le=200),
     cursor: str | None = None,
 ) -> ProductList:
+    ingredient_ids = None if ingredient_id is None else [ingredient_id]
+    if ingredient_ids and include_kinds:
+        ingredient_ids += [k.id for k in await ingredient_parent.kinds_out(db, ingredient_ids[0])]
     rows, next_cursor = await catalog.list_products(
         db,
         barcode=barcode,
         no_photo=no_photo,
-        ingredient_id=ingredient_id,
+        ingredient_ids=ingredient_ids,
         include_inactive=include_inactive,
         q=q,
         category=category,

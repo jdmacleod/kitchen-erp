@@ -274,6 +274,7 @@ describe("pins (UI-7.11, criterion 31)", () => {
     expect(listbox).toHaveTextContent("Moonfield pearl barley 1 lb");
     const productCall = calls.find((c) => c.method === "GET" && c.path.startsWith("/products?"));
     expect(productCall?.query.get("ingredient_id")).toBe("i-pearl-barley");
+    expect(productCall?.query.get("include_kinds")).toBe("true");
 
     await user.keyboard("{ArrowDown}{Enter}");
     await waitFor(() => expect(pinCalls(calls)).toHaveLength(1));
