@@ -821,4 +821,23 @@ describe("the commit notice (review follow-ups)", () => {
       within(screen.getByTestId("notice")).queryByRole("link", { name: "Next draft" }),
     ).not.toBeInTheDocument();
   });
+
+  it("says which waiting lines the commit also matched (issue 589)", async () => {
+    let purchase: Purchase = receiptPurchase;
+    mockApi({
+      ...baseRoutes(() => purchase),
+      [`POST ${base}/commit`]: () => {
+        purchase = { ...purchase, status: "committed" };
+        return jsonResponse(200, { ...purchase, also_matched: 2 });
+      },
+      "GET /purchases": () => jsonResponse(200, { items: [], next_cursor: null }),
+    });
+    const user = userEvent.setup();
+    renderApp(base);
+    const rows = await openReview();
+    rows[1].focus();
+    await user.keyboard("c");
+    await user.keyboard("{Enter}");
+    expect(await screen.findByTestId("notice")).toHaveTextContent("Also matched 2 waiting lines.");
+  });
 });

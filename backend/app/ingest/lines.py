@@ -407,6 +407,10 @@ ZERO_ROW_FLAGS = (
     "department_heading",
 )
 
+# On a waiting line whose group a person answered for another line only ("just this
+# line"): its wording alone no longer says what it is, so it waits for its own answer.
+LEFT_WAITING = "left_waiting"
+
 # The last amount on a line, and whatever tax or flag letters follow it.
 _TRAILING_AMOUNT = re.compile(r"(\d[\d.,]*)\s*(?:[A-Za-z*]{1,2}\s*)?$")
 

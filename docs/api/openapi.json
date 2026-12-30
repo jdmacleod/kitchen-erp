@@ -16637,6 +16637,17 @@
       "PurchaseOut": {
         "additionalProperties": false,
         "properties": {
+          "also_matched": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Also Matched"
+          },
           "computed_total": {
             "title": "Computed Total",
             "type": "string"
@@ -32814,6 +32825,7 @@
     },
     "/api/v1/purchases/{purchase_id}/commit": {
       "post": {
+        "description": "Commit, then resolve the queued lines, this purchase's included, that read as\nwording now learned (``also_matched``, #589).",
         "operationId": "commit_purchase_api_v1_purchases__purchase_id__commit_post",
         "parameters": [
           {
