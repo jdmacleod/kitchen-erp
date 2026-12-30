@@ -6,8 +6,9 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
-from sqlalchemy import or_, select
+from sqlalchemy import ColumnElement, and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.ingest.lines import LEFT_WAITING, ZERO_ROW_FLAGS
 from app.models import (
@@ -99,6 +100,27 @@ async def match_waiting(
     return resolved
 
 
+def _settled() -> ColumnElement[bool]:
+    """A confirmed alias whose wording no purchase still in review has a person's answer
+    for. An answer writes the alias at once but can change until the commit, and by then
+    a waiting line it had resolved would keep the first one."""
+    line, purchase, location = aliased(PurchaseLine), aliased(Purchase), aliased(VendorLocation)
+    in_review = (
+        select(line.id)
+        .join(purchase, purchase.id == line.purchase_id)
+        .join(location, location.id == purchase.vendor_location_id)
+        .where(
+            purchase.status.in_(("draft", "reviewed")),
+            location.vendor_id == ReceiptAlias.vendor_id,
+            line.raw_text_norm == ReceiptAlias.raw_text_norm,
+            line.resolved_by.is_not(None),
+            line.removed_at.is_(None),
+        )
+        .correlate(ReceiptAlias)
+    )
+    return and_(ReceiptAlias.confirmed_count >= 1, ~in_review.exists())
+
+
 async def match_wording(
     db: AsyncSession, user: AppUser | None = None, *, committed: Purchase | None = None
 ) -> int:
@@ -128,7 +150,7 @@ async def match_wording(
             PurchaseLine.resolution == "unmatched",
             PurchaseLine.removed_at.is_(None),
             ~PurchaseLine.flags.overlap([*ZERO_ROW_FLAGS, LEFT_WAITING]),
-            ReceiptAlias.confirmed_count >= 1,
+            _settled(),
         )
         .order_by(Purchase.purchased_at, PurchaseLine.purchase_id)
     )
@@ -156,18 +178,23 @@ async def _match_purchase(
     aliases: dict[uuid.UUID, uuid.UUID],
 ) -> int:
     """One purchase's lines, by line id, under its lock and in one transaction: a line
-    answered, or a purchase reopened, since they were listed is left as it is."""
+    answered or left waiting, a purchase reopened, or wording answered in a review since
+    they were listed is left as it is."""
     purchase = await get_purchase(db, purchase_id, lock=True)
     resolved = 0
     if purchase.status == "committed" and purchase.vendor_location is not None:
         for line in purchase.lines:
             alias_id = aliases.get(line.id)
-            if alias_id is None or line.resolution != "unmatched":
+            if alias_id is None or line.resolution != "unmatched" or LEFT_WAITING in line.flags:
                 continue
             record: dict[str, Any] = {"rung": None}
             await code_rung(db, line, purchase.vendor_location.vendor_id, record)
             if record["rung"] is None:
-                alias = await db.get(ReceiptAlias, alias_id, populate_existing=True)
+                alias = await db.scalar(
+                    select(ReceiptAlias)
+                    .where(ReceiptAlias.id == alias_id, _settled())
+                    .execution_options(populate_existing=True)
+                )
                 if alias is None or alias.raw_text_norm != line.raw_text_norm:
                     continue
                 await take_alias(db, line, alias, record)

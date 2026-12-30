@@ -14,7 +14,7 @@ import pytest
 from app.core.db import get_sessionmaker
 from app.services import resolution
 from app.services.resolution import set_ranker
-from app.services.waiting_lines import match_all_waiting, match_wording
+from app.services.waiting_lines import _match_purchase, match_all_waiting, match_wording
 from app.worker import _match_learned_wording
 from tests.pricebook_helpers import make_location, make_product
 from tests.resolution_helpers import make_receipt_purchase
@@ -75,7 +75,9 @@ async def test_wording_learned_in_review_reaches_waiting_lines_at_its_commit(
     assert (await commit(admin_client, old))["also_matched"] == 0
     new = await receipt(admin, store["loc"], SPREAD, day=9)
     await answer(admin_client, new, product_id=store["spread"]["id"])
-    # A draft's answer can still change, so it reaches nothing yet.
+    # A draft's answer can still change, so it reaches nothing yet, the hourly look included.
+    async with get_sessionmaker()() as db:
+        assert await match_wording(db) == 0
     assert [ln["resolution"] for ln in await lines(admin_client, old)] == ["unmatched"] * 2
 
     assert (await commit(admin_client, new))["also_matched"] == 1
@@ -151,6 +153,27 @@ async def test_lines_left_by_just_this_line_wait_for_their_own_answer(admin_clie
     # The rest answered by hand, nothing about them is special any more.
     assert (await admin_client.post("/api/v1/to-identify/apply", json=body)).json()["applied"] == 1
     assert all("left_waiting" not in ln["flags"] for ln in await lines(admin_client, old))
+
+
+async def test_a_line_left_waiting_after_the_sweep_listed_it_is_not_matched(
+    admin_client, admin, store, owner_conn
+):
+    old = await receipt(admin, store["loc"], SPREAD)
+    await commit(admin_client, old)
+    learned = await receipt(admin, store["loc"], "MOON SPRD", day=9)
+    await answer(admin_client, learned, product_id=store["spread"]["id"])
+    await commit(admin_client, learned)
+    await owner_conn.execute(
+        "UPDATE receipt_alias SET raw_text_norm = $1 WHERE raw_text_norm = 'MOON SPRD'", SPREAD
+    )
+    alias = await owner_conn.fetchval("SELECT id FROM receipt_alias")
+    await owner_conn.execute(
+        "UPDATE purchase_line SET flags = '{left_waiting}' WHERE purchase_id = $1", uuid.UUID(old)
+    )
+    listed = {uuid.UUID((await lines(admin_client, old))[0]["id"]): alias}
+    async with get_sessionmaker()() as db:
+        assert await _match_purchase(db, None, uuid.UUID(old), listed) == 0
+    assert (await lines(admin_client, old))[0]["resolution"] == "unmatched"
 
 
 async def test_the_worker_and_the_command_catch_wording_a_migration_re_keyed(

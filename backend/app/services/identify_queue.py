@@ -134,9 +134,19 @@ async def apply_to_identify(
     targets = [(lid, pid) for lid, pid in rows if line_ids is None or lid in set(line_ids)]
     if left := {lid for lid, _ in rows} - {lid for lid, _ in targets}:
         # "Just this line": the wording is learned, but not for the others here (#589).
+        # Their purchases are locked first, as every change to one is, so a match in
+        # progress ends before the flag is set and a later one sees it.
+        held = {pid for lid, pid in rows if lid in left}
+        await db.execute(
+            select(Purchase.id).where(Purchase.id.in_(held)).order_by(Purchase.id).with_for_update()
+        )
         await db.execute(
             update(PurchaseLine)
-            .where(PurchaseLine.id.in_(left), ~PurchaseLine.flags.overlap([LEFT_WAITING]))
+            .where(
+                PurchaseLine.id.in_(left),
+                PurchaseLine.resolution == "unmatched",
+                ~PurchaseLine.flags.overlap([LEFT_WAITING]),
+            )
             .values(flags=func.array_append(PurchaseLine.flags, LEFT_WAITING))
             .execution_options(synchronize_session=False)
         )
