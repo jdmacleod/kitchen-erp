@@ -507,6 +507,9 @@ class CostLineOut(ApiModel):
     # Costed from what its ingredient is made from (#524, ``bridge_kind`` made_from):
     # quantity and price are then of that ingredient, in pieces of it.
     made_from: MadeFromOut | None = None
+    # The kind of the line's ingredient whose product priced it, by name, when no
+    # product of its own could (#525): bourbon, for a line that says whiskey.
+    kind_used: str | None = None
     # Costed from a recipe (#526): which, whether it is incomplete, and the basis
     # it was costed under when not the table's ("latest" for a kitchen or offers).
     source_recipe: RecipeLink | None = None

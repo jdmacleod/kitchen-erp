@@ -57,6 +57,10 @@ class StandardEntry(BaseModel):
     spellings: tuple[str, ...] = ()
     measures: tuple[StandardMeasure, ...] = ()
     note: str | None = None
+    # The entry it is a kind of (#525): Tidy the catalog offers the link when the
+    # household has both. One level, and only where a recipe naming the parent is
+    # well served by this: never almond butter for butter.
+    parent: str | None = None
 
     @field_validator("key")
     @classmethod
@@ -76,6 +80,22 @@ class StandardList(BaseModel):
 
 class StandardListError(ValueError):
     pass
+
+
+def _parent_problems(entries: tuple[StandardEntry, ...]) -> list[str]:
+    by = {e.key: e for e in entries}
+    problems = []
+    for e in entries:
+        if e.parent is None:
+            continue
+        parent = by.get(e.parent)
+        if parent is None:
+            problems.append(f"{e.key}: its parent {e.parent} is not an entry")
+        elif parent.parent is not None or parent is e:
+            problems.append(f"{e.key}: its parent {e.parent} is a kind of another entry")
+        elif parent.unit != e.unit:
+            problems.append(f"{e.key}: its parent {e.parent} is measured in {parent.unit}")
+    return problems
 
 
 def validate(entries: tuple[StandardEntry, ...]) -> None:  # noqa: C901
@@ -109,6 +129,7 @@ def validate(entries: tuple[StandardEntry, ...]) -> None:  # noqa: C901
             elif norm in spellings and spellings[norm] != e.key:
                 problems.append(f"{e.key}: the spelling “{text}” is also {spellings[norm]}'s")
             spellings[norm] = e.key
+    problems.extend(_parent_problems(entries))
     if [e.key for e in entries] != sorted(e.key for e in entries):
         problems.append("entries are not sorted by key")
     if problems:

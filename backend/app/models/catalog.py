@@ -69,6 +69,9 @@ class Ingredient(UUIDPrimaryKey, Timestamped, Base):
             " AND made_from_qty IS NOT NULL AND made_from_qty > 0 AND made_from_unit IS NOT NULL)",
             name="ck_ingredient_made_from",
         ),
+        CheckConstraint(
+            "parent_id IS NULL OR parent_id <> id", name="ck_ingredient_parent_not_itself"
+        ),
     )
 
     name: Mapped[str] = mapped_column(String(200), nullable=False)
@@ -108,6 +111,11 @@ class Ingredient(UUIDPrimaryKey, Timestamped, Base):
     # that no product price covers costs from that recipe instead.
     made_by_recipe_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("recipe.id", ondelete="SET NULL"), index=True
+    )
+    # The ingredient it is a kind of (#525): bourbon's is whiskey. Its products price a
+    # line on the parent that the parent's own don't. One level: a parent has none.
+    parent_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("ingredient.id", ondelete="SET NULL"), index=True
     )
     # One of another ingredient gives this much of it: 1 lime gives 30 ml (#524). A line
     # on it with no price of its own costs from that ingredient's.

@@ -65,8 +65,8 @@ async def set_pin(
 ) -> Recipe:
     """Pin the recipe's lines with this name to a product that fulfils their ingredient.
 
-    Fulfilment is flat (07, "Hierarchy stays flat"): the product's ingredient,
-    after following ``merged_into``, must be the line's. The pin stores the
+    The product's ingredient, after following ``merged_into``, must be the line's or a
+    kind of it (07, "Kinds of an ingredient"; #525). The pin stores the
     surviving product when a merged one is named.
     """
     recipe = await _recipe(db, recipe_id)
@@ -95,7 +95,7 @@ async def set_pin(
         )
     product = await _survivor_product(db, product_id)
     ingredient = await _survivor_ingredient(db, product.ingredient_id)
-    if ingredient is None or ingredient.id not in resolved:
+    if ingredient is None or not {ingredient.id, ingredient.parent_id} & resolved:
         line_ingredient = await db.get(Ingredient, next(iter(resolved)))
         raise ApiError(
             409,

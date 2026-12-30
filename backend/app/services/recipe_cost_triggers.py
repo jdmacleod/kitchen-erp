@@ -61,7 +61,13 @@ from app.models import (
     RecipeIngredient,
     RecipePin,
 )
-from app.services import made_from, recipe_alternatives, recipe_cost_sources, recipe_costing
+from app.services import (
+    ingredient_parent,
+    made_from,
+    recipe_alternatives,
+    recipe_cost_sources,
+    recipe_costing,
+)
 from app.services.recipe_cost_sources import RecipeGraph
 
 log = get_logger(__name__)
@@ -177,10 +183,12 @@ async def _recipes_for_ingredients(
     """Recipes with a line resolved to one of the ingredients, or to an ingredient
     merged into one of them (a merge repoints lines, but a stale pointer costs
     nothing to cover), or naming one as an alternative in its note (#434). An
-    ingredient made from one of them counts as it: juice follows the fruit (#524)."""
+    ingredient made from one of them counts as it: juice follows the fruit (#524).
+    So does what one of them is a kind of: whiskey follows bourbon (#525)."""
     ids = {i for i in ingredient_ids if i is not None}
     if not ids:
         return set()
+    ids |= await ingredient_parent.parents_of(db, ids)
     ids |= await made_from.made_of(db, ids)
     merged = select(Ingredient.id).where(Ingredient.merged_into.in_(ids))
     rows = await db.execute(
@@ -351,13 +359,18 @@ async def after_lines_settled(
 
 
 async def after_ingredient_bridge_changed(
-    db: AsyncSession, ingredient_id: uuid.UUID, *, commit: bool = False
+    db: AsyncSession,
+    ingredient_id: uuid.UUID,
+    *,
+    also: uuid.UUID | None = None,
+    commit: bool = False,
 ) -> RecomputeResult:
     """A density, named measure or canonical unit of the ingredient changed
-    (criterion 25): every recipe with a line of it, and no other."""
+    (criterion 25): every recipe with a line of it, and no other. ``also`` is an
+    ingredient it was a kind of until now (#525)."""
 
     async def find() -> set[uuid.UUID]:
-        return await _recipes_for_ingredients(db, [ingredient_id])
+        return await _recipes_for_ingredients(db, [i for i in (ingredient_id, also) if i])
 
     return await _guarded(db, "ingredient_bridge", find, commit=commit)
 

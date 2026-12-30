@@ -352,6 +352,7 @@ The most important detail page; search results and inbox items land here most of
   - Prices that can't be compared yet sort last. They show the pack price and "Can't compare yet · add density", which links to the bridge editor (G8).
   - A link to Compare prices.
 - **Made from** (issue 524; right column, under "Made by recipe", shown with Cook): "Say what it's made from" opens a small form in place: the ingredient, "1 lime gives" with an amount and a unit, and Save. Set, it reads "lime · 1 lime gives 30 ml" with a squash "estimate" badge until Confirm, then Change and Remove. The Notice says how many recipes were recomputed.
+- **A kind of** (issue 525; right column, under "Made from", shown with Cook): "Say what it's a kind of" opens an ingredient picker in place. Set, it links the parent, says when recipes naming the parent use this ingredient's prices, and offers Change and Remove. An ingredient that has kinds lists them under "Kinds of whiskey" instead, with no button, since there is one level.
 - **Right column:** Products as pill links, then the "Used in" recipes card once Cook is built (Phase 3 review, 2026-10-09; laid out under Cook above). With no recipe using the ingredient the card is omitted, not shown empty.
 - **Empty:** "No prices yet" with Log shelf price.
 - **Merge and link (#211):** the header's secondary actions are "Merge into…", "Link to standard name" (only while the ingredient isn't linked) and Deactivate or Activate; below 1024px they share one "More actions" sheet, as on the product page. Edit details and Log shelf price stay in the header.
@@ -723,7 +724,8 @@ These phone screens are also the design brief for the Phase 6 native capture app
 - categories: an ingredient without one, or one that looks misfiled;
 - ingredient names;
 - product names that repeat the brand or the pack;
-- brands and kinds.
+- brands and kinds;
+- an ingredient that is a kind of a broader one, to link, one at a time (issue 525).
 
 Each row shows the subject (linked), before → after, and why, with **Accept** and **Skip**. A group shows 25 rows at a time, with "Show more" and **Accept these N** for the rows on screen. A category row has a picker prefilled with the guess (#370); a category nothing could guess has no Accept until one is chosen. Accepting calls the existing services: ingredient update, merge, preferred USDA reference, product update. Nothing changes on loading the page. A skip is stored by key (`cleanup_skip`, migration 0056). The key carries what the suggestion proposes, so a skip lasts until the data changes.
 

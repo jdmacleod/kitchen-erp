@@ -4,8 +4,8 @@ A decision on the resolve page settles a waiting name. This changes one already
 settled: the name's spelling goes to the chosen ingredient and every recipe line
 with that name follows, as do its plurals, which resolve through it. Nothing is
 merged, and products, prices and the ingredient's other spellings stay where they
-are. A pin on a moved line is removed unless its product is of the new ingredient,
-since a pin must fulfil its line.
+are. A pin on a moved line is removed unless its product is of the new ingredient or a
+kind of it, since a pin must fulfil its line.
 
 An ingredient's own name can't move: it would still name that ingredient. A name
 that is also another ingredient's own name moves only there.
@@ -25,7 +25,12 @@ from app.models import Ingredient, IngredientAlias, Product, Recipe, RecipeIngre
 from app.schemas.catalog import IngredientSummary
 from app.schemas.recipe_names import NameMoveIn, NameMoveOut, NameUseOut
 from app.schemas.recipes import ResolveRecipe
-from app.services import recipe_alternatives, recipe_cost_triggers, recipe_resolution
+from app.services import (
+    ingredient_parent,
+    recipe_alternatives,
+    recipe_cost_triggers,
+    recipe_resolution,
+)
 from app.services.catalog import IngredientIndex, ingredient_index
 
 _SETTLED = RecipeIngredient.resolution.in_(("alias", "manual"))
@@ -163,7 +168,11 @@ async def move(db: AsyncSession, payload: NameMoveIn) -> NameMoveOut:
         delete(RecipePin)
         .where(
             use.pins,
-            RecipePin.product_id.in_(select(Product.id).where(Product.ingredient_id != target.id)),
+            RecipePin.product_id.in_(
+                select(Product.id).where(
+                    Product.ingredient_id.not_in(ingredient_parent.fulfils(target.id))
+                )
+            ),
         )
         .returning(RecipePin.id)
         .execution_options(synchronize_session=False)

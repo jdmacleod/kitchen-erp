@@ -108,6 +108,8 @@ export interface CostLine {
   hint?: CostLineHint | null;
   /** The alternative in the note that priced the line, when its ingredient has no price (issue 434). */
   alternative?: string | null;
+  /** The kind of its ingredient that priced the line, when it has no price of its own (issue 525). */
+  kind_used?: string | null;
   /** Costed from what its ingredient is made from: quantity and price are that one's (issue 524). */
   made_from?: MadeFrom | null;
   /** Costed from a recipe (issue 526): which, whether it is incomplete, and under which basis. */

@@ -352,6 +352,7 @@ ingredients:
     perishability: fresh
     keep: {room: null, fridge: 5, freezer: null}
     unit: g
+    parent: spinach
     fdc: 1999632
   - key: bacon
     name: "bacon"
@@ -704,6 +705,7 @@ ingredients:
     perishability: shelf_stable
     keep: {room: 365, fridge: null, freezer: null}
     unit: ml
+    parent: whiskey
     spellings: ["bourbon whiskey"]
     note: "USDA's one whiskey record is whiskey's, and no two entries share a reference."
   - key: brandy
@@ -1508,6 +1510,7 @@ ingredients:
     perishability: shelf_stable
     keep: {room: 365, fridge: null, freezer: null}
     unit: ml
+    parent: brandy
     note: "USDA has no plain record for it; brandy has no reference either."
   - key: cola
     name: "cola"
@@ -1761,6 +1764,7 @@ ingredients:
     perishability: fresh
     keep: {room: null, fridge: 2, freezer: 300}
     unit: g
+    parent: mushroom
     fdc: 168434
     spellings: ["cremini", "crimini mushrooms", "baby bella mushrooms"]
   - key: crispbread
@@ -1858,6 +1862,7 @@ ingredients:
     perishability: shelf_stable
     keep: {room: 365, fridge: null, freezer: null}
     unit: ml
+    parent: rum
     spellings: ["aged rum", "gold rum", "jamaican rum"]
     note: "USDA's one rum record is rum's, and no two entries share a reference."
   - key: dark-soy-sauce
@@ -2305,6 +2310,7 @@ ingredients:
     perishability: shelf_months
     keep: {room: 180, fridge: null, freezer: null}
     unit: ml
+    parent: olive-oil
     fdc: 748608
     spellings: ["evoo"]
   - key: falernum
@@ -2377,6 +2383,7 @@ ingredients:
     perishability: refrigerated
     keep: {room: 30, fridge: 7, freezer: null}
     unit: g
+    parent: potato
     spellings: ["fingerlings"]
     note: "USDA has no plain record for it; add a reference in review if one fits."
   - key: fish-balls
@@ -3390,6 +3397,7 @@ ingredients:
     perishability: shelf_stable
     keep: {room: 365, fridge: null, freezer: null}
     unit: ml
+    parent: whiskey
     spellings: ["peated scotch", "islay whisky"]
     note: "USDA's one whiskey record is whiskey's, and no two entries share a reference."
   - key: italian-bread
@@ -4215,6 +4223,7 @@ ingredients:
     perishability: shelf_stable
     keep: {room: 365, fridge: null, freezer: null}
     unit: ml
+    parent: orange-liqueur
     spellings: ["dry curaçao", "curaçao", "curaçao orange liqueur"]
     note: "USDA has no plain record for it; add a reference in review if one fits."
   - key: orange-extract
@@ -4265,6 +4274,7 @@ ingredients:
     perishability: shelf_stable
     keep: {room: 365, fridge: null, freezer: null}
     unit: ml
+    parent: rum
     spellings: ["151 rum"]
     note: "USDA's one rum record is rum's, and no two entries share a reference."
   - key: oxtail
@@ -4288,6 +4298,7 @@ ingredients:
     perishability: fresh
     keep: {room: null, fridge: 2, freezer: 300}
     unit: g
+    parent: mushroom
     fdc: 168580
   - key: oyster-sauce
     name: "oyster sauce"
@@ -4800,6 +4811,7 @@ ingredients:
     perishability: fresh
     keep: {room: null, fridge: 2, freezer: 300}
     unit: g
+    parent: mushroom
     fdc: 169255
     spellings: ["portobello", "portabella mushrooms"]
   - key: potato
@@ -4889,6 +4901,7 @@ ingredients:
     perishability: shelf_stable
     keep: {room: 365, fridge: 3, freezer: null}
     unit: ml
+    parent: sparkling-wine
     spellings: ["prosecco sparkling wine"]
     note: "USDA has no plain record for it; add a reference in review if one fits."
   - key: provolone
@@ -5060,6 +5073,7 @@ ingredients:
     perishability: refrigerated
     keep: {room: null, fridge: 7, freezer: 300}
     unit: g
+    parent: cabbage
     fdc: 169977
     spellings: ["purple cabbage"]
   - key: red-chili
@@ -5083,6 +5097,7 @@ ingredients:
     perishability: refrigerated
     keep: {room: 14, fridge: 60, freezer: 300}
     unit: g
+    parent: onion
     fdc: 790577
     spellings: ["purple onion"]
   - key: red-pepper-flakes
@@ -5099,6 +5114,7 @@ ingredients:
     perishability: refrigerated
     keep: {room: 30, fridge: 7, freezer: null}
     unit: g
+    parent: potato
     fdc: 2346402
   - key: red-wine
     name: "red wine"
@@ -5143,6 +5159,7 @@ ingredients:
     perishability: shelf_stable
     keep: {room: 365, fridge: null, freezer: null}
     unit: ml
+    parent: rum
     spellings: ["agricole rum"]
     note: "USDA's one rum record is rum's, and no two entries share a reference."
   - key: ribeye-steak
@@ -5269,6 +5286,7 @@ ingredients:
     perishability: refrigerated
     keep: {room: 30, fridge: 7, freezer: null}
     unit: g
+    parent: potato
     fdc: 2346401
     spellings: ["idaho potato", "baking potato"]
   - key: rutabaga
@@ -5300,6 +5318,7 @@ ingredients:
     perishability: shelf_stable
     keep: {room: 365, fridge: null, freezer: null}
     unit: ml
+    parent: whiskey
     spellings: ["rye whisky"]
     note: "USDA's one whiskey record is whiskey's, and no two entries share a reference."
   - key: safflower-oil
@@ -5428,6 +5447,7 @@ ingredients:
     perishability: refrigerated
     keep: {room: null, fridge: 7, freezer: 300}
     unit: g
+    parent: cabbage
     fdc: 170388
   - key: sazon-seasoning
     name: "sazón seasoning"
@@ -5459,6 +5479,7 @@ ingredients:
     perishability: shelf_stable
     keep: {room: 365, fridge: null, freezer: null}
     unit: ml
+    parent: whiskey
     spellings: ["scotch", "blended scotch", "scotch whiskey"]
     note: "USDA's one whiskey record is whiskey's, and no two entries share a reference."
   - key: sea-bass
@@ -5575,6 +5596,7 @@ ingredients:
     perishability: fresh
     keep: {room: null, fridge: 2, freezer: 300}
     unit: g
+    parent: mushroom
     fdc: 169242
     spellings: ["shiitake"]
   - key: shishito-peppers
@@ -6535,6 +6557,7 @@ ingredients:
     perishability: refrigerated
     keep: {room: 14, fridge: 60, freezer: 300}
     unit: g
+    parent: onion
     fdc: 1104962
   - key: white-pepper
     name: "white pepper"
@@ -6673,6 +6696,7 @@ ingredients:
     perishability: refrigerated
     keep: {room: 14, fridge: 60, freezer: 300}
     unit: g
+    parent: onion
     fdc: 790646
   - key: yellow-squash
     name: "yellow squash"
