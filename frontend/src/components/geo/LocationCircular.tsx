@@ -30,10 +30,19 @@ function mechanismLabel(m: Mechanism): string {
   return MECHANISMS.find((x) => x.value === m)?.label ?? m;
 }
 
-function storeIds(ref: Record<string, string>): string {
+/**
+ * A store id names a shop; a token proves who is asking. Both live in
+ * `store_ref`, which is free-form, so the key is the only thing that says which
+ * a value is.
+ */
+const CREDENTIAL_KEY = /token|secret|password|passwd|\bkey\b|auth|credential/i;
+const MASK = "\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022";
+
+/** `store_ref` as the form's lines, with any credential hidden behind MASK. */
+function storeRefLines(ref: Record<string, string>): string {
   return Object.entries(ref)
-    .map(([k, v]) => `${k} ${v}`)
-    .join(", ");
+    .map(([k, v]) => `${k}: ${CREDENTIAL_KEY.test(k) ? MASK : v}`)
+    .join("\n");
 }
 
 /** "Week of Nov 4, 2026: 312 offers · 23 relevant", or why it wasn't read. */
@@ -103,12 +112,13 @@ function CircularDetails({
   const check = useCheckCircular(id);
   const { source, runs, checking } = circular;
   const error = patch.error ?? check.error;
-  const ids = Object.keys(source.store_ref).length > 0 ? ` · ${storeIds(source.store_ref)}` : "";
   return (
     <div className="flex flex-col gap-2">
+      {/* The mechanism and the day only. The adapter and the store ids are
+          configuration, and store_ref can hold an access token, so they stay
+          behind Edit circular rather than being printed on the page. */}
       <p className={hintClass}>
-        {mechanismLabel(source.mechanism)} · {source.adapter}
-        {ids} · new each {WEEKDAYS[source.publish_weekday - 1]}
+        {mechanismLabel(source.mechanism)} · new each {WEEKDAYS[source.publish_weekday - 1]}
       </p>
       {source.paused_until && new Date(source.paused_until) > new Date() ? (
         <p className="text-xs text-amber-800 dark:text-amber-300">
@@ -180,9 +190,7 @@ function CircularForm({
   const [form, setForm] = useState({
     mechanism: source?.mechanism ?? "hosted_circular",
     adapter: source?.adapter ?? "",
-    store_ref: Object.entries(source?.store_ref ?? {})
-      .map(([k, v]) => `${k}: ${v}`)
-      .join("\n"),
+    store_ref: storeRefLines(source?.store_ref ?? {}),
     publish_weekday: String(source?.publish_weekday ?? 3),
   });
   const [invalid, setInvalid] = useState<string | null>(null);
@@ -198,6 +206,12 @@ function CircularForm({
     if (storeRef === null) {
       setInvalid('Write each store id as "name: value", one per line.');
       return;
+    }
+    // A value still showing the mask was never edited: keep what is stored
+    // rather than writing bullets over the credential.
+    for (const [k, v] of Object.entries(storeRef)) {
+      const kept = source?.store_ref[k];
+      if (v === MASK && kept !== undefined) storeRef[k] = kept;
     }
     setInvalid(null);
     save.mutate(
@@ -256,7 +270,11 @@ function CircularForm({
           label="Store ids"
           value={form.store_ref}
           onChange={(e) => setForm((f) => ({ ...f, store_ref: e.target.value }))}
-          hint={'One per line, as "name: value". They stay in this household\'s data.'}
+          hint={
+            'One per line, as "name: value". A token is shown as ' +
+            MASK +
+            " until you replace it. They stay in this household's data."
+          }
         />
       </div>
       <div className="flex gap-2">
