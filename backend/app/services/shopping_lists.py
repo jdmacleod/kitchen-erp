@@ -42,7 +42,7 @@ from app.schemas.plan import (
     UserBrief,
 )
 from app.services.recipe_cost_lines import convert_line, from_unit_of
-from app.services.recipe_expand import list_lines
+from app.services.recipe_expand import list_lines, survivor
 from app.services.units import load_units
 from app.units import ConversionContext, ConversionFailure, Measure
 from app.units.table import Unit
@@ -404,19 +404,6 @@ async def uncheck(db: AsyncSession, item: ShoppingListItem) -> ShoppingListItem:
 # --- from a recipe --------------------------------------------------------------------------
 
 
-async def _survivor(db: AsyncSession, ingredient_id: uuid.UUID) -> Ingredient | None:
-    """The ingredient a line resolves to today, following merges (as costing does)."""
-    stmt = select(Ingredient).options(selectinload(Ingredient.measures))
-    ingredient = (await db.execute(stmt.where(Ingredient.id == ingredient_id))).scalar_one_or_none()
-    for _ in range(8):
-        if ingredient is None or ingredient.merged_into is None:
-            break
-        ingredient = (
-            await db.execute(stmt.where(Ingredient.id == ingredient.merged_into))
-        ).scalar_one_or_none()
-    return ingredient
-
-
 def _context(ingredient: Ingredient, units: Mapping[str, Unit]) -> ConversionContext:
     return ConversionContext(
         canonical_unit=ingredient.canonical_unit,
@@ -551,7 +538,7 @@ async def add_from_recipe(  # noqa: C901
         line = found.line
         product = await db.get(Product, found.pin) if found.pin is not None else None
         ingredient_id = line.ingredient_id or (product.ingredient_id if product else None)
-        ingredient = await _survivor(db, ingredient_id) if ingredient_id else None
+        ingredient = await survivor(db, ingredient_id) if ingredient_id else None
         if ingredient is None:
             skipped.append(SkippedLine(raw_name=line.raw_name, reason="unmatched"))
             continue
