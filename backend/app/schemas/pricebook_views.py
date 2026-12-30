@@ -171,6 +171,8 @@ class CompareIn(ApiModel):
 
 class CompareCell(ApiModel):
     product_id: uuid.UUID
+    # The kind of the row's ingredient the product is of, when it isn't of it (#525).
+    kind_name: str | None = None
     product_name: str
     brand: str | None
     # A store's own brand (16, 2R-3): its tier and family; false for national or unknown.
