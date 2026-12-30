@@ -1,4 +1,5 @@
-"""Queued lines that print a product's code, resolved when it gains the code (2G with 2M)."""
+"""Queued lines resolved by what was learned after they were committed: a product's code
+(2G with 2M), or their own exact wording (2D, #589)."""
 
 from __future__ import annotations
 
@@ -8,9 +9,17 @@ from typing import Any
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import AppUser, ProductIdentifier, Purchase, PurchaseLine
+from app.ingest.lines import LEFT_WAITING, ZERO_ROW_FLAGS
+from app.models import (
+    AppUser,
+    ProductIdentifier,
+    Purchase,
+    PurchaseLine,
+    ReceiptAlias,
+)
+from app.models.geo import VendorLocation
 from app.services.purchases import get_purchase
-from app.services.resolution import code_rung, commit_purchase
+from app.services.resolution import code_rung, commit_purchase, take_alias
 
 
 async def match_waiting(
@@ -90,11 +99,94 @@ async def match_waiting(
     return resolved
 
 
-async def match_all_waiting(db: AsyncSession, user: AppUser) -> tuple[int, int]:
-    """``match_waiting`` for every product with a code: a catch-up for codes added
-    before lines matched on their own. Returns (lines resolved, products checked)."""
-    products = (await db.execute(select(ProductIdentifier.product_id).distinct())).scalars().all()
+async def match_wording(
+    db: AsyncSession, user: AppUser | None = None, *, committed: Purchase | None = None
+) -> int:
+    """Resolve queued lines whose exact wording a person has confirmed at their vendor.
+
+    A line is read against the learned wording once, when its receipt is. One read
+    before the wording was learned, or before a normalizer migration gave both the same
+    key, would otherwise wait for a person to give the same answer again. Each gets the
+    rungs a new receipt gets, code first, and its price is dated by its purchase and
+    entered by ``user``, or by whoever entered the purchase when nobody is there.
+
+    ``committed`` looks only at the wording of that purchase's lines, for the moment it
+    is committed. Similar wording never resolves a line. Returns how many resolved.
+    """
+    query = (
+        select(PurchaseLine.id, PurchaseLine.purchase_id, ReceiptAlias.id)
+        .join(Purchase, Purchase.id == PurchaseLine.purchase_id)
+        .join(VendorLocation, VendorLocation.id == Purchase.vendor_location_id)
+        .join(
+            ReceiptAlias,
+            (ReceiptAlias.vendor_id == VendorLocation.vendor_id)
+            & (ReceiptAlias.raw_text_norm == PurchaseLine.raw_text_norm),
+        )
+        .where(
+            Purchase.status == "committed",
+            PurchaseLine.line_kind == "item",
+            PurchaseLine.resolution == "unmatched",
+            PurchaseLine.removed_at.is_(None),
+            ~PurchaseLine.flags.overlap([*ZERO_ROW_FLAGS, LEFT_WAITING]),
+            ReceiptAlias.confirmed_count >= 1,
+        )
+        .order_by(Purchase.purchased_at, PurchaseLine.purchase_id)
+    )
+    if committed is not None:
+        if committed.vendor_location is None:
+            return 0
+        norms = {ln.raw_text_norm for ln in committed.lines if ln.raw_text_norm}
+        query = query.where(
+            ReceiptAlias.vendor_id == committed.vendor_location.vendor_id,
+            ReceiptAlias.raw_text_norm.in_(norms),
+        )
+    waiting: dict[uuid.UUID, dict[uuid.UUID, uuid.UUID]] = {}
+    for line_id, purchase_id, alias_id in (await db.execute(query)).all():
+        waiting.setdefault(purchase_id, {})[line_id] = alias_id
     resolved = 0
+    for purchase_id, aliases in waiting.items():
+        resolved += await _match_purchase(db, user, purchase_id, aliases)
+    return resolved
+
+
+async def _match_purchase(
+    db: AsyncSession,
+    user: AppUser | None,
+    purchase_id: uuid.UUID,
+    aliases: dict[uuid.UUID, uuid.UUID],
+) -> int:
+    """One purchase's lines, by line id, under its lock and in one transaction: a line
+    answered, or a purchase reopened, since they were listed is left as it is."""
+    purchase = await get_purchase(db, purchase_id, lock=True)
+    resolved = 0
+    if purchase.status == "committed" and purchase.vendor_location is not None:
+        for line in purchase.lines:
+            alias_id = aliases.get(line.id)
+            if alias_id is None or line.resolution != "unmatched":
+                continue
+            record: dict[str, Any] = {"rung": None}
+            await code_rung(db, line, purchase.vendor_location.vendor_id, record)
+            if record["rung"] is None:
+                alias = await db.get(ReceiptAlias, alias_id, populate_existing=True)
+                if alias is None or alias.raw_text_norm != line.raw_text_norm:
+                    continue
+                await take_alias(db, line, alias, record)
+            resolved += record["rung"] is not None
+    if not resolved:
+        await db.commit()  # nothing to write: only the lock to let go
+        return 0
+    by = user or await db.get(AppUser, purchase.entered_by)
+    assert by is not None  # the foreign key  # noqa: S101
+    await commit_purchase(db, by, purchase_id)
+    return resolved
+
+
+async def match_all_waiting(db: AsyncSession, user: AppUser) -> tuple[int, int]:
+    """``match_wording`` over every waiting line, then ``match_waiting`` for every product
+    with a code: a catch-up for what was learned before lines matched on their own.
+    Returns (lines resolved, products checked)."""
+    products = (await db.execute(select(ProductIdentifier.product_id).distinct())).scalars().all()
+    resolved = await match_wording(db, user)
     for product_id in products:
         resolved += await match_waiting(db, user, product_id)
     return resolved, len(products)

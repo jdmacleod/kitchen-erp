@@ -312,6 +312,8 @@ class PurchaseOut(ApiModel):
     # null in lists, which never show them. Null on a voided purchase.
     removal: RemovalOut | None = None
     removed_line_count: int | None = None
+    # After a commit or an answer: lines that waited in To identify and now match (#589).
+    also_matched: int | None = None
     # On a single receipt purchase that is not voided; null otherwise (04, 2S).
     reread: RereadState | None = None
     # What its kitchen supply lines come to, less their savings (2T); null with none.

@@ -416,11 +416,13 @@ function LineRow({
       </td>
       <td className="py-2 pr-3">
         <span className="flex flex-wrap gap-1">
-          {line.flags.map((f) => (
-            <Badge key={f} tone="warn">
-              {f.replaceAll("_", " ")}
-            </Badge>
-          ))}
+          {line.flags
+            .filter((f) => f !== "left_waiting")
+            .map((f) => (
+              <Badge key={f} tone="warn">
+                {f.replaceAll("_", " ")}
+              </Badge>
+            ))}
         </span>
       </td>
       <td className="py-2">

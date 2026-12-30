@@ -23,6 +23,7 @@ from app.catalog import receipt_codes
 from app.core.config import get_settings
 from app.core.errors import ApiError
 from app.core.logging import get_logger
+from app.ingest.lines import LEFT_WAITING
 from app.models import (
     AppUser,
     IngestJob,
@@ -443,6 +444,39 @@ async def shortlist_suggestions(
     return suggestions
 
 
+async def take_alias(
+    db: AsyncSession, line: PurchaseLine, alias: ReceiptAlias, record: dict[str, Any]
+) -> bool:
+    """Rung 2: resolve the line as a person confirmed its exact wording. False when
+    nobody has confirmed it, and the line is untouched."""
+    if alias.confirmed_count < 1:
+        return False
+    alias.last_seen_at = datetime.now(UTC)
+    if alias.disposition in ("ignore", "supply"):  # never a product or a price
+        line.product_id = None
+        line.resolution = "ignored" if alias.disposition == "ignore" else "supply"
+        line.supply_category = alias.supply_category
+        line.resolved_by = None
+        line.suggestions = []
+        record["rung"] = "alias"
+        return True
+    product = await db.get(Product, alias.product_id)
+    if product is None:
+        return False
+    line.product_id = product.id
+    line.resolution = "alias"
+    line.resolved_by = None
+    line.resolution_confidence = Decimal("1")
+    flags = [f for f in line.flags if f != "price_outlier"]
+    if await is_price_outlier(db, product, line.qty, line.unit, line.line_total):
+        flags.append("price_outlier")
+    line.flags = flags
+    line.suggestions = []
+    record["rung"] = "alias"
+    record["price_outlier"] = "price_outlier" in flags
+    return True
+
+
 async def resolve_line(db: AsyncSession, purchase: Purchase, line: PurchaseLine) -> dict[str, Any]:
     """Run the ladder for one item line. Mutates the line; does not commit."""
     vendor_id = purchase.vendor_location.vendor_id if purchase.vendor_location else None
@@ -475,31 +509,9 @@ async def resolve_line(db: AsyncSession, purchase: Purchase, line: PurchaseLine)
             )
         ).scalar_one_or_none()
         if alias is not None:
-            if alias.confirmed_count >= 1:
-                alias.last_seen_at = datetime.now(UTC)
-                if alias.disposition in ("ignore", "supply"):  # never a product or a price
-                    line.product_id = None
-                    line.resolution = "ignored" if alias.disposition == "ignore" else "supply"
-                    line.supply_category = alias.supply_category
-                    line.resolved_by = None
-                    line.suggestions = []
-                    record["rung"] = "alias"
-                    return record
-                product = await db.get(Product, alias.product_id)
-                if product is not None:
-                    line.product_id = product.id
-                    line.resolution = "alias"
-                    line.resolved_by = None
-                    line.resolution_confidence = Decimal("1")
-                    flags = [f for f in line.flags if f != "price_outlier"]
-                    if await is_price_outlier(db, product, line.qty, line.unit, line.line_total):
-                        flags.append("price_outlier")
-                    line.flags = flags
-                    line.suggestions = []
-                    record["rung"] = "alias"
-                    record["price_outlier"] = "price_outlier" in flags
-                    return record
-            else:
+            if await take_alias(db, line, alias, record):
+                return record
+            if alias.confirmed_count < 1:
                 suggestions.append(
                     {
                         "kind": "alias_unconfirmed",
@@ -599,7 +611,7 @@ async def decide_line(
     line.resolved_by = user.id
     line.resolution_confidence = None
     line.suggestions = []
-    line.flags = [f for f in line.flags if f != "price_outlier"]
+    line.flags = [f for f in line.flags if f not in ("price_outlier", LEFT_WAITING)]
     if purchase.vendor_location is not None:
         norm = line.raw_text_norm or normalize_receipt_text(line.raw_text or "")
         line.raw_text_norm = norm
@@ -755,5 +767,6 @@ __all__ = [
     "resolve_line",
     "resolve_purchase",
     "set_ranker",
+    "take_alias",
     "upsert_alias",
 ]
