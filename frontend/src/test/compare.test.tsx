@@ -62,6 +62,26 @@ function baseRoutes() {
 }
 
 describe("comparison matrix", () => {
+  it("names the kind when a vendor has none of the ingredient's own (issue 525)", async () => {
+    const [row] = result.rows;
+    const cell = row.cells[chainVendorId];
+    mockApi({
+      ...baseRoutes(),
+      "POST /price-book/compare": () =>
+        jsonResponse(200, {
+          ...result,
+          rows: [{ ...row, cells: { [chainVendorId]: { ...cell, kind_name: "moon flour" } } }],
+        }),
+    });
+    const user = userEvent.setup();
+    renderApp("/shop/compare");
+    await user.type(await screen.findByRole("combobox", { name: "Add an ingredient" }), "flour");
+    await user.click(await screen.findByRole("option", { name: /all-purpose flour/ }));
+    expect(await screen.findByRole("table", { name: "Price comparison" })).toHaveTextContent(
+      "Millstone All-Purpose Flour · moon flour · 4/5",
+    );
+  });
+
   it("marks the cheapest cell and leaves an unknown cell blank rather than zero", async () => {
     const calls = mockApi(baseRoutes());
     const user = userEvent.setup();
