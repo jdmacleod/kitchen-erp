@@ -179,6 +179,28 @@ async def test_what_cannot_be_recorded_is_named_and_the_rest_go_on(
     assert len(await recorded(owner_conn, barley)) == 1
 
 
+async def test_a_price_the_database_refuses_is_left_out_and_the_rest_go_on(
+    admin_client, admin, market, owner_conn
+):
+    oats, [huge] = await waiting(admin_client, admin, market, "Oats", "2.00", "2.10")
+    barley, [fine] = await waiting(admin_client, admin, market, "Barley", "2.00", "2.20")
+    await owner_conn.execute(
+        "UPDATE ingredient SET canonical_unit = 'each' WHERE id = $1",
+        uuid.UUID(oats["ingredient"]["id"]),
+    )
+    # Two dollars for next to nothing: too large a price for one to be stored.
+    await owner_conn.execute(
+        "UPDATE listing_price_change SET qty = 0.00000001 WHERE id = $1", uuid.UUID(huge)
+    )
+    r = await admin_client.post(f"{URL}/decide", json=body("record", huge, fine, store=market))
+    assert r.status_code == 200, r.text
+    assert r.json()["decided"] == 1
+    assert [(s["id"], s["code"]) for s in r.json()["skipped"]] == [(huge, "not_recordable")]
+    assert await recorded(owner_conn, oats) == []
+    assert await recorded(owner_conn, barley) == [("2.2000", 1)]
+    assert list(await rows(admin_client)) == ["Oats"]  # still waiting for a person
+
+
 async def test_two_requests_at_once_record_each_change_once(
     admin_client, admin, market, owner_conn
 ):

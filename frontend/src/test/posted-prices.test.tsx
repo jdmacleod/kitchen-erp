@@ -179,3 +179,23 @@ describe("posted prices", () => {
     expect(await screen.findByText("Something went wrong.")).toBeInTheDocument();
   });
 });
+
+describe("more posted prices than one request takes", () => {
+  it("sends them in groups and answers as one", async () => {
+    const many = Array.from({ length: 501 }, (_, i) => seen(`oats-${i}`, "3.0900"));
+    let asked = 0;
+    const calls = open(
+      () => (asked >= 2 ? [] : [{ ...oats, changes: many }]),
+      () => {
+        asked += 1;
+        return jsonResponse(200, { decided: asked === 1 ? 500 : 1, skipped: [] });
+      },
+    );
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Record 501 prices" }));
+    expect(await screen.findByTestId("notice")).toHaveTextContent("Recorded 501 prices.");
+    const groups = sent(calls) as { changes: { id: string }[] }[];
+    expect(groups.map((g) => g.changes.length)).toEqual([500, 1]);
+    expect(groups[1].changes[0].id).toBe("oats-500");
+  });
+});

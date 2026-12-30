@@ -5,17 +5,21 @@ in one step (#591). Recording and deciding one stays in app.services.lookups.
 
 from __future__ import annotations
 
+import logging
 import uuid
 from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import select, text
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import ApiError
 from app.models import AppUser, ListingPriceChange, Product, VendorListing
 from app.services import lookups
+
+log = logging.getLogger(__name__)
 
 
 async def pending(db: AsyncSession) -> list[dict[str, Any]]:
@@ -161,15 +165,23 @@ async def decide_many(
                 db, user, change_id, accept=accept, vendor_location_id=stores[change_id]
             )
             out.decided += 1
-        except ApiError as exc:
+        except (ApiError, DBAPIError) as exc:
+            if isinstance(exc, ApiError):
+                code, message = exc.code, exc.message
+            elif exc.connection_invalidated:
+                raise  # the database went away: nothing after this one could be recorded
+            else:
+                # Such as a price too large per unit to store. Only this one is left out.
+                log.warning("posted_prices.not_recorded", extra={"change": str(change_id)})
+                code, message = "not_recordable", "This price can't be stored as it was read."
             await db.rollback()
             await db.refresh(user)
             out.skipped.append(
                 {
                     "id": change_id,
                     "product_name": named.get(change_id),
-                    "code": exc.code,
-                    "message": exc.message,
+                    "code": code,
+                    "message": message,
                 }
             )
     return out

@@ -420,15 +420,34 @@ export function usePriceChangeRows() {
   });
 }
 
-/** Record or reject exactly the changes named: any that arrived since are left waiting. */
+/** How many changes one request decides; the server refuses more than 2,000. */
+const DECIDE_AT_ONCE = 500;
+
+/** Record or reject exactly the changes named: any that arrived since are left waiting.
+ * Sent in groups, one after another, and answered as one. */
 export function useDecidePriceChanges() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (body: {
+    mutationFn: async ({
+      action,
+      changes,
+    }: {
       action: "record" | "reject";
       changes: { id: string; vendor_location_id: string | null }[];
-    }) => api<PriceChangesDecided>("/listing-price-changes/decide", { method: "POST", body }),
-    onSuccess: async () => {
+    }) => {
+      const all: PriceChangesDecided = { decided: 0, skipped: [] };
+      for (let at = 0; at < changes.length; at += DECIDE_AT_ONCE) {
+        const done = await api<PriceChangesDecided>("/listing-price-changes/decide", {
+          method: "POST",
+          body: { action, changes: changes.slice(at, at + DECIDE_AT_ONCE) },
+        });
+        all.decided += done.decided;
+        all.skipped.push(...done.skipped);
+      }
+      return all;
+    },
+    // After a failure too: the groups before it were decided.
+    onSettled: async () => {
       void client.invalidateQueries({ queryKey: inboxKey });
       await client.invalidateQueries({ queryKey: priceChangesKey });
     },
