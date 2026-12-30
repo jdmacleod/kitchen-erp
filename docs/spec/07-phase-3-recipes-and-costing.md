@@ -543,8 +543,8 @@ changes later the link stays and prices nothing until the units agree again.
 
 Nothing is linked without a person: Tidy the catalog offers the pairs the standard
 list names (`03`, 1G). No `COSTING_VERSION` change marks this, since nothing has a
-parent until one is set. Shopping lists, the trip planner and Compare follow the same
-rule in a change of their own.
+parent until one is set. The trip planner and Compare follow the same rule at each
+store (`17`, 4B, Offers; `04`).
 
 ### Lines costed from what the ingredient is made from
 
