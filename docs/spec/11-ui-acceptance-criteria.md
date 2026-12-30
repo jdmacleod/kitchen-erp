@@ -213,7 +213,7 @@ Dormant until the slice named in each criterion is built.
 
 Dormant until the slice named in each criterion is built.
 
-- **UI-10.1** (2Y-1) The page shows its summary, movers, check list, list and footnote on desktop and phone, and its thin, empty, loading and error states.
+- **UI-10.1** (2Y-1) The page shows its summary, movers, check list, list and footnote on desktop and phone, and its thin, nothing-counted, empty, loading and error states. With repeat purchases that are all excluded, the check list and the reasons still show.
 - **UI-10.2** (2Y-1) The words "inflation", "rate" and "index" describe only BLS figures, and no rise or fall is coloured.
 - **UI-10.3** (2Y-2) The source, retrieval date and BLS statement show whenever a CPI figure does. The national and local figures are labelled in words, not by colour.
 - **UI-10.4** (2Y-3) The chart is readable at 390px and in both themes, and its table has the same numbers.

@@ -33,7 +33,12 @@ error. The claim is smaller, and the page must keep it small:
 
 **Purchase of a product.** All the lines for one product on one committed
 purchase, taken together: total price paid over total quantity. Two lines for the
-same yogurt on one receipt are one purchase of it.
+same yogurt on one receipt are one purchase of it. Lines in units that convert
+exactly, such as ounces and pounds, are added in the first line's unit. If the
+lines can't be added exactly, such as peppers by the pound and by the piece, the
+purchase has no single unit price: it keeps its place in the order, and every
+comparison with it, before or after, is counted as "couldn't be compared". The
+page never skips over it to an older purchase.
 
 **Repeat purchase.** A purchase of a product together with the previous purchase
 of the same product, in order of `purchased_at`. The later one is *now* and the
@@ -130,7 +135,8 @@ purchases were left out for this reason, so a wrong call can be seen.
 - `counts`: `more`, `same`, `less`, `check`, `not_compared`, `too_old`, `alcohol`;
 - `total`: `effect`, `cost_last_time` and `percent`, or null with fewer than 30
   counted purchases;
-- `by_store`: the counts and effect for `same_store` and `other_store`;
+- `by_store`: the counts and effect for `same_store` and `other_store`; the
+  effects are null whenever `total` is, since either one could give it away;
 - `coverage`: what the counted purchases cost, as a share of everything spent on
   item lines in the period, unidentified lines included and supplies, ignored
   lines and known alcohol left out;
@@ -159,7 +165,7 @@ The layout, wording and states are in `10`, "Shop: price changes".
 ### Acceptance criteria
 
 - **Y1.** The worked example gives the counts, effects, total and percent shown.
-- **Y2.** Two lines for one product on one purchase make one purchase of it, at total price over total quantity.
+- **Y2.** Two lines for one product on one purchase make one purchase of it, at total price over total quantity. Lines of 1 lb and 8 oz add up; lines in lb and each make every comparison with that purchase `not_compared`, and no older purchase takes its place.
 - **Y3.** Five purchases of a product in the period give four repeat purchases, each paired with the one just before it, whatever order they were entered in.
 - **Y4.** Ounces against pounds are compared exactly. A comparison that needs a density, named measure or pack size is counted in `not_compared` and in no total.
 - **Y5.** Ratios of exactly 0.98 and 1.02 are "about the same"; exactly 0.5 and 2 are counted; anything beyond is "check" and in no total.
@@ -168,7 +174,7 @@ The layout, wording and states are in `10`, "Shop: price changes".
 - **Y8.** A product merged into another is compared as one product.
 - **Y9.** Alcohol is left out and counted, with a test for each example under "Alcohol".
 - **Y10.** Every counted repeat purchase is in exactly one of `more`, `same` and `less`; the listed effects sum to the total; and `same_store` plus `other_store` equals it (property-tested).
-- **Y11.** With 29 counted purchases `total` is null; with 30 it isn't.
+- **Y11.** With 29 counted purchases `total`, both `by_store` effects and, once 2Y-2 is built, the yardstick are null, while the counts and items still show; with 30 none of them is null for that reason.
 - **Y12.** Correcting a purchase changes the page on the next request.
 - **Y13.** No float anywhere on the path, and money and ratios are strings in the API.
 - **Y14.** The summary answers within 500 ms with 10,000 purchase lines.
@@ -188,7 +194,8 @@ Two lines under the summary:
 
 The first is the **yardstick**. For each counted repeat purchase it takes
 `cost_last_time` × (CPI in the *now* month ÷ CPI in the *last time* month − 1),
-and sums them. Items were last bought at different times, so a single yearly
+and sums them. With fewer than 30 counted purchases it is hidden, like the total
+it stands beside; the published figures still show. Items were last bought at different times, so a single yearly
 percentage would not be a fair comparison; this follows each item's own dates.
 The second is the published figure, for reference.
 

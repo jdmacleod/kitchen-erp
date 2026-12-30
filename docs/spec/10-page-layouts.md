@@ -206,9 +206,12 @@ Approved 2026-12-29 and dormant until 2Y-1 is built. Route `/shop/price-changes`
   over two years ago, 2 alcohol."
 
 **Thin data.** With 1 to 29 counted purchases, the page shows the counts and the
-list, and in place of the total: "Totals appear after 30 repeat purchases. You
-have 12." With none: "Nothing bought twice yet." A failed request is an error,
-never an empty state.
+list, and in place of the total and the store line: "Totals appear after 30 repeat
+purchases. You have 12." When things were bought again but none could be counted:
+"Nothing to total yet", with Prices to check, the list and the footnote still
+shown, so the reasons can be seen and mistakes corrected. "Nothing bought twice
+yet." is only for no repeat purchases at all. A failed request is an error, never
+an empty state.
 
 **Colour.** More and less are both neutral, with a sign and a word. Squash marks
 Prices to check; olive marks a sale price; blue is only for links and controls.
