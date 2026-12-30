@@ -2581,6 +2581,17 @@
             "title": "Is Store Brand",
             "type": "boolean"
           },
+          "kind_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind Name"
+          },
           "location_id": {
             "format": "uuid",
             "title": "Location Id",

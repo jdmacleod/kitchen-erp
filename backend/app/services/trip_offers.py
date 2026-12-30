@@ -12,6 +12,9 @@ and the planner needs one per location.
 
 An ingredient item takes any active product of its ingredient (merges
 followed) of at least ``min_quality``; a product item takes that product only.
+At a store where none of the ingredient's own products can fill the item, the
+products of its kinds can: a bourbon, for whiskey (#525). A product's pack is
+measured by its own ingredient, the item's amounts by the item's.
 Each of the item's (amount, unit) rows converts to the product's canonical unit
 through ``convert`` with the product's context. A product item is one a person
 named, so "1 each" of it is one pack; an ingredient item's "2 each" is two
@@ -59,10 +62,12 @@ _OFFERS_SQL = """
            oa.observed_at, oa.norm_unit_price, oa.norm_unit
     FROM offer_applicable oa
     JOIN product p ON p.id = oa.product_id AND p.active
+    JOIN ingredient i ON i.id = p.ingredient_id
     LEFT JOIN purchase_line pl ON pl.id = oa.purchase_line_id
     LEFT JOIN purchase pu ON pu.id = pl.purchase_id
     WHERE oa.applies_to_location_id = ANY(CAST(:location_ids AS uuid[]))
       AND (p.ingredient_id = ANY(CAST(:ingredient_ids AS uuid[]))
+           OR i.parent_id = ANY(CAST(:ingredient_ids AS uuid[]))
            OR p.id = ANY(CAST(:product_ids AS uuid[])))
       AND oa.norm_unit_price IS NOT NULL
       AND (oa.purchase_line_id IS NULL OR pu.status = 'committed')
@@ -116,7 +121,7 @@ class OfferBook:
 # --- loading ---------------------------------------------------------------------------------
 
 
-async def _survivor(db: AsyncSession, ingredient_id: uuid.UUID) -> Ingredient | None:
+async def survivor(db: AsyncSession, ingredient_id: uuid.UUID) -> Ingredient | None:
     stmt = select(Ingredient).options(selectinload(Ingredient.measures))
     ingredient = (await db.execute(stmt.where(Ingredient.id == ingredient_id))).scalar_one_or_none()
     for _ in range(8):
@@ -229,14 +234,17 @@ def cost_item(
     product: Product,
     unit_price: Decimal,
     units,
+    *,
+    own: Ingredient | None = None,
 ) -> Costed | None:
-    """Packs and cost for an item's amounts with one product, or None (``cant_convert``)."""
+    """Packs and cost for an item's amounts with one product, or None (``cant_convert``).
+    ``own`` is the product's ingredient when it is a kind of the item's (#525)."""
     converted = amounts_in_canonical(pairs, kind, ingredient, product, units)
     if converted is None:
         return None
     canonical, pieces = converted
     pack_qty = packs.pack_canonical_qty(
-        product, _context(ingredient, product, units, keep_pack=True)
+        product, _context(own or ingredient, product, units, keep_pack=True)
     )
     if pack_qty is None:
         if pieces > 0 or not pairs:
@@ -297,7 +305,7 @@ async def offers(  # noqa: C901, PLR0912, PLR0915
         if item.kind == "product" and item.product_id is not None:
             product_ids.add(item.product_id)
         elif item.ingredient_id is not None and item.ingredient_id not in resolved:
-            resolved[item.ingredient_id] = await _survivor(db, item.ingredient_id)
+            resolved[item.ingredient_id] = await survivor(db, item.ingredient_id)
     survivors = {i.id for i in resolved.values() if i is not None}
     prices = await qualifying_prices(db, location_ids, survivors, product_ids)
 
@@ -308,7 +316,7 @@ async def offers(  # noqa: C901, PLR0912, PLR0915
         products = {p.id: p for p in rows}
     for product in products.values():  # a product item's ingredient, for its context
         if product.ingredient_id not in resolved:
-            resolved[product.ingredient_id] = await _survivor(db, product.ingredient_id)
+            resolved[product.ingredient_id] = await survivor(db, product.ingredient_id)
 
     by_location: dict[uuid.UUID, list[Price]] = {}
     for price in prices:
@@ -320,22 +328,23 @@ async def offers(  # noqa: C901, PLR0912, PLR0915
         pairs = [(a.amount, a.unit) for a in item.amounts]
         target = resolved.get(item.ingredient_id) if item.kind == "ingredient" else None
         for location_id in location_ids:
-            best: tuple[tuple[Decimal, Decimal, str], Offer] | None = None
+            best: tuple[tuple[bool, Decimal, Decimal, str], Offer] | None = None
             reason: Reason = "no_offer"
             for price in by_location.get(location_id, ()):
                 product = products.get(price.product_id)
                 if product is None:
                     continue
+                own = resolved.get(product.ingredient_id)
+                if own is None:
+                    continue
                 if item.kind == "ingredient":
-                    if target is None or product.ingredient_id != target.id:
+                    if target is None or target.id not in (own.id, own.parent_id):
                         continue
                     ingredient = target
                 else:
                     if product.id != item.product_id:
                         continue
-                    ingredient = resolved.get(product.ingredient_id)
-                    if ingredient is None:
-                        continue
+                    ingredient = own
                 if not _qualifies(item, product):
                     reason = "quality" if reason == "no_offer" else reason
                     continue
@@ -345,14 +354,16 @@ async def offers(  # noqa: C901, PLR0912, PLR0915
                 if stand_in is not None and stand_in.unit != price.unit:
                     stand_in = None
                 unit_price = stand_in.unit_price if stand_in else price.unit_price
-                costed = cost_item(pairs, item.kind, ingredient, product, unit_price, units)
+                costed = cost_item(
+                    pairs, item.kind, ingredient, product, unit_price, units, own=own
+                )
                 if costed is None:
                     reason = "cant_convert"
                     continue
                 saving = None
                 if stand_in is not None and stand_in.regular is not None:
                     regular = cost_item(
-                        pairs, item.kind, ingredient, product, stand_in.regular, units
+                        pairs, item.kind, ingredient, product, stand_in.regular, units, own=own
                     )
                     if regular is not None:
                         # Signed: a dearer offer takes from the stop's saving.
@@ -372,7 +383,8 @@ async def offers(  # noqa: C901, PLR0912, PLR0915
                     flyer_offer_id=stand_in.offer_id if stand_in else None,
                     saving=saving,
                 )
-                key = (costed.line_cost, unit_price, str(product.id))
+                # The item's own ingredient before a kind of it, whatever they cost.
+                key = (own.id != ingredient.id, costed.line_cost, unit_price, str(product.id))
                 if best is None or key < best[0]:
                     best = (key, offer)
             if best is not None:
