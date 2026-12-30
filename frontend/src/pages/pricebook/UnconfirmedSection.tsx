@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type SyntheticEvent } from "react";
+import { useEffect, useId, useRef, useState, type SyntheticEvent } from "react";
 import { Link } from "react-router";
 import { errorMessage } from "../../api/client";
 import {
@@ -51,6 +51,17 @@ export function UnconfirmedSection({ above }: { above: boolean }) {
   // settled; without it this scroll is undone as they render (see useHashScroll).
   useHashScroll("#unconfirmed", section, list.data !== undefined && above);
 
+  // After a confirmed value leaves, focus the next row's Confirm, so a queue can
+  // be worked through from the keyboard, as Tidy the catalog does. A ref, not
+  // state: nothing renders from it. The effect runs when the list changes, by
+  // which time the row has gone and the remaining buttons are enabled again.
+  const focusNext = useRef<string | null>(null);
+  useEffect(() => {
+    if (focusNext.current === null) return;
+    document.getElementById(`confirm-${focusNext.current}`)?.focus();
+    focusNext.current = null;
+  }, [list.data]);
+
   if (list.isPending) return null;
   if (list.isError) return <Alert tone="error">{errorMessage(list.error)}</Alert>;
   const items = list.data.items;
@@ -98,6 +109,12 @@ export function UnconfirmedSection({ above }: { above: boolean }) {
                 key={`${v.kind}-${v.id}`}
                 value={v}
                 confirmAll={first && count > 1 ? count : 0}
+                onConfirmed={() => {
+                  const at = visible.findIndex((o) => o.kind === v.kind && o.id === v.id);
+                  const next =
+                    at + 1 < visible.length ? visible[at + 1] : at > 0 ? visible[at - 1] : null;
+                  focusNext.current = next ? `${next.kind}-${next.id}` : null;
+                }}
               />
             );
           })}
@@ -141,7 +158,58 @@ function ConfirmAll({ value, count }: { value: UnconfirmedValue; count: number }
   );
 }
 
-function ValueRow({ value, confirmAll }: { value: UnconfirmedValue; confirmAll: number }) {
+/** The in-place editor for one unconfirmed value: the number, then save or cancel. */
+function EditValue({
+  id,
+  value,
+  draft,
+  pending,
+  onDraft,
+  onSubmit,
+  onCancel,
+}: {
+  id: string;
+  value: UnconfirmedValue;
+  draft: string;
+  pending: boolean;
+  onDraft: (v: string) => void;
+  onSubmit: (e: SyntheticEvent) => void;
+  onCancel: () => void;
+}) {
+  return (
+    <form onSubmit={onSubmit} className="flex flex-col gap-2 lg:flex-row lg:items-end">
+      <Field
+        id={`${id}-value`}
+        label={
+          value.kind === "measure"
+            ? `${value.canonical_unit} in 1 ${value.label ?? ""}`
+            : "Density (g/ml)"
+        }
+        inputMode="decimal"
+        value={draft}
+        onChange={(e) => onDraft(e.target.value)}
+      />
+      <div className="grid grid-cols-2 gap-2 lg:flex">
+        <Button type="submit" disabled={pending || !(Number(draft) > 0)}>
+          Save and confirm
+        </Button>
+        <Button variant="ghost" onClick={onCancel}>
+          Cancel
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+function ValueRow({
+  value,
+  confirmAll,
+  onConfirmed,
+}: {
+  value: UnconfirmedValue;
+  confirmAll: number;
+  onConfirmed: () => void;
+}) {
   const id = useId();
   const action = useUnconfirmedAction();
   const notice = useNotice();
@@ -184,33 +252,23 @@ function ValueRow({ value, confirmAll }: { value: UnconfirmedValue; confirmAll: 
         <p className="text-sm text-amber-800 dark:text-amber-300">{value.problem}</p>
       ) : null}
       {editing ? (
-        <form onSubmit={save} className="flex flex-col gap-2 lg:flex-row lg:items-end">
-          <Field
-            id={`${id}-value`}
-            label={
-              value.kind === "measure"
-                ? `${value.canonical_unit} in 1 ${value.label ?? ""}`
-                : "Density (g/ml)"
-            }
-            inputMode="decimal"
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-          />
-          <div className="grid grid-cols-2 gap-2 lg:flex">
-            <Button type="submit" disabled={action.isPending || !(Number(draft) > 0)}>
-              Save and confirm
-            </Button>
-            <Button variant="ghost" onClick={() => setEditing(false)}>
-              Cancel
-            </Button>
-          </div>
-        </form>
+        <EditValue
+          id={id}
+          value={value}
+          draft={draft}
+          pending={action.isPending}
+          onDraft={setDraft}
+          onSubmit={save}
+          onCancel={() => setEditing(false)}
+        />
       ) : (
         <div className="grid grid-cols-3 gap-2 lg:flex">
           <Button
+            id={`confirm-${value.kind}-${value.id}`}
             disabled={action.isPending}
             aria-label={`Confirm ${what}`}
-            onClick={() =>
+            onClick={() => {
+              onConfirmed();
               action.mutate(
                 { target: value, action: "confirm" },
                 {
@@ -219,8 +277,8 @@ function ValueRow({ value, confirmAll }: { value: UnconfirmedValue; confirmAll: 
                       `Confirmed the ${whatText(value).toLowerCase()} for ${value.ingredient_name}.`,
                     ),
                 },
-              )
-            }
+              );
+            }}
           >
             Confirm
           </Button>

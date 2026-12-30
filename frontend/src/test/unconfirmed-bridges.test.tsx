@@ -212,6 +212,32 @@ describe("Confirm all for one ingredient", () => {
   });
 });
 
+describe("working the unconfirmed queue from the keyboard (#593)", () => {
+  it("moves focus to the next row's Confirm once the value has gone", async () => {
+    // Confirm removed the row and focus fell back to the page body, so the next
+    // one had to be found with the mouse — the same fault as Tidy the catalog.
+    const state = { items: [...items] };
+    const user = userEvent.setup();
+    mockApi(
+      routes(state, {
+        [`POST /measures/${measureId}/confirm`]: () => {
+          state.items = state.items.filter((v) => v.id !== measureId);
+          return jsonResponse(200, { confirmed: 1 });
+        },
+      }),
+    );
+    renderApp("/catalog/bridges");
+
+    const rows = await screen.findAllByTestId("unconfirmed-value");
+    expect(rows).toHaveLength(3);
+    await user.click(within(rows[0]).getByRole("button", { name: /^Confirm measure/ }));
+
+    await waitFor(() => expect(screen.getAllByTestId("unconfirmed-value")).toHaveLength(2));
+    const remaining = screen.getAllByTestId("unconfirmed-value");
+    expect(within(remaining[0]).getByRole("button", { name: /^Confirm/ })).toHaveFocus();
+  });
+});
+
 describe("the jump links land on the section they name (#593)", () => {
   it("waits for the sections above before scrolling to #unconfirmed", async () => {
     // Unconfirmed values is the last section; the products list and the USDA

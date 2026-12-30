@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import type { CleanupSuggestion } from "../api/catalogCleanup";
@@ -112,5 +112,46 @@ describe("a product move in Tidy the catalog (issue 525)", () => {
     expect(within(list).getAllByRole("listitem")).toHaveLength(5);
     await user.click(screen.getByRole("button", { name: "Show all 7" }));
     expect(within(list).getAllByRole("listitem")).toHaveLength(7);
+  });
+});
+
+describe("working a queue in Tidy the catalog from the keyboard (#593)", () => {
+  // A second invented bottle, so there is a row left to land on.
+  const second: CleanupSuggestion = {
+    ...move,
+    key: "product_move:0192a1b2-3c4d-7e5f-8a6b-1c2d3e4f7c02:def",
+    subject_id: "0192a1b2-3c4d-7e5f-8a6b-1c2d3e4f7c02",
+    subject: "Quayside Reserve Rye Whiskey",
+    after: "rye",
+    consequences: [],
+    fingerprint: "f2",
+  };
+
+  it("moves focus to the next row's Accept once the change has applied", async () => {
+    // The accepted row leaves the list, and focus fell back to the page body:
+    // the next Accept had to be found with the mouse every time.
+    let items: CleanupSuggestion[] = [move, second];
+    const user = userEvent.setup();
+    mount(
+      (call) => {
+        const key = (call.body as { keys: string[] }).keys[0];
+        items = items.filter((s) => s.key !== key);
+        return applied(call);
+      },
+      () => items,
+    );
+
+    const rows = await screen.findAllByTestId("cleanup-row");
+    expect(rows).toHaveLength(2);
+    await user.click(
+      within(rows[0]).getByRole("button", {
+        name: "Move to bourbon: Harbor Distillers Bourbon Whiskey",
+      }),
+    );
+
+    await waitFor(() => expect(screen.getAllByTestId("cleanup-row")).toHaveLength(1));
+    expect(
+      screen.getByRole("button", { name: "Move to rye: Quayside Reserve Rye Whiskey" }),
+    ).toHaveFocus();
   });
 });
