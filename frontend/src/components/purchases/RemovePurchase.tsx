@@ -11,6 +11,7 @@ import {
 } from "../../api/purchases";
 import { formatDate } from "../../lib/format";
 import { alertTones, Button, focusRing, sectionHeading } from "../ui";
+import { REMOVE_PURCHASE_ID } from "./removePurchaseId";
 
 /**
  * "Remove this purchase", at the foot of the purchase page (#74; spec 10,
@@ -126,6 +127,7 @@ export function RemovePurchase({
         <div className="mt-3">
           <Button
             ref={trigger}
+            id={REMOVE_PURCHASE_ID}
             variant="danger"
             className="w-full lg:w-auto"
             disabled={reading}

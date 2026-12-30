@@ -173,6 +173,8 @@ Behaviour is in 04, 2H; this is what the screens say. The server's `removal` pre
 - A failed read with no purchase shows a tomato secondary "Remove" on its row. It confirms inline: "Remove this receipt? Its photo is deleted.", with Remove and Keep it.
 - Removed receipts don't appear. Uploading one again shows the Notice "This receipt was removed before; it's being read again."
 
+**A receipt already read (#602).** Above a purchase in review that matches another (04, 2H), a squash alert reads "This may be a receipt you already have." with "Another purchase has the same store, date and total. Committing both counts its prices twice." It lists each match as a link by its date and time, with its status and "Not the same receipt" (secondary), which hides that pair for good. "Remove this one…" (secondary) moves to the Remove purchase button at the page's foot, where removal is confirmed as usual. Commit stays as it is. When the check fails, a line says "Couldn't check whether this receipt was already read."
+
 **Price records.** A voided price from a purchase shows "Voided: {reason}" and a link, "Open the purchase". The removal reasons are fixed text ("purchase removed", "line removed") and are not typed, by design.
 
 **Phone (below 1024px).**
