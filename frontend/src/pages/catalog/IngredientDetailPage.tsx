@@ -37,6 +37,7 @@ import {
   MergedInto,
   type IngredientPageMode,
 } from "../../components/catalog/IngredientPageActions";
+import { KindOf } from "../../components/catalog/KindOf";
 import { MadeFrom } from "../../components/catalog/MadeFrom";
 import { TestBench } from "../../components/catalog/TestBench";
 import { YieldSuggestion } from "../../components/catalog/YieldSuggestion";
@@ -325,6 +326,7 @@ function IngredientDetail({ ingredient }: { ingredient: Ingredient }) {
           <div className="flex min-w-0 flex-col gap-6">
             <MadeByRecipe ingredient={ingredient} />
             <MadeFrom ingredient={ingredient} />
+            <KindOf ingredient={ingredient} />
             <IngredientProducts ingredient={ingredient} />
             <UsedInRecipes ingredientId={ingredient.id} />
           </div>

@@ -43,10 +43,11 @@ export function Consequences({ items }: { items: CleanupConsequence[] }) {
   );
 }
 
-/** "Move to bourbon", "Switch to ml", or "Accept". */
+/** "Move to bourbon", "Switch to ml", "Link", or "Accept". */
 export function acceptLabel(s: CleanupSuggestion): string {
   if (s.kind === "product_move") return `Move to ${s.after}`;
   if (s.kind === "unit_mismatch") return `Switch to ${s.after}`;
+  if (s.kind === "ingredient_parent") return "Link";
   return "Accept";
 }
 

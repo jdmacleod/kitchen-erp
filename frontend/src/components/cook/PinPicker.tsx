@@ -6,7 +6,7 @@ import { Combobox } from "../catalog/Combobox";
 
 interface PinPickerProps {
   id: string;
-  /** Only products of the line's ingredient are offered (UI-7.11). */
+  /** Only products of the line's ingredient and its kinds are offered (UI-7.11). */
   ingredientId: string;
   ingredientName: string;
   onPick: (product: ProductListItem) => void;
@@ -17,8 +17,8 @@ interface PinPickerProps {
 
 /**
  * The product typeahead behind "Pin product…": a combobox over `/products`
- * filtered to the line's ingredient, so nothing it offers can be refused for
- * being of another ingredient. Opens with the ingredient's products listed, so
+ * filtered to the line's ingredient and its kinds, so nothing it offers can be
+ * refused for being of another ingredient. Opens with the ingredient's products listed, so
  * ArrowDown and Enter pin without typing (UI-7.12); Escape puts it away.
  */
 export function PinPicker({
@@ -32,7 +32,12 @@ export function PinPicker({
 }: PinPickerProps) {
   const [text, setText] = useState("");
   const debounced = useDebouncedValue(text, 200);
-  const products = useProducts({ ingredientId, q: debounced.trim() || undefined, limit: 10 });
+  const products = useProducts({
+    ingredientId,
+    includeKinds: true,
+    q: debounced.trim() || undefined,
+    limit: 10,
+  });
   const items = products.data?.pages[0]?.items ?? [];
   const settled = debounced === text && !products.isFetching;
   let status: string | undefined;

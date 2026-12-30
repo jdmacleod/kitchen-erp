@@ -47,16 +47,19 @@ _SIX = Decimal("0.000001")
 # 4A, ruling L3): a chain price still counts at the kitchen's branch of the chain.
 # The posted pass (#523, P1) reads offer_applicable_all for listing prices only,
 # under the same scoping; both views report a merged product under its survivor.
+# A product of a kind of an ingredient asked for comes too (#525).
 _QUALIFYING_SQL = """
     SELECT DISTINCT ON (oa.observation_id)
            oa.observation_id, oa.product_id, p.ingredient_id, oa.observed_at,
-           oa.norm_unit_price, oa.norm_unit
+           oa.norm_unit_price, oa.norm_unit, i.parent_id
     FROM {view} oa
     JOIN product p ON p.id = oa.product_id AND p.active
+    JOIN ingredient i ON i.id = p.ingredient_id
     JOIN vendor_location vl ON vl.id = oa.applies_to_location_id
     LEFT JOIN purchase_line pl ON pl.id = oa.purchase_line_id
     LEFT JOIN purchase pu ON pu.id = pl.purchase_id
-    WHERE p.ingredient_id = ANY(CAST(:ids AS uuid[]))
+    WHERE (p.ingredient_id = ANY(CAST(:ids AS uuid[]))
+           OR i.parent_id = ANY(CAST(:ids AS uuid[])))
       AND oa.norm_unit_price IS NOT NULL
       AND (oa.purchase_line_id IS NULL OR pu.status = 'committed')
       AND (CAST(:min_quality AS integer) IS NULL
@@ -80,6 +83,8 @@ class QualifyingPrice:
     observed_at: datetime
     norm_unit_price: Decimal
     norm_unit: str
+    # Of a kind of the ingredient, not of it (#525): bourbon's, for whiskey.
+    of_kind: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -95,6 +100,7 @@ class OfferPrice:
     # One of the offer in the canonical unit: the basket buys these, not the catalog
     # pack; None for a price by weight.
     pack_qty: Decimal | None = None
+    of_kind: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -114,7 +120,8 @@ async def qualifying_prices(
     posted: bool = False,
 ) -> dict[uuid.UUID, list[QualifyingPrice]]:
     """The prices that qualify for the ingredients, by ingredient: real ones, or
-    with ``posted`` the posted (listing) prices alone, under the same scoping."""
+    with ``posted`` the posted (listing) prices alone, under the same scoping. The
+    prices of its kinds' products are listed with its own, marked ``of_kind``."""
     out: dict[uuid.UUID, list[QualifyingPrice]] = {}
     if not ingredient_ids:
         return out
@@ -135,7 +142,10 @@ async def qualifying_prices(
             norm_unit_price=Decimal(str(r["norm_unit_price"])),
             norm_unit=r["norm_unit"],
         )
-        out.setdefault(price.ingredient_id, []).append(price)
+        if price.ingredient_id in ingredient_ids:
+            out.setdefault(price.ingredient_id, []).append(price)
+        if r["parent_id"] in ingredient_ids:
+            out.setdefault(r["parent_id"], []).append(replace(price, of_kind=True))
     return out
 
 
@@ -284,7 +294,7 @@ async def cost_line(
     out.canonical_unit = ingredient.canonical_unit
 
     candidates = _usable(prices, ingredient.canonical_unit, pin_product_id)
-    offer = _best_offer(offers, ingredient.canonical_unit, pin_product_id)
+    offer = _best_offer(offers, ingredient.canonical_unit, pin_product_id, candidates)
     # An offer prices the line in place of any price-book price (the "offers" basis).
     chosen = (
         None
@@ -354,26 +364,36 @@ async def cost_line(
 def _usable(
     prices: list[QualifyingPrice], canonical_unit: str, pin_product_id: uuid.UUID | None
 ) -> list[QualifyingPrice]:
-    """The prices a line can take: in its canonical unit, of the pinned product if any."""
-    return [
+    """The prices a line can take: in its canonical unit, of the pinned product if any;
+    its ingredient's own when there is one, else those of its kinds (#525)."""
+    found = [
         p
         for p in prices
         if p.norm_unit == canonical_unit
         and (pin_product_id is None or p.product_id == pin_product_id)
     ]
+    return [p for p in found if not p.of_kind] or found
 
 
 def _best_offer(
-    offers: list[OfferPrice] | None, canonical_unit: str, pin_product_id: uuid.UUID | None
+    offers: list[OfferPrice] | None,
+    canonical_unit: str,
+    pin_product_id: uuid.UUID | None,
+    prices: list[QualifyingPrice],
 ) -> OfferPrice | None:
     """This week's cheapest offer the line can take (X2): of the pinned product when
-    there is a pin, in the ingredient's canonical unit."""
+    there is a pin, in the ingredient's canonical unit; one of its own before a kind's,
+    and a price of its own (``prices``) before a kind's offer (#525)."""
     usable = [
         o
         for o in offers or ()
         if o.unit == canonical_unit and (pin_product_id is None or o.product_id == pin_product_id)
     ]
-    return min(usable, key=lambda o: (o.unit_price, str(o.offer_id))) if usable else None
+    if any(not p.of_kind for p in prices):
+        usable = [o for o in usable if not o.of_kind]
+    if not usable:
+        return None
+    return min(usable, key=lambda o: (o.of_kind, o.unit_price, str(o.offer_id)))
 
 
 def _price_line(

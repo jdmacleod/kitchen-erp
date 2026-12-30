@@ -60,7 +60,7 @@ Qualifying prices, the price a basis chooses and each line's cost live in
 from __future__ import annotations
 
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from decimal import ROUND_HALF_EVEN, Decimal
 
@@ -218,7 +218,8 @@ async def kitchen_offers(
     db: AsyncSession, home_base_id: uuid.UUID, min_quality: int | None
 ) -> dict[uuid.UUID, list[OfferPrice]]:
     """The offers valid today at the kitchen's stores, by the ingredient of their
-    product: active products only, of at least ``min_quality`` when given."""
+    product, and of what that is a kind of (#525): active products only, of at least
+    ``min_quality`` when given."""
     # Imported here: flyer reads import the catalog, which imports this module.
     from app.services import flyer_reads, flyers
 
@@ -240,6 +241,16 @@ async def kitchen_offers(
             await db.execute(select(Product).where(Product.id.in_({k[0] for k in found})))
         ).scalars()
     }
+    parents = dict(
+        (
+            await db.execute(
+                select(Ingredient.id, Ingredient.parent_id).where(
+                    Ingredient.id.in_({p.ingredient_id for p in products.values()}),
+                    Ingredient.parent_id.is_not(None),
+                )
+            )
+        ).all()
+    )
     out: dict[uuid.UUID, list[OfferPrice]] = {}
     for (product_id, location_id), stand_in in found.items():
         product = products.get(product_id)
@@ -247,17 +258,18 @@ async def kitchen_offers(
             continue
         if min_quality is not None and (product.quality_rating or 0) < min_quality:
             continue
-        out.setdefault(product.ingredient_id, []).append(
-            OfferPrice(
-                product_id=product_id,
-                location_id=location_id,
-                offer_id=stand_in.offer_id,
-                unit_price=stand_in.unit_price,
-                unit=stand_in.unit,
-                estimate=stand_in.estimate,
-                pack_qty=stand_in.pack_qty,
-            )
+        offer = OfferPrice(
+            product_id=product_id,
+            location_id=location_id,
+            offer_id=stand_in.offer_id,
+            unit_price=stand_in.unit_price,
+            unit=stand_in.unit,
+            estimate=stand_in.estimate,
+            pack_qty=stand_in.pack_qty,
         )
+        out.setdefault(product.ingredient_id, []).append(offer)
+        if parent_id := parents.get(product.ingredient_id):
+            out.setdefault(parent_id, []).append(replace(offer, of_kind=True))
     return out
 
 

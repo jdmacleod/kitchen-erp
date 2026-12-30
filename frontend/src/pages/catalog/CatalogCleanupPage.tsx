@@ -70,6 +70,11 @@ const GROUPS: { kind: CleanupKind; title: string; hint: string }[] = [
     title: "Products under a broader ingredient",
     hint: "A product whose name says it is a kind of its ingredient, such as bourbon under whiskey, moved to the ingredient for that kind. Recipe lines that would lose their price are listed first.",
   },
+  {
+    kind: "ingredient_parent",
+    title: "Kinds of a broader ingredient",
+    hint: "An ingredient that is a kind of another you have, as bourbon is of whiskey. Once linked, a recipe that names the broader one uses its own prices first, and its kinds' prices when it has none.",
+  },
 ];
 
 const label = (key: string) => key[0].toUpperCase() + key.slice(1);

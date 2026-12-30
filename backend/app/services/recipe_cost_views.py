@@ -40,6 +40,7 @@ from app.schemas.recipes import (
     UsdaLineOffer,
 )
 from app.services import (
+    ingredient_parent,
     made_from,
     recipe_alternatives,
     recipe_bridges,
@@ -89,7 +90,8 @@ _POSTED_SQL = """
     ORDER BY oa.product_id, v.id, vl.home_base_id, oa.observed_at DESC
 """
 _PINNED_SQL = """
-    SELECT p.id AS product_id, p.name AS product_name, p.ingredient_id, i.name AS ingredient_name
+    SELECT p.id AS product_id, p.name AS product_name, p.ingredient_id, i.name AS ingredient_name,
+           i.parent_id
     FROM product p JOIN ingredient i ON i.id = p.ingredient_id
     WHERE p.id = ANY(CAST(:ids AS uuid[]))
 """
@@ -116,7 +118,10 @@ async def _hints(
     for line, ri in unpriced:
         pin = pins.get(ri.name_norm)
         moved = pinned.get(pin) if pin is not None else None
-        if moved is not None and moved["ingredient_id"] != ri.ingredient_id:
+        if moved is not None and ri.ingredient_id not in (
+            moved["ingredient_id"],
+            moved["parent_id"],  # a kind of it still fulfils the line (#525)
+        ):
             out[line.id] = CostLineHint(
                 kind="pin_moved",
                 product_name=moved["product_name"],
@@ -306,6 +311,7 @@ async def cost_out(
     pins = await _pins(db, snapshot.recipe_id)
     alternatives = await recipe_alternatives.priced_as(db, [(line, ri) for line, ri in rows], pins)
     through = await made_from.priced_through(db, [(line, ri) for line, ri in rows])
+    kinds = await ingredient_parent.kinds_used(db, [(line, ri) for line, ri in rows])
     # The ingredient whose quantity and price a line shows, when not its own.
     shown_as = {line_id: ing_id for line_id, (ing_id, _) in alternatives.items()}
     shown_as |= {line_id: source.ingredient_id for line_id, source in through.items()}
@@ -345,6 +351,7 @@ async def cost_out(
                 hint=hints.get(line.id),
                 alternative=alternatives.get(line.id, (None, None))[1],
                 made_from=through.get(line.id),
+                kind_used=kinds.get(line.id),
                 **sources.get(line.id, {}),
             )
         )

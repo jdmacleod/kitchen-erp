@@ -17,6 +17,7 @@ Kind = Literal[
     "product_pack",
     "product_move",
     "unit_mismatch",
+    "ingredient_parent",
 ]
 # ``sure``: a rule settled it, so "Accept these N" may apply it with the rest.
 # ``guess``: a search or a resemblance found it; accepted one at a time.

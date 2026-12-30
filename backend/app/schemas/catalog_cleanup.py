@@ -17,6 +17,7 @@ CleanupKind = Literal[
     "product_pack",
     "product_move",
     "unit_mismatch",
+    "ingredient_parent",
 ]
 
 

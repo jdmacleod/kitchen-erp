@@ -39,6 +39,7 @@ ingredient(
   yield_pct NUMERIC(5,4) DEFAULT 1 CHECK (0 < yield_pct <= 1),
   perishability CHECK IN (shelf_stable, shelf_months, refrigerated, fresh, frozen),
   keep_room_days INT?, keep_fridge_days INT?, keep_freezer_days INT?,   -- whole days unopened (2Q); each >= 0
+  parent_id FK ingredient?,   -- what it is a kind of, one level (#525; 07, 3D); never itself
   notes?
 )
 
