@@ -3,12 +3,13 @@ passed, asked for daily, no try used. Every store is invented."""
 
 from __future__ import annotations
 
+import uuid
 from datetime import datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from app.core.config import get_settings
 from app.core.db import dispose_engine, get_sessionmaker
-from app.services import flyer_inbox, flyers
+from app.services import flyer_inbox, flyer_sources, flyers
 from tests.conftest import run_alembic
 from tests.test_flyers import WEDNESDAY, queue, report, requests, store  # noqa: F401
 from tests.test_products_helper import helper  # noqa: F401  the stub helper's client
@@ -56,6 +57,30 @@ async def test_days_not_up_yet_use_none_of_a_failing_weeks_tries(store, helper, 
     assert "The page has moved. If the store moved it, change the store ids" in row.detail
     assert await queue(WEDNESDAY + timedelta(days=5)) == 0
     assert await owner_conn.fetchval("SELECT failures FROM ad_source") == 1
+
+
+async def test_a_replay_that_finds_it_unpublished_gives_the_try_back(store, helper, owner_conn):  # noqa: F811
+    assert await queue(WEDNESDAY) == 1
+    [request] = await requests(helper)
+    await report(helper, request["id"], status="failed", reason="Not where it was.")
+    await report(helper, request["id"], status="unpublished")  # a newer adapter's reading
+    for day in (1, 2, 3):  # three more tries, and only the third ends the week
+        assert await owner_conn.fetchval("SELECT failures FROM ad_source") == 0
+        await answer(helper, WEDNESDAY + timedelta(days=day), "failed")
+    assert await owner_conn.fetchval("SELECT failures FROM ad_source") == 1
+    assert await queue(WEDNESDAY + timedelta(days=4)) == 0
+
+
+async def test_check_now_finding_it_unpublished_clears_the_failed_weeks_row(store, helper):  # noqa: F811
+    for day in range(flyers.ATTEMPTS_PER_WEEK):
+        await answer(helper, WEDNESDAY + timedelta(days=day), "failed")
+    now = WEDNESDAY + timedelta(days=3)
+    assert len(await rows(now)) == 1
+    async with get_sessionmaker()() as db:
+        await flyer_sources.check_now(db, uuid.UUID(store["id"]), now)
+    [request] = await requests(helper)
+    await report(helper, request["id"], status="unpublished")
+    assert await rows(now) == []
 
 
 async def test_three_weeks_after_the_last_read_the_row_comes_back(store, helper):  # noqa: F811

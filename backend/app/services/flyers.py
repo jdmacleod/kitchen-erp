@@ -180,15 +180,20 @@ _PAST_OPEN = """
     WHERE r.kind = 'flyer' AND r.status = 'open'
 """
 
-_WEEK = """
-    SELECT count(DISTINCT r.id) FILTER (WHERE fr.status IS DISTINCT FROM 'unpublished')
-               AS attempts,
+# Whether request ``r`` used one of its week's tries. One answered ``unpublished``, at
+# first or in a replay, used none (#592). Every count of a week's tries uses this.
+USED_A_TRY = """NOT EXISTS (
+        SELECT 1 FROM flyer_run u
+        WHERE u.lookup_request_id = r.id AND u.status = 'unpublished')"""
+
+_WEEK = f"""
+    SELECT count(DISTINCT r.id) FILTER (WHERE {USED_A_TRY}) AS attempts,
            max(r.created_at) AS last_at,
            bool_or(fr.status IN ('ok', 'empty', 'not_allowed')) AS settled
     FROM lookup_request r
     LEFT JOIN flyer_run fr ON fr.lookup_request_id = r.id
     WHERE r.ad_source_id = :source AND r.kind = 'flyer' AND r.value = :week
-"""
+"""  # noqa: S608 (constants only)
 
 
 async def queue_flyer_runs(db: AsyncSession, now: datetime | None = None) -> int:
@@ -305,24 +310,8 @@ async def _weeks_failed(db: AsyncSession, request: LookupRequest, status: str) -
             )
         )
         return not refused_before
-    attempts = await db.scalar(
-        select(func.count())
-        .select_from(LookupRequest)
-        .where(
-            LookupRequest.ad_source_id == request.ad_source_id,
-            LookupRequest.kind == "flyer",
-            LookupRequest.value == request.value,
-            # A week that wasn't up yet that day used no try.
-            LookupRequest.id.not_in(
-                select(FlyerRun.lookup_request_id).where(
-                    FlyerRun.ad_source_id == request.ad_source_id,
-                    FlyerRun.lookup_request_id.is_not(None),
-                    FlyerRun.status == "unpublished",
-                )
-            ),
-        )
-    )
-    return attempts == ATTEMPTS_PER_WEEK
+    week = await db.execute(text(_WEEK), {"source": request.ad_source_id, "week": request.value})
+    return week.one().attempts == ATTEMPTS_PER_WEEK
 
 
 async def _note_outcome(

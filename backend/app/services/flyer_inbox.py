@@ -53,7 +53,7 @@ QUIET_DAYS = 21
 # - or its week isn't published yet, and nothing was for ``QUIET_DAYS``: since the start of
 #   the last week read or, when none ever was, of the first week asked for. A week that
 #   just isn't up yet makes no row, since there is nothing to do but wait.
-_UNREAD = """
+_UNREAD = f"""
     WITH latest AS (
         SELECT r.ad_source_id, max(r.value) AS week, min(r.value) AS first_week
         FROM lookup_request r WHERE r.kind = 'flyer'
@@ -61,8 +61,7 @@ _UNREAD = """
     ),
     weeks AS (
         SELECT l.ad_source_id, l.week, l.first_week,
-               count(DISTINCT r.id) FILTER (WHERE fr.status IS DISTINCT FROM 'unpublished')
-                   AS attempts,
+               count(DISTINCT r.id) FILTER (WHERE {flyers.USED_A_TRY}) AS attempts,
                bool_or(r.status = 'open') AS waiting,
                bool_or(fr.status IN ('ok', 'empty')) AS read,
                bool_or(fr.status = 'not_allowed') AS refused_by_site,
@@ -77,7 +76,16 @@ _UNREAD = """
         SELECT w.*,
                -- A week of refused reports has no runs at all, so every flag may be null.
                NOT coalesce(w.read, false) AND NOT coalesce(w.waiting, false)
-                   AND (coalesce(w.refused_by_site, false) OR w.attempts >= :attempts) AS unread,
+                   AND (coalesce(w.refused_by_site, false) OR w.attempts >= :attempts)
+                   -- "Check now" after the tries ran out can find it just isn't up yet.
+                   AND NOT coalesce((
+                       SELECT EXISTS (SELECT 1 FROM flyer_run fr
+                                      WHERE fr.lookup_request_id = r.id
+                                        AND fr.status = 'unpublished')
+                       FROM lookup_request r
+                       WHERE r.ad_source_id = w.ad_source_id AND r.value = w.week
+                         AND r.kind = 'flyer' AND r.status = 'answered'
+                       ORDER BY r.answered_at DESC LIMIT 1), false) AS unread,
                -- The newest report, whatever its week: a new week still waiting for its
                -- first answer doesn't hide a source that has gone quiet.
                (SELECT fr.status = 'unpublished' FROM flyer_run fr
@@ -109,7 +117,7 @@ _UNREAD = """
     WHERE s.enabled AND vl.active
       AND (w.unread OR (coalesce(w.unpublished, false) AND w.quiet_on <= CAST(:today AS date)))
     ORDER BY since
-"""
+"""  # noqa: S608 (constants only)
 
 
 async def sources(db: AsyncSession, now: datetime | None = None) -> list[InboxItem]:
