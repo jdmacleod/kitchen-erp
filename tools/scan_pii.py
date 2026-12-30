@@ -49,7 +49,9 @@ SUPPRESSION = re.compile(r"pii-scan:\s*allow\b(?P<reason>.*)")
 HUNK_HEADER = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@")
 # \x01 marks a commit boundary. Author and committer lines are deliberately
 # omitted: the repo owner's own git identity is not the leak this tool looks for.
-LOG_FORMAT = "--format=%x01%H%n%B"
+# Each message line is indented by one space, so nothing a message says can pass for
+# a commit boundary or a diff header.
+LOG_FORMAT = "--format=%x01%H%n%w(0,1,1)%B"
 
 # Never scanned: binary by nature, not ours, or explicitly off limits.
 SKIP_DIR_PARTS = {
@@ -417,13 +419,15 @@ def is_scannable(path: Path) -> bool:
 
 
 def git(*args: str) -> str:
-    return subprocess.run(  # noqa: S603
+    done = subprocess.run(  # noqa: S603
         ["git", *args],  # noqa: S607
         cwd=REPO_ROOT,
         check=True,
         capture_output=True,
-        text=True,
-    ).stdout
+    )
+    # Decoded here because text mode turns a carriage return inside a line into a
+    # line break, and the history walker tells lines apart by how they start.
+    return done.stdout.decode("utf-8", errors="replace")
 
 
 def tracked_and_untracked() -> list[str]:
@@ -465,6 +469,29 @@ def scan_paths(paths: Iterable[str], denylist: Denylist) -> list[Finding]:
 # otherwise reads everything, including files the tree scan never sees.
 HISTORY_SKIP_SUFFIXES = {".lock"}
 
+# Squash merges of Dependabot pull requests, already on `main`, where GitHub added
+# the repository owner as co-author with their own email address. The owner chose
+# to accept these four rather than rewrite history. In these commits' messages
+# only, a `Co-authored-by:` line may carry an email; every other rule, the
+# denylist and the rest of the commit are scanned as usual. A new commit like
+# this is still a finding: don't extend the list, keep the address private on
+# GitHub (SECURITY.md).
+COAUTHOR_EMAIL_COMMITS = {
+    "82bd38ba0b8706252a00d951c51e43bc35aab719",  # #452
+    "30f5f933a1c5af4d1f3f3efedaba02c88fa20d17",  # #561
+    "07e96895189ce9c2ece306fe55b845c8eb55c53a",  # #560
+    "3db64cebdd2b658896f9542ccdb69bfcef763b1c",  # #562
+}
+
+
+def accepted_coauthor(sha: str, line: str, finding: Finding) -> bool:
+    """True for the owner's email on a co-author line of one of the four commits."""
+    return (
+        finding.rule == "EMAIL"
+        and sha in COAUTHOR_EMAIL_COMMITS
+        and line.startswith("Co-authored-by: ")
+    )
+
 
 def scan_history(rev_range: str | None, denylist: Denylist) -> list[Finding]:
     """Scan commit messages and added lines across history.
@@ -479,7 +506,8 @@ def scan_history(rev_range: str | None, denylist: Denylist) -> list[Finding]:
     try:
         out = git(*args)
     except subprocess.CalledProcessError as exc:
-        print(f"scan_pii: could not read history ({exc.stderr.strip()})", file=sys.stderr)
+        reason = exc.stderr.decode(errors="replace").strip()
+        print(f"scan_pii: could not read history ({reason})", file=sys.stderr)
         return []
     return scan_diff_stream(out, denylist)
 
@@ -487,17 +515,31 @@ def scan_history(rev_range: str | None, denylist: Denylist) -> list[Finding]:
 def scan_diff_stream(out: str, denylist: Denylist = EMPTY_DENYLIST) -> list[Finding]:  # noqa: C901
     """Walk `git log -p` output produced with LOG_FORMAT."""
     findings: list[Finding] = []
-    commit = "HEAD"
+    commit = sha = "HEAD"
     current_file = ""
     in_message = False
-    lineno = 0
-    msg_lineno = 0
-    prev_line = ""
-    prev_msg = ""
+    lineno = msg_lineno = 0
+    prev_line = prev_msg = ""
 
-    for line in out.splitlines():
+    # Not splitlines(), which also breaks at a form feed and other characters that
+    # a message or a file may hold.
+    for line in out.split("\n"):
+        if in_message and (not line or line.startswith(" ")):
+            text = line[1:]
+            msg_lineno += 1
+            found = scan_lines(
+                [text],
+                f"{commit}:<message>",
+                denylist=denylist,
+                line_offset=msg_lineno,
+                preceding=prev_msg,
+            )
+            findings.extend(f for f in found if not accepted_coauthor(sha, text, f))
+            prev_msg = text
+            continue
         if line.startswith("\x01"):
-            commit, current_file, msg_lineno = line[1:][:12], "", 0
+            sha = line[1:]
+            commit, current_file, msg_lineno = sha[:12], "", 0
             in_message, prev_msg = True, ""
             continue
         if line.startswith("diff --git"):
@@ -527,19 +569,6 @@ def scan_diff_stream(out: str, denylist: Denylist = EMPTY_DENYLIST) -> list[Find
         ):
             continue
 
-        if in_message:
-            msg_lineno += 1
-            findings.extend(
-                scan_lines(
-                    [line],
-                    f"{commit}:<message>",
-                    denylist=denylist,
-                    line_offset=msg_lineno,
-                    preceding=prev_msg,
-                )
-            )
-            prev_msg = line
-            continue
         if not current_file:
             continue
 
