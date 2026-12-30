@@ -20376,6 +20376,26 @@
       "SkippedLine": {
         "additionalProperties": false,
         "properties": {
+          "problem": {
+            "anyOf": [
+              {
+                "enum": [
+                  "no_recipe",
+                  "recipe_unreadable",
+                  "cycle",
+                  "no_quantity",
+                  "no_yield",
+                  "bad_yield",
+                  "yield_unit"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Problem"
+          },
           "raw_name": {
             "title": "Raw Name",
             "type": "string"

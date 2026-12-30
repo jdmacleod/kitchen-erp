@@ -1,0 +1,168 @@
+"""A recipe put on a shopping list brings the ingredients of the recipes it refers to
+(17, 4A; #604). Every name is invented; the arithmetic is hand-computed."""
+
+from __future__ import annotations
+
+from decimal import Decimal
+
+import httpx
+import pytest
+
+from tests import geo_helpers as gh
+from tests.catalog_helpers import make_ingredient, make_product
+from tests.geo_helpers import NEAR_A, make_home_base
+from tests.recipes_helpers import TempRepo, recipes_repo  # noqa: F401
+from tests.test_shopping_lists import from_recipe, indexed
+
+clean_geo = gh.clean_geo
+
+SYRUP = "---\ntitle: Lantern syrup\nyield: 500 ml\n---\nWarm @thyme{200%g} in @water{1%cup}.\n"
+
+
+@pytest.fixture
+async def kitchen(admin_client: httpx.AsyncClient) -> dict:
+    for name in ("Thyme", "Barley"):
+        await make_ingredient(admin_client, name)
+    return await make_home_base(admin_client, "Harbor kitchen", NEAR_A)
+
+
+def amounts(out: dict) -> dict[str, list[tuple[Decimal, str]]]:
+    return {
+        (i["ingredient"] or i["product"])["name"]: [
+            (Decimal(a["amount"]), a["unit"]) for a in i["amounts"]
+        ]
+        for i in out["list"]["unchecked"]
+    }
+
+
+async def test_the_share_of_a_batch_is_added_at_any_depth_and_folds_in(
+    admin_client: httpx.AsyncClient,
+    kitchen: dict,
+    recipes_repo: TempRepo,  # noqa: F811
+):
+    # 100 ml of 500 ml of syrup is 1/5 of its 200 g; 50 ml of 200 ml of mix is 1/4,
+    # so 25 ml of syrup, 1/20 of it.
+    await indexed(admin_client, recipes_repo, "basics/lantern-syrup.cook", SYRUP)
+    mix = (
+        "---\ntitle: Harbor mix\nyield: 200 ml\n---\n"
+        "Stir @./lantern-syrup{100%ml} with @barley{40%g}.\n"
+    )
+    await indexed(admin_client, recipes_repo, "basics/harbor-mix.cook", mix)
+    drink = await indexed(
+        admin_client,
+        recipes_repo,
+        "harbor-sour.cook",
+        "Shake @./basics/lantern-syrup{50-100%ml}, @./basics/harbor-mix{50%ml} and @thyme{3%g}.\n",
+    )
+    out = await from_recipe(admin_client, kitchen, drink["id"])
+    assert out["skipped"] == []
+    assert amounts(out) == {
+        "Thyme": [(Decimal(40 + 10 + 3), "g")],
+        "Barley": [(Decimal(10), "g")],
+    }
+    # The items are the drink's, so adding it again asks, and Replace takes them all.
+    again = await from_recipe(admin_client, kitchen, drink["id"], scale="2")
+    assert again["already_on_list"] is True and again["existing_items"] == 2
+    out = await from_recipe(admin_client, kitchen, drink["id"], scale="2", replace=True)
+    assert amounts(out)["Thyme"] == [(Decimal(106), "g")]
+
+
+async def test_a_repeating_share_is_kept_to_six_figures(
+    admin_client: httpx.AsyncClient,
+    kitchen: dict,
+    recipes_repo: TempRepo,  # noqa: F811
+):
+    text = SYRUP.replace("500 ml", "300 ml")
+    await indexed(admin_client, recipes_repo, "lantern-syrup.cook", text)
+    drink = await indexed(
+        admin_client, recipes_repo, "sour.cook", "Shake @./lantern-syrup{100%ml}.\n"
+    )
+    out = await from_recipe(admin_client, kitchen, drink["id"])
+    assert amounts(out) == {"Thyme": [(Decimal("66.6667"), "g")]}
+
+
+async def test_the_source_recipe_s_own_pin_chooses_the_product(
+    admin_client: httpx.AsyncClient,
+    kitchen: dict,
+    recipes_repo: TempRepo,  # noqa: F811
+):
+    wild = await make_ingredient(admin_client, "Dates", canonical_unit="each")
+    box = await make_product(admin_client, wild["id"], "Dates box", pack_qty="20", pack_unit="each")
+    syrup = await indexed(
+        admin_client,
+        recipes_repo,
+        "date-syrup.cook",
+        "---\ntitle: Date syrup\nyield: 500 ml\n---\nBoil @dates{10}.\n",
+    )
+    r = await admin_client.put(
+        f"/api/v1/recipes/{syrup['id']}/pins/dates", json={"product_id": box["id"]}
+    )
+    assert r.status_code == 200, r.text
+    drink = await indexed(admin_client, recipes_repo, "sour.cook", "Shake @./date-syrup{100%ml}.\n")
+    out = await from_recipe(admin_client, kitchen, drink["id"])
+    assert amounts(out) == {"Dates box": [(Decimal(2), "each")]}
+
+
+@pytest.mark.parametrize(
+    ("source", "used", "problem"),
+    [
+        (None, "{10%ml}", "no_recipe"),
+        (SYRUP.replace("yield: 500 ml\n", ""), "{10%ml}", "no_yield"),
+        (SYRUP.replace("500 ml", "12 pieces"), "{10%ml}", "bad_yield"),
+        (SYRUP, "{10%g}", "yield_unit"),
+        (SYRUP, "{}", "no_quantity"),
+    ],
+)
+async def test_a_share_that_cannot_be_worked_out_is_skipped_and_says_why(
+    admin_client: httpx.AsyncClient,
+    kitchen: dict,
+    recipes_repo: TempRepo,  # noqa: F811
+    source: str | None,
+    used: str,
+    problem: str,
+):
+    if source is not None:
+        await indexed(admin_client, recipes_repo, "lantern-syrup.cook", source)
+    drink = await indexed(
+        admin_client,
+        recipes_repo,
+        "sour.cook",
+        f"Shake @./lantern-syrup{used} with @barley{{10%g}}.\n",
+    )
+    out = await from_recipe(admin_client, kitchen, drink["id"])
+    assert out["skipped"] == [
+        {
+            "raw_name": "lantern-syrup",
+            "reason": "recipe",
+            "recipe_title": "Lantern syrup" if source is not None else None,
+            "problem": problem,
+        }
+    ]
+    assert amounts(out) == {"Barley": [(Decimal(10), "g")]}
+
+
+async def test_a_cycle_ends_where_it_closes_and_a_reference_is_never_pinned(
+    admin_client: httpx.AsyncClient,
+    kitchen: dict,
+    recipes_repo: TempRepo,  # noqa: F811
+):
+    text = "---\ntitle: {}\nyield: 100 ml\n---\nStir @./{}{{50%ml}} with @barley{{10%g}}.\n"
+    await indexed(admin_client, recipes_repo, "one.cook", text.format("One", "two"))
+    two = await indexed(admin_client, recipes_repo, "two.cook", text.format("Two", "one"))
+    out = await from_recipe(admin_client, kitchen, two["id"])
+    assert [(s["recipe_title"], s["problem"]) for s in out["skipped"]] == [("Two", "cycle")]
+    assert amounts(out) == {"Barley": [(Decimal(15), "g")]}
+
+    thyme = await make_product(
+        admin_client,
+        (await make_ingredient(admin_client, "Dill"))["id"],
+        "Dill jar",
+        pack_qty="20",
+        pack_unit="g",
+    )
+    detail = (await admin_client.get(f"/api/v1/recipes/{two['id']}")).json()
+    [line] = [i for i in detail["ingredients"] if i["resolution"] == "recipe"]
+    r = await admin_client.put(
+        f"/api/v1/recipes/{two['id']}/pins/{line['name_norm']}", json={"product_id": thyme["id"]}
+    )
+    assert r.status_code == 409 and r.json()["error"]["code"] == "line_unresolved"
