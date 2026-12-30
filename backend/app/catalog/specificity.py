@@ -9,7 +9,8 @@ whisky" is under "whiskey" through its spelling "whisky", "dark rum" is under
 "rum", "curaçao orange liqueur" is under "orange liqueur". "orange juice" is not
 under "orange liqueur": the heads differ.
 
-This is a stand-in until ingredients have a parent (#525's ``parent_id``).
+The standard list names which entries are a kind of which (``StandardEntry.parent``);
+this wider test only says where a product might better sit.
 """
 
 from __future__ import annotations

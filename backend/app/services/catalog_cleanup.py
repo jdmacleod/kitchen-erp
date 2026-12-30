@@ -22,7 +22,9 @@ sticks until the data changes. Kinds:
 - ``product_move``: a product under a generic ingredient whose name says it is a
   narrower standard entry another ingredient holds (#525, ``cleanup_moves``);
 - ``unit_mismatch``: an ingredient linked to a standard entry in another unit,
-  offered the entry's unit (#527, ``unit_switch``).
+  offered the entry's unit (#527, ``unit_switch``);
+- ``ingredient_parent``: an ingredient the standard list calls a kind of another the
+  household has, offered the link (#525, ``cleanup_parents``).
 
 A move or a unit switch named alone locks its row and is built again, and an
 accept that sends the fingerprint of an older listing is refused
@@ -61,6 +63,7 @@ from app.services import (
     cleanup_ingredients,
     cleanup_moves,
     cleanup_packs,
+    cleanup_parents,
     ingredient_duplicates,
     ingredient_reconcile,
     unit_switch,
@@ -78,6 +81,7 @@ KINDS: tuple[Kind, ...] = (
     "product_pack",
     "product_move",
     "unit_mismatch",
+    "ingredient_parent",
 )
 
 log = get_logger(__name__)
@@ -291,6 +295,7 @@ async def suggestions(db: AsyncSession, *, guess: bool = True) -> list[Suggestio
         *await cleanup_ingredients.categories(db, rows, guess=guess),
         *_names(rows, keys),
         *await unit_switch.unit_mismatches(db, rows, guess=guess),
+        *cleanup_parents.missing_parents(rows),
         *_products(products, keys),
         *await cleanup_moves.product_moves(
             db, guess=guess, rows=[p for p in products if p.ingredient_live]
@@ -356,7 +361,9 @@ async def apply(
             results.append({"key": key, **await _ALONE[s.kind][2](db, s)})
             await db.commit()
         else:
-            await _apply_one(db, s)
+            changed = await _apply_one(db, s)
+            if changed is not None:
+                results.append({"key": key, **changed})
         applied += 1
     return Applied(applied, [k for k in keys if k not in current], held, results)
 
@@ -432,7 +439,8 @@ async def _apply_alone(
     return Applied(1, [], [], [{"key": key, **counts}])
 
 
-async def _apply_one(db: AsyncSession, s: Suggestion) -> None:
+async def _apply_one(db: AsyncSession, s: Suggestion) -> dict[str, int] | None:
+    """Apply one suggestion; the counts to report, for the kinds that have any."""
     if s.kind == "category":
         await catalog.update_ingredient(db, s.subject_id, IngredientUpdate(category=s.value))
     elif s.kind == "ingredient_name":
@@ -460,3 +468,6 @@ async def _apply_one(db: AsyncSession, s: Suggestion) -> None:
         await catalog.update_product(db, s.subject_id, update_)
     elif s.kind == "product_pack":
         await cleanup_packs.apply(db, s.subject_id)
+    elif s.kind == "ingredient_parent":
+        return await cleanup_parents.apply(db, s)
+    return None

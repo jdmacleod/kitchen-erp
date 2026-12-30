@@ -6,11 +6,12 @@ A product whose ingredient is less specific than a standard entry its name names
 "Harbor Distillers Bourbon Whiskey" under whiskey goes to bourbon. A ``guess``,
 accepted one at a time, after its reason names the recipe lines of the old
 ingredient that would lose their only price and the lines pinned to the product
-(the pin is kept: the person may have pinned the bottle on purpose).
+(the pin is kept: the person may have pinned the bottle on purpose). When the new
+ingredient is a kind of the old one, its lines keep their price, and none is named.
 
 The count pass (``guess=False``, the inbox's landing row) is one query for the
 products plus one for the ingredients holding entries, with the matching in
-memory. A stand-in until ingredients have a parent (#525's ``parent_id``).
+memory. ``cleanup_parents`` offers the link between the two ingredients.
 """
 
 from __future__ import annotations
@@ -82,16 +83,16 @@ async def product_moves(
     if not rows:
         return []
     holders = {
-        slug: (iid, name)
-        for iid, name, slug in await db.execute(
-            select(Ingredient.id, Ingredient.name, Ingredient.slug).where(
+        slug: (iid, name, parent_id)
+        for iid, name, slug, parent_id in await db.execute(
+            select(Ingredient.id, Ingredient.name, Ingredient.slug, Ingredient.parent_id).where(
                 Ingredient.active, Ingredient.merged_into.is_(None)
             )
         )
     }
     entries = standard.by_key()
     candidates: dict[uuid.UUID, list[standard.StandardEntry]] = {}
-    found: list[tuple[object, standard.StandardEntry, uuid.UUID, str]] = []
+    found: list[tuple[object, standard.StandardEntry, uuid.UUID, str, uuid.UUID | None]] = []
     for row in rows:
         if row.ingredient_id not in candidates:
             own = entries.get(row.slug)
@@ -107,7 +108,13 @@ async def product_moves(
         if best is not None:
             found.append((row, best, *holders[best.key]))
     lost = await _consequences(db, [r for r, *_ in found]) if guess and found else {}
-    return [_suggestion(row, entry, iid, name, lost.get(row.id)) for row, entry, iid, name in found]
+    out = []
+    for row, entry, target_id, name, parent_id in found:
+        priced, pinned = lost.get(row.id, ([], []))
+        if parent_id == row.ingredient_id:
+            priced = []  # a kind of it still prices its lines (#525)
+        out.append(_suggestion(row, entry, target_id, name, (priced, pinned)))
+    return out
 
 
 def _suggestion(row, entry, target_id, target_name, lines) -> Suggestion:
@@ -118,8 +125,8 @@ def _suggestion(row, entry, target_id, target_name, lines) -> Suggestion:
         n = len(priced)
         reason = (
             f"{reason}; {n} recipe {'line' if n == 1 else 'lines'} naming {general} "
-            f"{'loses its' if n == 1 else 'lose their'} price; pin "
-            f"{'it' if n == 1 else 'them'} or log a {general} price"
+            f"{'loses its' if n == 1 else 'lose their'} price, unless you first make "
+            f"{target_name} a kind of {general}"
         )
     consequences = tuple(
         [Consequence(f"{line.text} loses its price", line.recipe_id) for line in priced]

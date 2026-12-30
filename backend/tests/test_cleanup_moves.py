@@ -199,7 +199,7 @@ async def test_the_reason_names_lines_that_lose_their_price_and_pins_that_stay(
     [s] = await moves(admin_client)
     assert s["reason"] == (
         "its name says bourbon, a kind of whiskey; 1 recipe line naming whiskey loses its "
-        "price; pin it or log a whiskey price"
+        "price, unless you first make bourbon a kind of whiskey"
     )
     assert s["consequences"] == [
         {"text": "Harbor dram: whiskey loses its price", "recipe_id": dram["id"]}

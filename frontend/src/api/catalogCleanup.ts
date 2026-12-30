@@ -11,7 +11,8 @@ export type CleanupKind =
   | "product_brand"
   | "product_pack"
   | "product_move"
-  | "unit_mismatch";
+  | "unit_mismatch"
+  | "ingredient_parent";
 
 /** One thing an accept changes beyond its row, linked to its recipe when it is a line. */
 export interface CleanupConsequence {
@@ -52,6 +53,8 @@ export interface CleanupResult {
   key: string;
   prices_renormalized: number;
   recipes_recomputed: number;
+  /** Recipes a saved "a kind of" link couldn't cost again. */
+  recipes_failed?: number;
   measures_dropped: number;
   measures_rewritten: number;
 }

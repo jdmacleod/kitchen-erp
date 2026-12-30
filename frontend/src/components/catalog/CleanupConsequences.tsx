@@ -43,10 +43,11 @@ export function Consequences({ items }: { items: CleanupConsequence[] }) {
   );
 }
 
-/** "Move to bourbon", "Switch to ml", or "Accept". */
+/** "Move to bourbon", "Switch to ml", "Link", or "Accept". */
 export function acceptLabel(s: CleanupSuggestion): string {
   if (s.kind === "product_move") return `Move to ${s.after}`;
   if (s.kind === "unit_mismatch") return `Switch to ${s.after}`;
+  if (s.kind === "ingredient_parent") return "Link";
   return "Accept";
 }
 
@@ -55,6 +56,13 @@ const counted = (n: number, one: string, many: string) => `${n} ${n === 1 ? one 
 /** "Moved to bourbon: 3 recipes recomputed"; "Switched to ml: 12 prices renormalized, …". */
 export function resultSentence(s: CleanupSuggestion, r: CleanupResult): string {
   const recipes = counted(r.recipes_recomputed, "recipe", "recipes") + " recomputed";
+  if (s.kind === "ingredient_parent") {
+    const failed = r.recipes_failed ?? 0;
+    return (
+      `Linked as ${s.after}: ${recipes}` +
+      (failed > 0 ? `, ${failed} couldn't be; run kerp recompute-costs` : "")
+    );
+  }
   if (s.kind === "product_move") return `Moved to ${s.after}: ${recipes}`;
   const parts = [
     `${counted(r.prices_renormalized, "price", "prices")} renormalized`,
