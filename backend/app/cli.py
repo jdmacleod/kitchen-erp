@@ -998,9 +998,9 @@ def rematch_proposals() -> None:
 
 @cli.command("match-waiting")
 def match_waiting(user_email: str = MATCH_AS) -> None:
-    """Match queued receipt lines to every product that has their code.
+    """Match queued receipt lines by wording already learned, and by products' codes.
 
-    New codes do this as they are added; run it once for codes added before that.
+    Both happen on their own as they are learned; run it once for older ones.
     """
     from sqlalchemy import select
 
@@ -1018,7 +1018,7 @@ def match_waiting(user_email: str = MATCH_AS) -> None:
                 raise typer.Exit(code=1)
             resolved, products = await match_all_waiting(db, user)
         await dispose_engine()
-        typer.echo(f"{resolved} queued line(s) matched across {products} product(s) with codes")
+        typer.echo(f"{resolved} queued line(s) matched; {products} product(s) with codes checked")
 
     asyncio.run(_run())
 
