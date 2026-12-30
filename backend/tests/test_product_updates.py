@@ -137,6 +137,35 @@ async def test_a_new_field_beside_a_rejected_one_is_asked(admin_client, refresh)
     assert await refresh(pack("5", "lb"), gtin(OTHER)) == "update_opened"
 
 
+async def test_what_was_ruled_out_is_not_written_beside_what_is_new(
+    admin_client, owner_conn, refresh, flour
+):
+    """Accept writes what an update holds, so a rejected brand, or a word that is no
+    brand, must not ride along with a new barcode."""
+    await owner_conn.execute("UPDATE product SET brand = NULL")
+    brand = {"field": "brand", "value": "Millstone", "source": "page_data"}
+    assert await refresh(brand) == "update_opened"
+    await decide(admin_client, "reject")
+    assert await refresh(brand, gtin(OTHER)) == "update_opened"
+    (update,) = await pending(admin_client)
+    body = (await admin_client.get(f"/api/v1/product-proposals/{update['id']}")).json()
+    assert body["whats_new"] == ["gtin"] and "brand" not in body["fields"]
+    await decide(admin_client, "accept")
+    organic = {"field": "brand", "value": "Organic", "source": "page_data"}
+    assert await refresh(organic, gtin(UNKNOWN)) == "update_opened"
+    await decide(admin_client, "accept")
+    product = (await admin_client.get(f"/api/v1/products/{flour['id']}")).json()
+    assert product["brand"] is None
+
+
+async def test_pieces_go_with_the_size_they_came_with(admin_client, owner_conn, refresh):
+    await owner_conn.execute("UPDATE product SET pack_qty = NULL, pack_unit = NULL")
+    links = {"field": "pieces", "value": {"count": "5", "name": "link"}, "source": "page_data"}
+    assert await refresh(pack("19", "oz")) == "update_opened"
+    await decide(admin_client, "reject")
+    assert await refresh(pack("19", "oz"), links) == "no_change"
+
+
 async def test_a_photo_is_new_once(admin_client, refresh):
     assert await refresh(photos=(photo(10),)) == "update_opened"
     await decide(admin_client, "reject")
@@ -161,6 +190,10 @@ async def test_a_lookup_a_person_asks_for_may_bring_back_what_they_rejected(
 
     assert await look_up() == "update_opened"
     assert await look_up() == "no_change"  # still waiting: not asked twice
+    # Tidying up keeps what the person asked to see again.
+    async with get_sessionmaker()() as db:
+        assert (await product_updates.close_repeats(db, dry_run=False)).closed == 0
+    assert len(await pending(admin_client)) == 1
 
 
 async def test_closing_repeats_keeps_the_oldest_and_every_real_question(admin_client, flour):
@@ -189,6 +222,7 @@ async def test_closing_repeats_keeps_the_oldest_and_every_real_question(admin_cl
         "repeat": update(2, pack("5.0", "lb")),
         "nothing": update(3, pack("6.8", "kg")),
         "real": update(4, pack("30", "lb")),
+        "edited": update(7, {**pack("6.8", "kg"), "source": "person"}),
         "answered": update(5, pack("50", "lb")),
         "no": update(6, pack("50", "lb"), status="rejected"),
     }
@@ -205,11 +239,11 @@ async def test_closing_repeats_keeps_the_oldest_and_every_real_question(admin_cl
     async def left() -> set[str]:
         return {ids[uuid.UUID(i["id"])] for i in await pending(admin_client)}
 
-    assert await run(dry_run=True) == (3, 5)
-    assert await left() == {"first", "repeat", "nothing", "real", "answered"}
-    assert await run(dry_run=False) == (3, 5)
-    assert await left() == {"first", "real"}
-    assert await run(dry_run=False) == (0, 2)
+    assert await run(dry_run=True) == (3, 6)
+    assert await left() == {"first", "repeat", "nothing", "real", "edited", "answered"}
+    assert await run(dry_run=False) == (3, 6)
+    assert await left() == {"first", "real", "edited"}
+    assert await run(dry_run=False) == (0, 3)
     closed = await admin_client.get(f"/api/v1/product-proposals/{rows['repeat'].id}")
     assert closed.json()["status"] == "superseded"
     assert closed.json()["result"] == {"closed": "nothing_new"}

@@ -22,6 +22,10 @@ from app.models import Product, ProductImage, ProductProposal, VendorListing
 from app.models.geo import Vendor
 from app.services import brands
 
+# Set in an update's ``match`` when a person asked for the lookup: what they decided
+# before may come back, so tidying up leaves it alone too.
+ASKED_FOR = "asked_for"
+
 
 async def held(db: AsyncSession, product: Product) -> product_changes.Held:
     stores = await db.execute(
@@ -87,10 +91,13 @@ async def whats_new(db: AsyncSession, proposal: ProductProposal) -> list[str] | 
 
 @dataclass(frozen=True)
 class Worth:
-    """What an answer brings that a person hasn't been asked about."""
+    """What an answer brings that a person hasn't been asked about. ``kept`` is the
+    merged fields an update may carry: Accept writes what an update holds, so one that
+    was ruled out is left off it (``lookup_answer`` still has the whole answer)."""
 
     fields: dict[str, Any]
     photos: frozenset[str]
+    kept: dict[str, Any]
 
     def __bool__(self) -> bool:
         return bool(self.fields or self.photos)
@@ -115,7 +122,13 @@ async def worth_asking(
     if again:
         earlier = [p for p in earlier if p.status == "pending"]
     ids = await _brand_ids(db, [fields, *(p.fields for p in earlier)])
-    news = product_changes.whats_new(await held(db, product), fields, ids)
+    has = await held(db, product)
+    news = product_changes.whats_new(has, fields, ids)
+    news = product_changes.not_yet_asked(news, (p.fields for p in earlier), ids)
+    kept = {k: v for k, v in fields.items() if k not in product_changes.FIELDS or k in news}
+    # Again on what is left: pieces say nothing without the size they came with.
+    news = product_changes.whats_new(has, kept, ids)
+    kept = {k: v for k, v in kept.items() if k not in product_changes.FIELDS or k in news}
     seen: set[str] = set()
     if photos:
         rows = await db.scalars(
@@ -128,10 +141,7 @@ async def worth_asking(
             )
         )
         seen = set(rows)
-    return Worth(
-        product_changes.not_yet_asked(news, (p.fields for p in earlier), ids),
-        frozenset(photos) - seen,
-    )
+    return Worth(news, frozenset(photos) - seen, kept)
 
 
 async def _new_listing(db: AsyncSession, proposal: ProductProposal) -> bool:
@@ -176,6 +186,8 @@ async def close_repeats(db: AsyncSession, *, dry_run: bool) -> Tidied:
         product = await db.get(Product, proposal.product_id) if proposal.product_id else None
         if product is None or await _new_listing(db, proposal):
             continue
+        if any(c.source == "person" for c in merging.candidates_of(proposal.fields)):
+            continue  # someone is working on it
         earlier = [
             p
             for p in await _updates(db, product.id)
@@ -186,7 +198,8 @@ async def close_repeats(db: AsyncSession, *, dry_run: bool) -> Tidied:
                 select(ProductImage.upload_sha256).where(ProductImage.proposal_id == proposal.id)
             )
         )
-        if await worth_asking(db, product, proposal.fields, photos, among=earlier):
+        asked_for = bool((proposal.match or {}).get(ASKED_FOR))
+        if await worth_asking(db, product, proposal.fields, photos, again=asked_for, among=earlier):
             continue
         closed.add(proposal.id)
         if not dry_run:

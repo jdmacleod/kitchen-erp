@@ -205,7 +205,7 @@ function Review({ proposal }: { proposal: Proposal }) {
   const targetProduct = useProduct(
     match?.startsWith("update:") ? match.slice("update:".length) : undefined,
   );
-  // The server's rule for an update's own product, so review lists what opened it (#588);
+  // The server's rule for an update's own product, so review lists what opened it (issue 588);
   // against another product the page compares by itself. A found name is never news.
   const news = proposal.product_id === targetProduct.data?.id ? proposal.whats_new : null;
   const isNews = (name: string) => (news ? news.includes(name) : name !== "title");

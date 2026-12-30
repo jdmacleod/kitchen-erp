@@ -726,9 +726,8 @@ async def answer(  # noqa: C901, PLR0915
             listing = None
     # Only what the product lacks and nobody was asked about yet (#588).
     digests = {hashlib.sha256(data).hexdigest() for data, _, _ in photos}
-    worth = await product_updates.worth_asking(
-        db, product, fields, digests, again=request.requested_by is not None
-    )
+    asked_for = request.requested_by is not None
+    worth = await product_updates.worth_asking(db, product, fields, digests, again=asked_for)
     if not worth and listing is None:
         await _record(db, request.id, token_id, body, "no_change")
         return "no_change", None
@@ -745,13 +744,14 @@ async def answer(  # noqa: C901, PLR0915
             "strong": {"product_id": str(product.id), "reason": "lookup"},
             "candidates": [],
             "preselect": f"update:{product.id}",
+            **({product_updates.ASKED_FOR: True} if asked_for else {}),
         },
     )
     price = None
     if listing is not None:
         price = vendor_pages.posted_price(fields)
     # Through the one writer: a pending proposal for the same page is superseded.
-    await proposals.write_proposal(db, update, fields=fields, listing=listing, price=price)
+    await proposals.write_proposal(db, update, fields=worth.kept, listing=listing, price=price)
     await _store_photos(db, update, photos)
     await _record(db, request.id, token_id, body, "update_opened")
     return "update_opened", update.id

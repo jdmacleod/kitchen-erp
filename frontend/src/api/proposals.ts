@@ -125,7 +125,7 @@ export interface Proposal {
   fields: Partial<Record<string, ProposalField>>;
   /**
    * For a pending Product update, the fields that say something its product lacks:
-   * the rule that opened it, so review and the queue agree (#588).
+   * the rule that opened it, so review and the queue agree (issue 588).
    */
   whats_new?: string[] | null;
   match: ProposalMatch;
