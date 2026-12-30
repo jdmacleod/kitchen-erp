@@ -168,7 +168,7 @@ function useAccept(rows: CleanupSuggestion[], chosen: Record<string, string>) {
           }
           const result = one ? results.find((r) => r.key === one.key) : undefined;
           notice.show({
-            tone: gone.length || held.length ? "info" : "success",
+            tone: gone.length || held.length || result?.recipes_failed ? "info" : "success",
             message:
               one && result
                 ? `${resultSentence(one, result)}.`

@@ -6,10 +6,14 @@ and a 60 ml pour of it is $1.2000.
 
 from __future__ import annotations
 
+import uuid
+
 import httpx
 import pytest
 
 from app.catalog import standard
+from app.services import catalog, ingredient_made_by, ingredient_parent
+from app.services.recipe_cost_triggers import RecomputeResult
 from tests.catalog_helpers import make_ingredient, make_product
 from tests.conftest import run_alembic
 from tests.pricebook_helpers import shelf
@@ -103,6 +107,34 @@ async def test_the_basis_picks_among_the_kinds_and_a_new_price_reaches_the_paren
     assert (cheapest["consumed_cost"], cheapest["kind_used"]) == ("1.2000", "bourbon")
 
 
+async def test_a_kinds_pack_is_measured_by_the_kinds_own_density(
+    admin_client,
+    recipes_repo: TempRepo,  # noqa: F811
+):
+    """A 500 ml jar at 0.9 g a ml holds 450 g; the general ingredient's 1.4 would say 700."""
+    general = await make_ingredient(
+        admin_client,
+        "Moonsyrup",
+        canonical_unit="g",
+        density_g_per_ml="1.4",
+        density_source="manual",
+    )
+    kind = await make_ingredient(
+        admin_client,
+        "Dark moonsyrup",
+        canonical_unit="g",
+        density_g_per_ml="0.9",
+        density_source="manual",
+    )
+    jar = await make_product(admin_client, kind["id"], "Harbor jar", pack_qty="500", pack_unit="ml")
+    loc = await market(admin_client)
+    await shelf(admin_client, jar["id"], loc["id"], "9.00")
+    assert (await link(admin_client, kind, general)).status_code == 200
+    recipe = await indexed(admin_client, recipes_repo, "syrup.cook", "Stir @moonsyrup{100%g}.\n")
+    [line] = (await cost(admin_client, recipe["id"]))["lines"]
+    assert (line["consumed_cost"], line["basket_cost"], line["packs"]) == ("2.0000", "9.0000", "1")
+
+
 async def test_a_line_can_be_pinned_to_a_kinds_product(admin_client, bar):
     path = f"/api/v1/recipes/{bar['recipe']['id']}/pins/whiskey"
     body = {"product_id": bar["bottle"]["id"]}
@@ -183,6 +215,18 @@ async def test_moving_a_kind_to_another_parent_recomputes_the_one_it_left(admin_
     assert (await lines(admin_client, bar))["whiskey"]["status"] == "unpriced"
 
 
+async def test_clearing_names_the_parent_it_has_now_not_the_one_first_read(
+    admin_client, bar, db_session
+):
+    assert (await link(admin_client, bar["bourbon"], bar["whiskey"])).status_code == 200
+    read_first = await catalog.get_ingredient(db_session, uuid.UUID(bar["bourbon"]["id"]))
+    await db_session.commit()
+    other = await make_ingredient(admin_client, "Harbor spirit", canonical_unit="ml")
+    assert (await link(admin_client, bar["bourbon"], other)).status_code == 200
+    before = await ingredient_parent.clear_parent(db_session, read_first)
+    assert str(before) == other["id"]
+
+
 async def merge(client, survivor: dict, loser: dict) -> None:
     r = await client.post(
         "/api/v1/ingredients/merge",
@@ -233,9 +277,24 @@ async def test_tidy_offers_the_pairs_the_standard_list_names_one_at_a_time(admin
     [bourbon] = [s for s in offered if s["subject"] == "bourbon"]
     r = await accept(admin_client, bourbon)
     assert r.status_code == 200 and r.json()["applied"] == 1, r.text
+    [result] = r.json()["results"]
+    assert (result["recipes_recomputed"], result["recipes_failed"]) == (1, 0)
     assert (await lines(admin_client, bar))["whiskey"]["kind_used"] == "bourbon"
     left = by_kind(await suggestions(admin_client), "ingredient_parent")
     assert [s["subject"] for s in left] == ["rye whiskey"]
+
+
+async def test_tidy_reports_the_recipes_a_link_could_not_cost_again(admin_client, bar, monkeypatch):
+    async def fails(*args, **kwargs):
+        return RecomputeResult(recipes_ok=2, recipes_failed=1)
+
+    offered = by_kind(await suggestions(admin_client), "ingredient_parent")
+    monkeypatch.setattr(
+        ingredient_made_by.recipe_cost_triggers, "after_ingredient_bridge_changed", fails
+    )
+    r = await accept(admin_client, offered[0])
+    [result] = r.json()["results"]
+    assert (result["recipes_recomputed"], result["recipes_failed"]) == (2, 1)
 
 
 async def test_a_move_to_a_kind_costs_no_line_its_price(admin_client, bar):

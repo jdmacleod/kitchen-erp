@@ -2319,7 +2319,7 @@
       },
       "CleanupResultOut": {
         "additionalProperties": false,
-        "description": "What one accepted move or unit switch changed.",
+        "description": "What one accepted move, unit switch or \"a kind of\" link changed.",
         "properties": {
           "key": {
             "title": "Key",
@@ -2338,6 +2338,11 @@
           "prices_renormalized": {
             "default": 0,
             "title": "Prices Renormalized",
+            "type": "integer"
+          },
+          "recipes_failed": {
+            "default": 0,
+            "title": "Recipes Failed",
             "type": "integer"
           },
           "recipes_recomputed": {

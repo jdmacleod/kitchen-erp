@@ -361,7 +361,9 @@ async def apply(
             results.append({"key": key, **await _ALONE[s.kind][2](db, s)})
             await db.commit()
         else:
-            await _apply_one(db, s)
+            changed = await _apply_one(db, s)
+            if changed is not None:
+                results.append({"key": key, **changed})
         applied += 1
     return Applied(applied, [k for k in keys if k not in current], held, results)
 
@@ -437,7 +439,8 @@ async def _apply_alone(
     return Applied(1, [], [], [{"key": key, **counts}])
 
 
-async def _apply_one(db: AsyncSession, s: Suggestion) -> None:
+async def _apply_one(db: AsyncSession, s: Suggestion) -> dict[str, int] | None:
+    """Apply one suggestion; the counts to report, for the kinds that have any."""
     if s.kind == "category":
         await catalog.update_ingredient(db, s.subject_id, IngredientUpdate(category=s.value))
     elif s.kind == "ingredient_name":
@@ -466,4 +469,5 @@ async def _apply_one(db: AsyncSession, s: Suggestion) -> None:
     elif s.kind == "product_pack":
         await cleanup_packs.apply(db, s.subject_id)
     elif s.kind == "ingredient_parent":
-        await cleanup_parents.apply(db, s)
+        return await cleanup_parents.apply(db, s)
+    return None

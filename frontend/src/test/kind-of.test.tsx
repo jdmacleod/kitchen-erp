@@ -163,7 +163,21 @@ describe("Tidy the catalog", () => {
       "GET /inbox": () => jsonResponse(200, quietInbox),
       "GET /catalog/cleanup": () => jsonResponse(200, { items: [suggestion] }),
       "POST /catalog/cleanup/apply": () =>
-        jsonResponse(200, { applied: 1, gone: [], held: [], results: [] }),
+        jsonResponse(200, {
+          applied: 1,
+          gone: [],
+          held: [],
+          results: [
+            {
+              key: suggestion.key,
+              prices_renormalized: 0,
+              recipes_recomputed: 2,
+              recipes_failed: 1,
+              measures_dropped: 0,
+              measures_rewritten: 0,
+            },
+          ],
+        }),
     });
     renderApp("/catalog/cleanup");
     expect(
@@ -175,6 +189,9 @@ describe("Tidy the catalog", () => {
       expect(calls.find((c) => c.method === "POST")?.body).toMatchObject({
         keys: ["ingredient_parent:i-rye:abc"],
       }),
+    );
+    expect(await screen.findByTestId("notice")).toHaveTextContent(
+      "Linked as a kind of moonmeal: 2 recipes recomputed, 1 couldn't be; run kerp recompute-costs.",
     );
   });
 });

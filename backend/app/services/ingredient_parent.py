@@ -136,6 +136,9 @@ async def set_parent(
 
 
 async def clear_parent(db: AsyncSession, ingredient: Ingredient) -> uuid.UUID | None:
+    """Clear the link; commits. Returns the parent it had, read under the lock, so a
+    link another request just moved is the one whose lines are costed again."""
+    ingredient = (await _locked(db, {ingredient.id}))[ingredient.id]
     before = ingredient.parent_id
     ingredient.parent_id = None
     await db.commit()

@@ -53,6 +53,8 @@ export interface CleanupResult {
   key: string;
   prices_renormalized: number;
   recipes_recomputed: number;
+  /** Recipes a saved "a kind of" link couldn't cost again. */
+  recipes_failed?: number;
   measures_dropped: number;
   measures_rewritten: number;
 }

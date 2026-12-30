@@ -13,8 +13,9 @@ from datetime import datetime, timedelta
 from decimal import ROUND_HALF_EVEN, Decimal
 from typing import Literal
 
-from sqlalchemy import text
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.models import Ingredient, Product, RecipeIngredient
 from app.recipes.said_measure import ruled_out, said_measure
@@ -356,9 +357,24 @@ async def cost_line(
     out.observation_id = chosen.observation.observation_id if chosen else None
     price = offer.unit_price if offer else chosen.norm_unit_price  # type: ignore[union-attr]
     assert product is not None  # noqa: S101
-    pack_qty = offer.pack_qty if offer else _pack_canonical_qty(product, context)
+    pack_qty = offer.pack_qty if offer else await _pack_of(db, product, ingredient, context)
     _price_line(out, price, pack_qty, qty_low, qty_high)
     return out
+
+
+async def _pack_of(
+    db: AsyncSession, product: Product, ingredient: Ingredient, context: ConversionContext
+) -> Decimal | None:
+    """The product's pack in the canonical unit, by its own ingredient's density and
+    measures as its price was normalized: a kind's can differ from the line's (#525)."""
+    if product.ingredient_id != ingredient.id:
+        own = await db.execute(
+            select(Ingredient)
+            .options(selectinload(Ingredient.measures))
+            .where(Ingredient.id == product.ingredient_id)
+        )
+        context = await build_context(db, own.scalar_one(), product)
+    return _pack_canonical_qty(product, context)
 
 
 def _usable(

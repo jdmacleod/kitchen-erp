@@ -54,8 +54,13 @@ def missing_parents(rows: Sequence[Ingredient]) -> list[Suggestion]:
     return out
 
 
-async def apply(db: AsyncSession, s: Suggestion) -> None:
-    """Link the pair and recompute; commits."""
+async def apply(db: AsyncSession, s: Suggestion) -> dict[str, int]:
+    """Link the pair and recompute; commits. Returns the result's counts: the link is
+    saved first, so recipes that then fail to recompute are counted, not hidden."""
     ingredient = await catalog.get_ingredient(db, s.subject_id)
     before = await ingredient_parent.set_parent(db, ingredient, uuid.UUID(s.value))
-    await ingredient_made_by.after_link(db, ingredient, also=before)
+    done = await ingredient_made_by.after_link(db, ingredient, also=before)
+    return {
+        "recipes_recomputed": done.recomputed or 0,
+        "recipes_failed": done.recompute_failed or 0,
+    }
