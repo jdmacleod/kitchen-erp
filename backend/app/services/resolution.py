@@ -242,16 +242,20 @@ async def implied_unit_price(
     return pricebook.unit_price(price, result.qty)
 
 
-async def recent_median_unit_price(db: AsyncSession, product_id: uuid.UUID) -> Decimal | None:
+async def recent_median_unit_price(
+    db: AsyncSession, product_id: uuid.UUID, before: datetime | None = None
+) -> Decimal | None:
     rows = await db.execute(
         text(
             """
             SELECT norm_unit_price FROM price_current
             WHERE product_id = :pid AND norm_status = 'ok'
+              AND (CAST(:before AS timestamptz) IS NULL OR observation_id IN (
+                   SELECT id FROM price_observation WHERE created_at < :before))
             ORDER BY observed_at DESC LIMIT 5
             """
         ),
-        {"pid": product_id},
+        {"pid": product_id, "before": before},
     )
     prices = [Decimal(str(r[0])) for r in rows if r[0] is not None]
     return statistics.median(prices) if prices else None
@@ -272,7 +276,9 @@ async def is_price_outlier(
 # --- aliases ----------------------------------------------------------------
 
 
-async def fuzzy_aliases(db: AsyncSession, vendor_id: uuid.UUID, norm: str) -> list[dict[str, Any]]:
+async def fuzzy_aliases(
+    db: AsyncSession, vendor_id: uuid.UUID, norm: str, before: datetime | None = None
+) -> list[dict[str, Any]]:
     rows = await db.execute(
         text(
             """
@@ -281,10 +287,16 @@ async def fuzzy_aliases(db: AsyncSession, vendor_id: uuid.UUID, norm: str) -> li
             FROM receipt_alias
             WHERE vendor_id = :v AND raw_text_norm <> :t
               AND similarity(raw_text_norm, :t) >= :thr
+              AND (CAST(:before AS timestamptz) IS NULL OR created_at < :before)
             ORDER BY score DESC LIMIT 3
             """
         ),
-        {"v": vendor_id, "t": norm, "thr": get_settings().alias_fuzzy_threshold},
+        {
+            "v": vendor_id,
+            "t": norm,
+            "thr": get_settings().alias_fuzzy_threshold,
+            "before": before,
+        },
     )
     return [
         {
@@ -303,19 +315,25 @@ async def fuzzy_aliases(db: AsyncSession, vendor_id: uuid.UUID, norm: str) -> li
 
 
 async def _shortlist(
-    db: AsyncSession, line: PurchaseLine | None, norm: str, vendor_id: uuid.UUID | None = None
+    db: AsyncSession,
+    line: PurchaseLine | None,
+    norm: str,
+    vendor_id: uuid.UUID | None = None,
+    before: datetime | None = None,
 ) -> list[dict[str, Any]]:
-    hits = await search_products(db, norm, get_settings().llm_shortlist_size)
+    """``before`` reads the catalog and prices as they stood then (``offer_replay``)."""
+    size = get_settings().llm_shortlist_size
+    hits = await search_products(db, norm, size if before is None else size * 10)
     out: list[dict[str, Any]] = []
     factor = get_settings().price_plausibility_factor
     for hit in hits:
         product = await db.get(Product, hit.id)
-        if product is None:
+        if product is None or (before is not None and product.created_at >= before):
             continue
         # Narrow by price plausibility where history exists, for a line with a price.
         median = None
         if line is not None and line.line_total is not None:
-            median = await recent_median_unit_price(db, product.id)
+            median = await recent_median_unit_price(db, product.id, before)
         if median and line is not None and line.line_total is not None:
             implied = await implied_unit_price(db, product, line.qty, line.unit, line.line_total)
             if implied is not None and implied > 0:
@@ -334,7 +352,7 @@ async def _shortlist(
         )
     # Another family's store brand ranks lower and says why; never removed (2R-2).
     flagged = await brands.out_of_family(db, [uuid.UUID(e["id"]) for e in out], vendor_id)
-    return brands.rank_with_family(out, flagged, id_key="id")
+    return brands.rank_with_family(out[:size], flagged, id_key="id")
 
 
 def _note(shortlist: list[dict[str, Any]], product_id: str) -> dict[str, str]:
@@ -397,6 +415,7 @@ async def shortlist_suggestions(
     *,
     line: PurchaseLine | None = None,
     use_model: bool = True,
+    before: datetime | None = None,
 ) -> list[dict[str, Any]]:
     """The ladder's last rungs for a name: the model's pick from a shortlist, else
     the shortlist's best hits as similar names. Never resolves on its own.
@@ -405,7 +424,7 @@ async def shortlist_suggestions(
     shortlist by price plausibility, a bare name doesn't.
     """
     suggestions: list[dict[str, Any]] = []
-    shortlist = await _shortlist(db, line, norm, vendor_id)
+    shortlist = await _shortlist(db, line, norm, vendor_id, before)
     record["shortlist"] = [c["id"] for c in shortlist]
     if shortlist and use_model and _ranker is not None:
         try:
