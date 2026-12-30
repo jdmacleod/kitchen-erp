@@ -305,6 +305,7 @@ async def compare(
                 JOIN product p ON p.id = ol.product_id AND p.active
                 JOIN ingredient i ON i.id = p.ingredient_id
                 JOIN ingredient asked ON asked.id IN (i.id, i.parent_id)
+                    AND asked.canonical_unit = i.canonical_unit
                 JOIN vendor_location vl ON vl.id = ol.applies_to_location_id
                 JOIN vendor v ON v.id = vl.vendor_id
                 LEFT JOIN brand b ON b.id = p.brand_id
@@ -323,8 +324,8 @@ async def compare(
             )
             SELECT DISTINCT ON (ingredient_id, vendor_id) *
             FROM offers
-            ORDER BY ingredient_id, vendor_id, (norm_unit <> canonical_unit),
-                     (kind_name IS NOT NULL), norm_unit_price, observed_at DESC
+            ORDER BY ingredient_id, vendor_id, (kind_name IS NOT NULL),
+                     (norm_unit <> canonical_unit), norm_unit_price, observed_at DESC
             """  # noqa: S608
         ),
         _params(

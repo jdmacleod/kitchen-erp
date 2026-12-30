@@ -171,3 +171,31 @@ async def test_compare_shows_a_kind_only_where_the_vendor_has_none_of_its_own(ad
             "Pier stall": ("Harbor bourbon", None),
         },
     }
+
+
+async def test_compare_prefers_an_own_price_in_another_unit_and_drops_a_kind_whose_unit_changed(
+    admin_client,
+    shops,  # noqa: F811
+    owner_conn,
+):
+    lettuce = await make_ingredient(admin_client, "Moon lettuce", canonical_unit="g")
+    romaine = await make_ingredient(admin_client, "Moon romaine", canonical_unit="g")
+    bunch = await make_product(admin_client, lettuce["id"], "Moon lettuce, bunch")
+    loose = await make_product(admin_client, romaine["id"], "Moon romaine, loose")
+    await shelf(admin_client, bunch["id"], shops["north"]["id"], "2.00", qty="1", unit="bunch")
+    for shop in ("north", "stall"):
+        await shelf(admin_client, loose["id"], shops[shop]["id"], "0.01", qty="1", unit="g")
+    await link(admin_client, romaine, lettuce)
+
+    async def shown() -> set[str]:
+        r = await admin_client.post(
+            "/api/v1/price-book/compare", json={"ingredient_ids": [lettuce["id"]]}
+        )
+        return {c["product_name"] for row in r.json()["rows"] for c in row["cells"].values()}
+
+    # The chain's own bunch has no price by weight, and still comes before its romaine.
+    assert await shown() == {"Moon lettuce, bunch", "Moon romaine, loose"}
+    await owner_conn.execute(
+        "UPDATE ingredient SET canonical_unit = 'ml' WHERE id = $1", uuid.UUID(romaine["id"])
+    )
+    assert await shown() == {"Moon lettuce, bunch"}
