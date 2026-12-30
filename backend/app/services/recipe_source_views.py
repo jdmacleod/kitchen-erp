@@ -312,7 +312,8 @@ async def made_by_out(db: AsyncSession, ingredient: Ingredient) -> MadeByRecipeO
 _HAS_PRICE_SQL = """
     SELECT EXISTS (
         SELECT 1 FROM price_current pc JOIN product p ON p.id = pc.product_id
-        WHERE p.ingredient_id = :id
+        JOIN ingredient i ON i.id = p.ingredient_id
+        WHERE i.id = :id OR i.parent_id = :id
     )
 """
 

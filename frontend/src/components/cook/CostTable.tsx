@@ -27,11 +27,11 @@ import { Badge } from "../catalog/fields";
 import { useNotice } from "../Notice";
 import { formatUnitPrice } from "../pricebook/PriceAge";
 import { Alert, Button, focusRing, tapTarget } from "../ui";
-import { MadeFromWords } from "./MadeFromWords";
 import { MoveName } from "./MoveName";
 import { DecisionPicker, useNameDecision } from "./NameDecision";
 import { PinPicker } from "./PinPicker";
 import { hintText, PostedBadge, postedFigure, postedHeader } from "./posted";
+import { PricedFrom } from "./PricedFrom";
 import {
   fromRecipe,
   RecipeRefCell,
@@ -517,13 +517,7 @@ function PriceCell({
               .filter(Boolean)
               .join(" · ")}
           </span>
-          {line.alternative ? (
-            <span className={`block text-xs ${muted}`} data-testid="priced-as">
-              Priced as {line.alternative}: {line.line.ingredient_name ?? line.line.raw_name} has no
-              price.
-            </span>
-          ) : null}
-          {line.made_from ? <MadeFromWords line={line} source={line.made_from} /> : null}
+          <PricedFrom line={line} />
         </>
       ) : (
         <RowWords line={line} />

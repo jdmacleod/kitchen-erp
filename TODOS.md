@@ -104,21 +104,17 @@ Design: `docs/designs/vision-receipt-reading.md`.
 
 ## Ingredients
 
-### Ingredient hierarchy and substitution
+### Deeper ingredient hierarchy
 
-**What:** Add parent ingredients (cheese → parmesan → Parmigiano-Reggiano) and decide whether a product satisfies an ingredient through its parents.
+**What:** More than one level of kinds (cheese → parmesan → Parmigiano-Reggiano).
 
-**Why:** Recipes name ingredients at different levels ("cheese", "parmesan"), and substitution and cost rollups want the chain.
+**Why:** Recipes name ingredients at different levels, and one level covers only two of them.
 
-**Context:** Deferred by the ingredient-vocabulary CEO review on 2026-09-30 (board card VC6). Doc 12 rule 6 proposed it, but satisfying through parents changes what price comparison (`ingredient_offer`) and costing mean. Sub-phase 1G ships flat ingredients, and a `parent_id` can be added later without reshaping anything. The Phase 3 review (2026-10-09) kept ingredients flat for costing: a product fulfils a recipe line only when its ingredient, after `merged_into`, is the line's. Issue #525 (2026-11-16) brought the first recipe case: a generic spirit line lost its only price once its bottles were filed under a style. The open-issues review (2026-11-17) kept `parent_id` deferred: the measured harm was one line, which a pin covers, and the cleanup check that offers to move a product to a more specific standard entry ships on its own. When this is built, parent fulfilment must cover `ingredient_offer` (Compare and the trip planner) as well as costing, and `recipe_cost_triggers` must carry a child's price change to recipes with a parent line.
+**Context:** One level shipped on 2026-12-29 (#525; `docs/spec/07`, "Lines costed from a kind of the ingredient"): `ingredient.parent_id`, with a line priced by its own products first and then its kinds'. A second level would need a rule for which level comes first, and a recursive read in `recipe_cost_lines` and `recipe_cost_triggers`. Tidy the catalog's `product_move` check stays: it files a bottle under its kind, which a line naming the kind needs, and the link then keeps the general line priced.
 
-When it lands, retire Tidy the catalog's `product_move` check (`services/cleanup_moves.py`, `catalog/specificity.py`, Wave 2), which stands in for it by moving products to the more specific ingredient.
-
-A second measured case came on 2026-11-19 (#525 comment): one accepted product move emptied a generic ingredient and left its lines unpriced, which no pin can cover. The Depends-on below is met; the wave that builds `parent_id` is still to be planned.
-
-**Effort:** L (human) / M (CC)
-**Priority:** P2
-**Depends on:** Met 2026-11-19 (#525): a second measured recipe line that a pin can't cover
+**Effort:** M (human) / S (CC)
+**Priority:** P3
+**Depends on:** A recipe line that two levels would price and one can't
 
 ### USDA attribute names and FoodOn identifiers for the usda tier
 

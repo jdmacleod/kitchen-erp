@@ -807,7 +807,7 @@ async def get_product(db: AsyncSession, product_id: uuid.UUID) -> Product:
 async def list_products(
     db: AsyncSession,
     *,
-    ingredient_id: uuid.UUID | None = None,
+    ingredient_ids: list[uuid.UUID] | None = None,
     include_inactive: bool = False,
     q: str | None = None,
     category: CategoryKey | Literal["none"] | None = None,
@@ -838,7 +838,7 @@ async def list_products(
             q,
             limit,
             include_inactive=include_inactive,
-            ingredient_id=ingredient_id,
+            ingredient_ids=ingredient_ids,
             category_values=category_values,
             uncategorized=uncategorized,
             no_photo=no_photo,
@@ -847,7 +847,7 @@ async def list_products(
     else:
         rows, next_cursor = await _product_page(
             db,
-            ingredient_id=ingredient_id,
+            ingredient_ids=ingredient_ids,
             include_inactive=include_inactive,
             category_values=category_values,
             uncategorized=uncategorized,
@@ -866,7 +866,7 @@ async def list_products(
 async def _product_page(
     db: AsyncSession,
     *,
-    ingredient_id: uuid.UUID | None,
+    ingredient_ids: list[uuid.UUID] | None,
     include_inactive: bool,
     category_values: list[str] | None,
     limit: int,
@@ -880,8 +880,8 @@ async def _product_page(
     stmt = _product_query().add_columns(sort_name).order_by(sort_name, Product.id).limit(limit + 1)
     if not include_inactive:
         stmt = stmt.where(Product.active.is_(True))
-    if ingredient_id is not None:
-        stmt = stmt.where(Product.ingredient_id == ingredient_id)
+    if ingredient_ids is not None:
+        stmt = stmt.where(Product.ingredient_id.in_(ingredient_ids))
     if uncategorized:
         stmt = stmt.join(Product.ingredient).where(
             Ingredient.category.is_(None) | Ingredient.category.in_(category_values or [])
@@ -1306,7 +1306,7 @@ async def search_products(
     limit: int = 10,
     *,
     include_inactive: bool = False,
-    ingredient_id: uuid.UUID | None = None,
+    ingredient_ids: list[uuid.UUID] | None = None,
     category_values: list[str] | None = None,
     uncategorized: bool = False,
     no_photo: bool = False,
@@ -1324,9 +1324,9 @@ async def search_products(
     }
     # Fixed fragments only; every value is a bound parameter.
     filters = [] if include_inactive else ["p.active AND i.active"]
-    if ingredient_id is not None:
-        filters.append("p.ingredient_id = :ingredient_id")
-        params["ingredient_id"] = ingredient_id
+    if ingredient_ids is not None:
+        filters.append("p.ingredient_id = ANY(CAST(:ingredient_ids AS uuid[]))")
+        params["ingredient_ids"] = ingredient_ids
     if uncategorized:
         filters.append("(i.category IS NULL OR i.category = ANY(CAST(:category_values AS text[])))")
         params["category_values"] = category_values or []

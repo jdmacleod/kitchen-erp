@@ -386,10 +386,11 @@ ingredient's own name is refused (`own_name`), a name that is another
 ingredient's own moves only there (`alias_taken`), and a name that has moved since
 the person looked is refused (`name_moved`).
 
-**Hierarchy stays flat (Phase 3 review, 2026-10-09).** Ingredients have no
-parent in Phase 3. A product fulfils a line when `product.ingredient_id`, after
-following `merged_into`, is the line's ingredient; nothing is satisfied
-through a parent. TODOS.md keeps the hierarchy item.
+**Hierarchy (Phase 3 review, 2026-10-09; amended 2026-12-29, #525).** A product
+fulfils a line when `product.ingredient_id`, after following `merged_into`, is the
+line's ingredient or a kind of it: a bourbon fulfils a line that says whiskey, and
+a whiskey never fulfils one that says bourbon. Phase 3 first shipped flat; "Lines
+costed from a kind of the ingredient" (3D) has the rule.
 
 **Merges repoint recipe rows (Phase 3 review, 2026-10-09).** A product merge
 repoints `recipe_pin.product_id` and `recipe_cost_line.product_id` to the
@@ -511,6 +512,39 @@ The failure codes:
 Every trigger recomputes, with the recipes it reaches, every recipe that costs
 from one of them, transitively and children first. `COSTING_VERSION` 2 marks
 this.
+
+### Lines costed from a kind of the ingredient
+
+An ingredient can be a kind of another (#525, rulings of 2026-12-29):
+`ingredient.parent_id`, set by `PUT` and cleared by `DELETE
+/api/v1/ingredients/{id}/parent`. There is one level: an ingredient with a parent
+can't have kinds (`parent_is_kind`, `has_kinds`), and nothing is its own parent
+(`parent_itself`). Both have the same canonical unit (`parent_unit`); if one's unit
+changes later the link stays and prices nothing until the units agree again.
+
+- **Its own first, then its kinds.** A line takes the ingredient's own real price
+  (receipt or shelf) when it has any. With none, it takes its kinds' real prices,
+  then its own posted price, then its kinds' posted prices. Within each step the
+  page's basis picks among them all, whichever kind they are of, and "this week's
+  offers" follows the same order: a real price of its own comes before a kind's offer.
+- **Upwards only.** A line that names the kind never takes the parent's price or
+  another kind's.
+- What a line falls back to (a recipe that makes the ingredient, what it is made
+  from, an alternative) is tried only when neither it nor a kind has a price; those
+  sources are priced by this rule too.
+- A pin may name a product of a kind, and `GET /products` with `ingredient_id` and
+  `include_kinds` lists what can be pinned.
+- The line's `kind_used` names the kind that priced it.
+- A price change on a kind recomputes the recipes with a line on its parent, and so
+  does setting, changing or clearing the link.
+- An ingredient merge moves the loser's kinds to the survivor, or to the survivor's
+  parent when it is a kind itself; the survivor takes the loser's parent when it has
+  neither a parent nor kinds.
+
+Nothing is linked without a person: Tidy the catalog offers the pairs the standard
+list names (`03`, 1G). No `COSTING_VERSION` change marks this, since nothing has a
+parent until one is set. The trip planner and Compare follow the same rule at each
+store (`17`, 4B, Offers; `04`).
 
 ### Lines costed from what the ingredient is made from
 
@@ -669,6 +703,10 @@ counts only on the issues.
 27d. A cup of a shredded ingredient with no density is offered USDA's "cup,
     shredded", not its "cup, diced"; with both held, each line converts by the
     one it names, and a line that names neither stays unconverted (#434).
+27e. A line on a general ingredient with no real price of its own costs from its
+    kinds' real prices under the page's basis; a real price of its own wins, cheaper
+    or not; a line on the kind never takes the parent's price; a kind's price change
+    recomputes the parent's recipes (#525).
 
 ## 3E — Recipe screens
 
@@ -753,11 +791,10 @@ VS2 and VC6 entries carry that review's rulings.
   something reads FoodOn. The usda tier searches Foundation and SR Legacy
   foods only, as `kerp ingredients usda-candidates` does (Phase 3 build,
   2026-10-10).
-- **Hierarchy (VC6; Phase 3 review, 2026-10-09).** Deferred past Phase 3.
-  Ingredients stay flat; a product fulfils a line only when its ingredient,
-  after `merged_into`, is the line's ingredient. Parent ingredients (cheese →
-  parmesan → Parmigiano-Reggiano), and satisfying through parents, keep their
-  TODOS.md item and are decided when something needs them.
+- **Hierarchy (VC6; Phase 3 review, 2026-10-09).** Deferred past Phase 3, then
+  built in one level on 2026-12-29 (#525): "Lines costed from a kind of the
+  ingredient". Deeper chains (cheese → parmesan → Parmigiano-Reggiano) keep their
+  TODOS.md item.
 - **Density choice (VS5).** Choosing one USDA density per ingredient waits for
   recipes that need it. A recipe's own word selecting the matching measure is
   built (#434, 3D).

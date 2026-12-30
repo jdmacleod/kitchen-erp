@@ -13,6 +13,7 @@ from app.api import (
     health,
     inbox,
     ingredient_link,
+    ingredient_parent,
     lookups,
     made_from,
     media,
@@ -43,6 +44,7 @@ router.include_router(ingredient_link.router)
 router.include_router(catalog.router)
 router.include_router(bridges.router)
 router.include_router(made_from.router)
+router.include_router(ingredient_parent.router)
 router.include_router(geo.router)
 router.include_router(brands.router)
 router.include_router(naming_words.router)  # before purchases: a fixed path

@@ -17,6 +17,7 @@ CleanupKind = Literal[
     "product_pack",
     "product_move",
     "unit_mismatch",
+    "ingredient_parent",
 ]
 
 
@@ -71,11 +72,13 @@ class CleanupApplyIn(CleanupKeysIn):
 
 
 class CleanupResultOut(ApiModel):
-    """What one accepted move or unit switch changed."""
+    """What one accepted move, unit switch or "a kind of" link changed."""
 
     key: str
     prices_renormalized: int = 0
     recipes_recomputed: int = 0
+    # Recipes a saved link couldn't cost again; `kerp recompute-costs` does (#525).
+    recipes_failed: int = 0
     measures_dropped: int = 0
     measures_rewritten: int = 0
 

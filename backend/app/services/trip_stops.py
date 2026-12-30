@@ -413,6 +413,11 @@ async def _line_for(
     else:
         product = item.product
         ingredient = await _ingredient(db, product.ingredient_id)
+        if list_item.ingredient_id is not None and ingredient.parent_id is not None:
+            # A kind's product fills the item (#525): its amounts are in the item's terms.
+            asked = await trip_offers.survivor(db, list_item.ingredient_id)
+            if asked is not None and asked.id == ingredient.parent_id:
+                ingredient = asked
         pairs = [(a.amount, a.unit) for a in list_item.amounts]
         converted = trip_offers.amounts_in_canonical(
             pairs, list_item.kind, ingredient, product, units

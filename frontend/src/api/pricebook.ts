@@ -115,6 +115,8 @@ export interface OfferList {
 
 export interface CompareCell extends RegularPrice {
   product_id: string;
+  /** The kind of the row's ingredient the product is of, when it isn't of it (issue 525). */
+  kind_name?: string | null;
   product_name: string;
   brand: string | null;
   /** A store's own brand (2R-3): its tier and family; false for national or unknown. */
