@@ -12,7 +12,7 @@ from app.catalog import proposals as merging
 from app.catalog import sameness
 from app.core.db import get_sessionmaker
 from app.models import Product, ProductProposal
-from app.services import brand_import, brands, lookups, proposals
+from app.services import brand_import, brands, product_updates, proposals
 from tests.catalog_helpers import make_ingredient, make_product
 
 SRC = [{"url": "https://example.com/brands", "checked": "2026-10-09"}]
@@ -148,15 +148,13 @@ async def test_a_respelled_brand_opens_no_update(admin_client):  # R9
     async with get_sessionmaker()() as db:
         product = await db.get(Product, uuid.UUID(s["own"]["id"]))
         assert product.brand_id is not None
-        same = merging.Candidate("brand", "LARKSPUR SELECT", "page_data")
-        other = merging.Candidate("brand", "Brightwater Basics", "page_data")
-        ids = {
-            "LARKSPUR SELECT": product.brand_id,
-            "Brightwater Basics": uuid.uuid4(),
-        }
-        assert not lookups._changes_product(product, [same], ids)
-        assert lookups._changes_product(product, [other], ids)
-        assert lookups._changes_product(product, [same])  # no links: text decides
+
+        async def worth(brand: str):
+            fields = merging.merge([merging.Candidate("brand", brand, "page_data")])
+            return (await product_updates.worth_asking(db, product, fields)).fields
+
+        assert await worth("LARKSPUR SELECT") == {}
+        assert await worth("Brightwater Basics") == {"brand": "Brightwater Basics"}
     assert Decimal(brands.OUT_OF_FAMILY_PENALTY) > 0
 
 

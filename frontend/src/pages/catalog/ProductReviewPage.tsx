@@ -205,6 +205,10 @@ function Review({ proposal }: { proposal: Proposal }) {
   const targetProduct = useProduct(
     match?.startsWith("update:") ? match.slice("update:".length) : undefined,
   );
+  // The server's rule for an update's own product, so review lists what opened it (#588);
+  // against another product the page compares by itself. A found name is never news.
+  const news = proposal.product_id === targetProduct.data?.id ? proposal.whats_new : null;
+  const isNews = (name: string) => (news ? news.includes(name) : name !== "title");
   /** What the product being updated already has; accepting keeps it unless the person changes it. */
   const current = (name: string): unknown => {
     const p = isNew ? undefined : targetProduct.data;
@@ -518,12 +522,12 @@ function Review({ proposal }: { proposal: Proposal }) {
             <WhatsNew
               changes={fieldChanges(
                 // What Accept would write: the person's choice, else what was found.
-                REVIEWED.filter(
-                  ([name]) => name !== "title" || touched.has(name) || name in typed,
-                ).map(([name]) => {
-                  const chosen = touched.has(name) || name in typed;
-                  return [name, chosen ? chosenValue(name) : fields[name]?.value, chosen];
-                }),
+                REVIEWED.filter(([name]) => touched.has(name) || name in typed || isNews(name)).map(
+                  ([name]) => {
+                    const chosen = touched.has(name) || name in typed;
+                    return [name, chosen ? chosenValue(name) : fields[name]?.value, chosen];
+                  },
+                ),
                 (name) =>
                   name === "gtin" ? (targetProduct.data.barcode ?? undefined) : current(name),
               )}
