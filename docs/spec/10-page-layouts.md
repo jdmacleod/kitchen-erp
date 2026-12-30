@@ -383,6 +383,8 @@ Sub-phase 1G (`03`) adds the ingredient picker's spellings and standard names, a
 **Setting packs on Needs a bridge (#186).**
 
 - Above the table, a count line: "71 products · 64 need a pack size". It drops as packs are set.
+- Products worth doing come first, most used first, each saying why: "in 4 recipes · bought on 6 days in the last year" (04, #592). The rest follow under "Others (123)" with "In no recipe, and bought on one day or none in the last year. Home doesn't count these." With none worth doing, the first group reads "Nothing left that a recipe uses or that you buy often."
+- **On a receipt's review (#592)**, the current line whose product has no pack, is priced by count, and whose ingredient is measured in g or ml offers "Add the pack size" (ghost). It opens the same editor in place, "Pack saved." replaces it, and prices are worked out again as on this page. It is never asked for and never blocks a commit.
 - The "Prices waiting" column counts the product's prices that can't compare yet; when some of its other prices already do, it reads "3 of 12" (`price_count` on `GET /api/v1/price-book/needs-bridge`; amended 2026-11-12).
 - A row missing a pack offers "Set the pack" (secondary). It opens an editor in a full-width row under the line, with Pack quantity, Pack unit and, for a mass or volume unit, "Pieces (optional)". Save pack is primary; Cancel and Escape close it.
 - Saving uses the ordinary product update, which re-prices the product. The Notice says "Saved the pack for Bread Flour.", and the editor for the next product waiting on a pack opens with focus on its quantity, so a batch can be worked through from the keyboard.

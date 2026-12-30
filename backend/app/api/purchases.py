@@ -249,6 +249,9 @@ async def needs_bridge(_: CurrentUser, db: DbSession) -> NeedsBridgeList:
             status=r["status"],
             observation_count=r["observation_count"],
             price_count=r["price_count"],
+            recipe_count=r["recipe_count"],
+            bought_days=r["bought_days"],
+            worth_doing=r["worth_doing"],
             latest_observed_at=r["latest_observed_at"],
             switch_to_ml=r["status"] == "no_density"
             and r["ingredient_id"] in liquids
@@ -301,6 +304,7 @@ async def purchase_out(
                     "pack_qty": line.product.pack_qty,
                     "pack_unit": line.product.pack_unit,
                     "category": line.product.ingredient.category,
+                    "canonical_unit": line.product.ingredient.canonical_unit,
                 }
                 if line.product is not None
                 else None

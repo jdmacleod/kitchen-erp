@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent } from "react";
-import { Link, useParams } from "react-router";
+import { Link } from "react-router";
 import { isPositiveDecimal, productTitle, trimDecimal } from "../../api/catalog";
 import { useLocations } from "../../api/geo";
 import { locationCandidates, useIngestJob, useIngestJobs } from "../../api/ingest";
@@ -62,9 +62,9 @@ import { Dialog } from "../Dialog";
 import { useNotice } from "../Notice";
 import { SegmentedControl } from "../SegmentedControl";
 import { Alert, Button, Card, Field, focusRing, sectionHeading, tapTarget } from "../ui";
-import { BestBy } from "./BestBy";
 import { CorrectLines } from "./CorrectLines";
 import { SetAside, SupplyChoices } from "./KitchenSupply";
+import { LineExtras } from "./LineExtras";
 import {
   LineFixes,
   LineFlags,
@@ -1285,8 +1285,7 @@ function LineProduct({
           ) : null}
         </span>
       ) : null}
-      <RememberCode line={line} />
-      {line.product && isItem ? <ReviewBestBy line={line} /> : null}
+      <LineExtras line={line} />
       {suggestions.length > 0 && !setAside && !line.product ? (
         <ul
           aria-label={`Suggestions for line ${line.seq}`}
@@ -1784,16 +1783,6 @@ function AddLineForm({
           Add line
         </Button>
       </div>
-    </div>
-  );
-}
-
-/** The line's best-by date, and a field for the date printed on its label (2Q). */
-function ReviewBestBy({ line }: { line: PurchaseLine }) {
-  const { id = "" } = useParams<{ id: string }>();
-  return (
-    <div className="mt-1 text-sm">
-      <BestBy purchaseId={id} line={line} inReview />
     </div>
   );
 }

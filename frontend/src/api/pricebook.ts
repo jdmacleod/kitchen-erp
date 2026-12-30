@@ -225,6 +225,22 @@ export interface NeedsBridgeItem {
   /** Every current price of the product; the rest already compare. */
   price_count?: number;
   latest_observed_at: string;
+  /** Recipes its ingredient is in, and days it was bought on in the last year (issue 592). */
+  recipe_count?: number;
+  bought_days?: number;
+  /** Home counts these; the page lists the rest after them, under Others. */
+  worth_doing?: boolean;
+}
+
+/** Why a bridge is worth doing: "in 4 recipes · bought on 6 days in the last year". */
+export function bridgeUse(item: NeedsBridgeItem): string | null {
+  const recipes = item.recipe_count ?? 0;
+  const days = item.bought_days ?? 0;
+  const said = [
+    recipes > 0 ? `in ${recipes} ${recipes === 1 ? "recipe" : "recipes"}` : null,
+    days > 0 ? `bought on ${days} ${days === 1 ? "day" : "days"} in the last year` : null,
+  ].filter(Boolean);
+  return said.length > 0 ? said.join(" · ") : null;
 }
 
 /** Which brands an offer list keeps (2R-3). */
