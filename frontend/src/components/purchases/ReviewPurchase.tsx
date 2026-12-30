@@ -159,6 +159,7 @@ export function ReviewPurchase({ purchase }: { purchase: Purchase }) {
   // The line whose kitchen supply choices are open, where the picker opens (2T).
   const [supplying, setSupplying] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
+  const [packing, setPacking] = useState<string | null>(null); // the open pack editor (issue 592)
   const [confirming, setConfirming] = useState(false);
   const commitButton = useRef<HTMLButtonElement>(null);
   // "Correct the lines" (issue 182): the whole draft in one table, saved at once.
@@ -169,7 +170,7 @@ export function ReviewPurchase({ purchase }: { purchase: Purchase }) {
   const liveWide = useMediaQuery(LG_QUERY);
   // The layout holds while a line is being edited or given a product: crossing
   // the breakpoint would remount the editor and drop what was typed.
-  const holding = editing !== null || picking !== null;
+  const holding = editing !== null || picking !== null || packing !== null;
   const [heldWide, setHeldWide] = useState(liveWide);
   if (!holding && heldWide !== liveWide) setHeldWide(liveWide);
   const wide = holding ? heldWide : liveWide;
@@ -281,6 +282,7 @@ export function ReviewPurchase({ purchase }: { purchase: Purchase }) {
     setPicking(line.id);
     setSupplying(null);
     setEditing(null);
+    setPacking(null);
     pendingFocus.current = `review-pick-${line.id}`;
   };
   // Kitchen supply (2T): its choices take the picker's place and focus themselves.
@@ -288,6 +290,7 @@ export function ReviewPurchase({ purchase }: { purchase: Purchase }) {
     setSupplying(line.id);
     setPicking(null);
     setEditing(null);
+    setPacking(null);
   };
   const supplyItem = (line: PurchaseLine | null) => {
     if (line?.line_kind === "item") openSupply(line);
@@ -396,6 +399,8 @@ export function ReviewPurchase({ purchase }: { purchase: Purchase }) {
     picking: picking === line.id || supplying === line.id,
     supplying: supplying === line.id,
     editing: editing === line.id,
+    packing: packing === line.id,
+    onPacking: (open) => setPacking(open ? line.id : null),
     busy,
     onFocus: () => setCurrentId(line.id),
     onAccept: (s) => accept(line, s),
@@ -998,6 +1003,8 @@ interface ReviewLineProps {
   picking: boolean;
   supplying: boolean;
   editing: boolean;
+  packing: boolean;
+  onPacking: (open: boolean) => void;
   busy: boolean;
   onFocus: () => void;
   onAccept: (s: Suggestion) => void;
@@ -1144,7 +1151,7 @@ function QuantityMerge({
   );
 }
 
-type LinePartProps = Omit<ReviewLineProps, "current" | "onFocus">;
+type LinePartProps = Omit<ReviewLineProps, "onFocus">;
 
 /**
  * The product: the one chosen, or the suggestions and the picker. On a card
@@ -1153,6 +1160,9 @@ type LinePartProps = Omit<ReviewLineProps, "current" | "onFocus">;
 function LineProduct({
   line,
   itemLines,
+  current,
+  packing,
+  onPacking,
   picking,
   supplying,
   busy,
@@ -1285,7 +1295,7 @@ function LineProduct({
           ) : null}
         </span>
       ) : null}
-      <LineExtras line={line} />
+      <LineExtras line={line} current={current} packing={packing} onPacking={onPacking} />
       {suggestions.length > 0 && !setAside && !line.product ? (
         <ul
           aria-label={`Suggestions for line ${line.seq}`}
@@ -1388,12 +1398,12 @@ function lineAttributes(line: PurchaseLine, current: boolean, onFocus: () => voi
 }
 
 function ReviewLine(props: ReviewLineProps) {
-  const { line, current, picking, editing, busy, onFocus, onPatch, onCancelEdit } = props;
+  const { line, current, picking, editing, packing, busy, onFocus, onPatch, onCancelEdit } = props;
   const quiet = isQuietLine(line);
   // Draw the eye to flags, suggestions, and unidentified items; not to ignored or automatic lines.
   const attention = needsYou(line);
   // Only the line being worked on opens up; the rest stay one line each (#35).
-  const compact = !current && !picking && !editing;
+  const compact = ![current, picking, editing, packing].includes(true);
   const pad = compact ? "py-1" : "py-2";
 
   const row = (
