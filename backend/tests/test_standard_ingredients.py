@@ -168,6 +168,29 @@ def test_the_recipe_passes_decisions_are_in_the_list():
     assert entry["american-cheese"].proper_noun and entry["italian-seasoning"].proper_noun
 
 
+def test_the_year_end_recipe_decisions_are_in_the_list():
+    # Tier J: what the top recipes of 2024 to 2026 call for. A bare "mustard seed" is the
+    # yellow one; a whole spice and its ground form stay apart.
+    named = {
+        normalize_name(t): e.key
+        for e in standard_list().ingredients
+        for t in (e.name, *e.spellings)
+    }
+    for word, key in [
+        ("mustard seed", "yellow-mustard-seed"),
+        ("black mustard seed", "brown-mustard-seed"),
+        ("ground sumac", "sumac"),
+        ("grated coconut", "fresh-coconut"),
+        ("vegetable stock", "vegetable-broth"),
+    ]:
+        assert named[normalize_name(word)] == key, word
+    entry = by_key()
+    assert entry["sumac-berries"].fdc is None
+    assert entry["hard-cider"].fdc is None and entry["green-tomato"].fdc != entry["tomato"].fdc
+    assert entry["new-potatoes"].parent == "potato"
+    assert entry["brazil-nuts"].proper_noun and entry["scotch-bonnet"].proper_noun
+
+
 def test_proper_nouns_are_the_only_capitals():
     capitalized = {e.key for e in standard_list().ingredients if e.name != e.name.lower()}
     assert capitalized == {e.key for e in standard_list().ingredients if e.proper_noun}
