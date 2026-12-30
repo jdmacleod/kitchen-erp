@@ -188,7 +188,7 @@ class CircularSourceOut(ApiModel):
 
 class FlyerRunOut(ApiModel):
     id: uuid.UUID
-    status: Literal["ok", "empty", "failed", "not_allowed"]
+    status: Literal["ok", "empty", "failed", "not_allowed", "unpublished"]
     reason: str | None
     ad_week_from: date | None
     ad_week_to: date | None

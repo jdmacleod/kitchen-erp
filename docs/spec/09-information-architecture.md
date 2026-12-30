@@ -157,7 +157,7 @@ Every queue of work the system could not finish on its own feeds one list on Hom
 | Older rules | Drafts read with older line rules that Re-check works on, one aggregate row (04, 2S; issue 382). Committed purchases are left out, and a draft stops counting once re-checked under today's rules | "3 drafts were read with older rules" | Re-check them → `/shop/receipts/recheck` |
 | Posted prices | Refreshed listing prices awaiting a decision, one aggregate row (2N) | "4 posted prices changed" | Review |
 | Flyer offers | Relevant circular offers waiting to be matched to a product, one aggregate row (18, 2U) | "12 flyer offers to match" | Match → `/shop/offers/match` |
-| Flyer source | A circular whose current week failed or isn't allowed after its last attempt, one row per source (18, 2U) | "Larkspur Market's circular couldn't be read this week" | Open → its vendor location |
+| Flyer source | A circular a person can do something about: its current week failed or isn't allowed after its last attempt, or nothing was published for three weeks. A week not published yet makes no row (#592). One row per source (18, 2U) | "Larkspur Market's circular couldn't be read this week" | Open → its vendor location |
 | Recipe | Distinct normalized recipe names that resolve to no ingredient and are not ignored, one aggregate row like Identify (07, 3C; Phase 3 review, 2026-10-09). The detail names how many recipes they touch | "14 recipe names to resolve" | Resolve → `/cook/recipes/resolve` |
 
 API (T5): `GET /api/v1/inbox`.

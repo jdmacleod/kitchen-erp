@@ -19,7 +19,7 @@ export interface CircularSource {
 
 export interface FlyerRun {
   id: string;
-  status: "ok" | "empty" | "failed" | "not_allowed";
+  status: "ok" | "empty" | "failed" | "not_allowed" | "unpublished";
   reason: string | null;
   ad_week_from: string | null;
   ad_week_to: string | null;

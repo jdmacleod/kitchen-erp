@@ -276,7 +276,7 @@ async def test_a_week_that_ran_out_of_tries_is_one_inbox_row(
         now += timedelta(days=1)
     [row] = await flyer_rows(admin_client)
     assert row["kind"] == "flyer_sources"
-    assert row["detail"] == "It couldn't be read: Timed out 2."
+    assert row["detail"].startswith("It couldn't be read: Timed out 2. If the store moved it")
     assert row["action_route"] == f"/catalog/vendors/{store['vendor']['id']}"
 
 
@@ -290,7 +290,7 @@ async def test_a_site_that_refuses_is_one_inbox_row_at_once(
     r = await report(helper, request["id"], status="not_allowed", reason="robots.txt")
     assert r.status_code == 200, r.text
     [row] = await flyer_rows(admin_client)
-    assert row["detail"] == "The store's site doesn't allow reading its circular."
+    assert row["detail"].startswith("The store's site doesn't allow reading its circular. ")
 
 
 # --- U17: watching an ingredient ----------------------------------------------------------
@@ -321,7 +321,7 @@ async def test_a_week_of_refused_reports_says_the_adapter_needs_attention(
         assert (await report(helper, request["id"], candidates=[bad])).status_code == 422
         now += timedelta(days=1)
     [row] = await flyer_rows(admin_client)
-    assert row["detail"] == "The adapter needs attention: its report didn't fit."
+    assert row["detail"].startswith("The adapter needs attention: its report didn't fit. ")
 
 
 # --- review fixes -------------------------------------------------------------------------
