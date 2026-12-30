@@ -41,6 +41,7 @@ from app.services import best_by, brands, code_wording, pricebook, recipe_cost_t
 from app.services.aliases import upsert_alias
 from app.services.catalog import search_products
 from app.services.normalize import NORMALIZE_VERSION, normalize_receipt_text
+from app.services.prices_at import PRICES_AT
 from app.services.purchases import ensure_not_voided, get_purchase, live_observations
 from app.services.units import build_context
 from app.units import CanonicalQty, convert
@@ -245,17 +246,14 @@ async def implied_unit_price(
 async def recent_median_unit_price(
     db: AsyncSession, product_id: uuid.UUID, before: datetime | None = None
 ) -> Decimal | None:
+    # As of a time (offer_replay): what was recorded by then and not yet voided.
+    source = "price_current" if before is None else PRICES_AT
     rows = await db.execute(
         text(
-            """
-            SELECT norm_unit_price FROM price_current
-            WHERE product_id = :pid AND norm_status = 'ok'
-              AND (CAST(:before AS timestamptz) IS NULL OR observation_id IN (
-                   SELECT id FROM price_observation WHERE created_at < :before))
-            ORDER BY observed_at DESC LIMIT 5
-            """
+            f"SELECT norm_unit_price FROM {source} WHERE product_id = :pid AND norm_status = 'ok'"  # noqa: S608
+            " ORDER BY observed_at DESC LIMIT 5"
         ),
-        {"pid": product_id, "before": before},
+        {"pid": product_id} | ({} if before is None else {"before": before}),
     )
     prices = [Decimal(str(r[0])) for r in rows if r[0] is not None]
     return statistics.median(prices) if prices else None
@@ -326,10 +324,10 @@ async def _shortlist(
     hits = await search_products(db, norm, size if before is None else size * 10)
     out: list[dict[str, Any]] = []
     factor = get_settings().price_plausibility_factor
-    for hit in hits:
-        product = await db.get(Product, hit.id)
-        if product is None or (before is not None and product.created_at >= before):
-            continue
+    found = [(h, p) for h in hits if (p := await db.get(Product, h.id)) is not None]
+    # Cut to size before the price check, as the search itself does.
+    had = [(h, p) for h, p in found if before is None or p.created_at < before]
+    for hit, product in had[:size]:
         # Narrow by price plausibility where history exists, for a line with a price.
         median = None
         if line is not None and line.line_total is not None:
@@ -352,7 +350,7 @@ async def _shortlist(
         )
     # Another family's store brand ranks lower and says why; never removed (2R-2).
     flagged = await brands.out_of_family(db, [uuid.UUID(e["id"]) for e in out], vendor_id)
-    return brands.rank_with_family(out[:size], flagged, id_key="id")
+    return brands.rank_with_family(out, flagged, id_key="id")
 
 
 def _note(shortlist: list[dict[str, Any]], product_id: str) -> dict[str, str]:

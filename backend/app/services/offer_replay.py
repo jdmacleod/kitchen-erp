@@ -5,10 +5,12 @@ moment it was first answered: with the products, learned wording and prices reco
 by then. Review's offers and To identify's are each counted. Reads only, and returns
 counts only, so the numbers can be shared where the wording can't.
 
-Three things are read as they are now, because no record says how they were: the
-ingredient names and spellings, the brands, and where an answer has changed since, the
-product it names today. The language model's pick is not replayed: review's offers are
-the ones it shows without a model.
+Some things are read as they are now, because no record says how they were: names that
+were edited, brands, which other products were active, and where an answer has changed
+since, the product it names today. Two kinds of answer are counted apart rather than
+guessed at: a product made while its receipt was open, which may have been made for the
+line, and one retired since, which neither search can return today. The language model's
+pick is not replayed: review's offers are the ones it shows without a model.
 """
 
 from __future__ import annotations
@@ -17,13 +19,13 @@ import uuid
 from collections import Counter, defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.catalog.line_words import align
-from app.models import Product, Purchase, PurchaseLine, ReceiptAlias
+from app.models import Ingredient, Product, Purchase, PurchaseLine, ReceiptAlias
 from app.models.geo import VendorLocation
 from app.services import brands, catalog, naming_candidates, naming_words
 from app.services.naming import read_pack
@@ -53,6 +55,10 @@ class Replay:
     # Wording a person matched to a product, and how much of it made that product.
     answered: int = 0
     made_new: int = 0
+    # Made after the receipt was read but not at the answer: for this line, or not.
+    unclear: int = 0
+    # Turned off since, so today's searches can't say whether it was offered.
+    retired: int = 0
     # The rest: the product was in the catalog, so either page could have offered it.
     existing: int = 0
     pages: dict[str, Tally] = field(
@@ -60,10 +66,19 @@ class Replay:
     )
 
 
-async def _cases(db: AsyncSession) -> list[tuple[ReceiptAlias, Product, PurchaseLine]]:
-    """Each wording answered with a product, with the first line a person matched by it."""
+@dataclass
+class Case:
+    alias: ReceiptAlias
+    product: Product
+    line: PurchaseLine
+    read_at: datetime  # when the line's receipt became a purchase
+
+
+async def _cases(db: AsyncSession) -> list[Case]:
+    """Each wording answered with a product, with the first receipt it was read on. An
+    older receipt uploaded after the answer isn't the one the person was looking at."""
     rows = await db.execute(
-        select(ReceiptAlias, Product, PurchaseLine)
+        select(ReceiptAlias, Product, PurchaseLine, Purchase.created_at)
         .join(Product, Product.id == ReceiptAlias.product_id)
         .join(VendorLocation, VendorLocation.vendor_id == ReceiptAlias.vendor_id)
         .join(Purchase, Purchase.vendor_location_id == VendorLocation.id)
@@ -77,9 +92,15 @@ async def _cases(db: AsyncSession) -> list[tuple[ReceiptAlias, Product, Purchase
             Purchase.status != "voided",
         )
         .distinct(ReceiptAlias.created_at, ReceiptAlias.id)
-        .order_by(ReceiptAlias.created_at, ReceiptAlias.id, Purchase.purchased_at, PurchaseLine.seq)
+        .order_by(
+            ReceiptAlias.created_at,
+            ReceiptAlias.id,
+            Purchase.created_at > ReceiptAlias.created_at,
+            Purchase.created_at,
+            PurchaseLine.seq,
+        )
     )
-    return [(a, p, ln) for a, p, ln in rows.unique().all()]
+    return [Case(*row) for row in rows.unique().all()]
 
 
 class _Words:
@@ -123,14 +144,14 @@ async def _to_identify(
     known: naming_words.NamingWords,
     index: catalog.IngredientIndex,
     products: dict[uuid.UUID, list[Product]],
+    made: dict[uuid.UUID, datetime],
 ) -> list[uuid.UUID]:
     """To identify's "Maybe one you have": products of the ingredient the wording names."""
     _, words = read_pack(alias.raw_text_norm.split())
     named = await naming_words.suggest(db, known, alias.vendor_id, words)
-    match = next(
-        iter(await catalog.ingredients_in_text(db, alias.raw_text_norm, limit=1, index=index)),
-        None,
-    )
+    hits = await catalog.ingredients_in_text(db, alias.raw_text_norm, limit=10, index=index)
+    # An ingredient added since the answer couldn't have been the one it named.
+    match = next((h for h in hits if h.id is None or made[h.id] < alias.created_at), None)
     if match is None or match.id is None:
         return []
     had = [p for p in products.get(match.id, []) if p.created_at < alias.created_at]
@@ -141,20 +162,26 @@ async def _to_identify(
 
 async def replay(db: AsyncSession) -> Replay:
     index = await catalog.ingredient_index(db)
-    known = await naming_words.load(db)
+    made = dict((await db.execute(select(Ingredient.id, Ingredient.created_at))).tuples().all())
     products = await naming_candidates.by_ingredient(db, set(index.by_id))
     learned = _Words()
     out = Replay()
-    for alias, product, line in await _cases(db):
+    for case in await _cases(db):
+        alias, product = case.alias, case.product
         out.answered += 1
         if product.created_at > alias.created_at - MADE_FOR_IT:
             out.made_new += 1
+        elif product.created_at > case.read_at:
+            out.unclear += 1
+        elif not product.active:
+            out.retired += 1
         else:
+            known = await naming_words.load(db, alias.created_at)
             out.existing += 1
             known.learned[alias.vendor_id] = learned.at(alias.vendor_id)
             found = {
-                "review": await _review(db, alias, line),
-                "to_identify": await _to_identify(db, alias, known, index, products),
+                "review": await _review(db, alias, case.line),
+                "to_identify": await _to_identify(db, alias, known, index, products, made),
             }
             for page, offered in found.items():
                 out.pages[page].add(offered, product.id)

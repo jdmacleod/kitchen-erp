@@ -233,6 +233,9 @@ def offer_replay() -> None:
     found = asyncio.run(_run())
     typer.echo(f"{found.answered} wording(s) matched by a person.")
     typer.echo(f"{found.made_new} needed a new product; {found.existing} were already here.")
+    typer.echo(
+        f"Left out: {found.unclear} made while the receipt was open, {found.retired} retired."
+    )
     typer.echo(f"Of those {found.existing}, the chosen product was offered:")
     for page, label in (("review", "Review"), ("to_identify", "To identify")):
         t = found.pages[page]
