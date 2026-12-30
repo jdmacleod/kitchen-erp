@@ -15,8 +15,52 @@ permissions:
   contents: read
 
 jobs:
+  # The check `main` requires. It runs always() and reads the results itself: a job
+  # skipped because one it needs failed would count as passed.
   backend:
     name: Backend tests
+    runs-on: ubuntu-latest
+    needs: [backend-lint, backend-part]
+    if: always()
+    steps:
+      - name: Every part passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "lint and tests: $RESULTS"
+          [ "$RESULTS" = "success success" ]
+
+  backend-lint:
+    name: Backend lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      # tools/ shares the backend's ruff configuration through tools/ruff.toml.
+      - name: Lint
+        working-directory: backend
+        run: |
+          uv sync --frozen
+          uv run ruff check . ../tools
+          uv run ruff format --check . ../tools
+      # Size limits (CODING_STANDARDS.md).
+      - name: File size limits
+        run: python3 -m tools.check_size
+
+  # The suite in four parts at once, each with its own database. pytest splits what
+  # it collects by file (backend/tests/parts.py), so a new test file needs no listing.
+  # To change the number, change the matrix and the 4 in the Test step together.
+  backend-part:
+    name: Backend tests, part ${{ matrix.part }} of 4
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
     # Pinned: the backup tests run the runner's own pg_dump and pg_restore against the
     # Postgres 16 service, and ubuntu-26.04's newer client writes dumps 16 can't restore.
     # Move with the server's major version, never with ubuntu-latest.
@@ -63,19 +107,11 @@ jobs:
           PGPASSWORD=ci-owner-pw psql -h 127.0.0.1 -p 5433 -U kerp_owner -d kerp \
             -c "CREATE ROLE kerp_app LOGIN PASSWORD 'ci-app-pw'" \
             -c "REVOKE CREATE ON SCHEMA public FROM PUBLIC"
-      # tools/ shares the backend's ruff configuration through tools/ruff.toml.
-      - name: Lint
-        working-directory: backend
-        run: |
-          uv sync --frozen
-          uv run ruff check . ../tools
-          uv run ruff format --check . ../tools
-      # Size limits (CODING_STANDARDS.md).
-      - name: File size limits
-        run: python3 -m tools.check_size
       - name: Test
         working-directory: backend
-        run: uv run pytest -q
+        env:
+          PART: ${{ matrix.part }}
+        run: uv run --frozen pytest -q --part "$PART/4"
 
   config:
     name: Config contract
@@ -132,7 +168,6 @@ jobs:
   e2e:
     name: Browser tests
     runs-on: ubuntu-latest
-    needs: [backend, frontend]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
