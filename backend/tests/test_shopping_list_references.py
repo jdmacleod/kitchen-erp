@@ -8,6 +8,7 @@ from decimal import Decimal
 import httpx
 import pytest
 
+from app.services import recipe_expand
 from tests import geo_helpers as gh
 from tests.catalog_helpers import make_ingredient, make_product
 from tests.geo_helpers import NEAR_A, make_home_base
@@ -67,6 +68,31 @@ async def test_the_share_of_a_batch_is_added_at_any_depth_and_folds_in(
     assert amounts(out)["Thyme"] == [(Decimal(106), "g")]
 
 
+async def test_a_recipe_reached_many_ways_is_read_once(
+    admin_client: httpx.AsyncClient,
+    kitchen: dict,
+    recipes_repo: TempRepo,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+):
+    # Each level uses the next twice, all of it: 2 × 2 × 2 batches of the last.
+    head = "---\ntitle: Level {0}\nyield: 100 ml\n---\n"
+    recipes_repo.write("l3.cook", head.format(3) + "Warm @thyme{1%g}.\n")
+    for n in (2, 1):
+        twice = f"Stir @./l{n + 1}{{100%ml}} and @./l{n + 1}{{100%ml}}.\n"
+        recipes_repo.write(f"l{n}.cook", head.format(n) + twice)
+    top = await indexed(
+        admin_client, recipes_repo, "l0.cook", "Stir @./l1{100%ml} and @./l1{100%ml}.\n"
+    )
+    read: list[object] = []
+    once = recipe_expand._read
+    monkeypatch.setattr(
+        recipe_expand, "_read", lambda db, recipe_id: read.append(recipe_id) or once(db, recipe_id)
+    )
+    out = await from_recipe(admin_client, kitchen, top["id"])
+    assert amounts(out) == {"Thyme": [(Decimal(8), "g")]}
+    assert len(read) == len(set(read)) == 4
+
+
 async def test_a_repeating_share_is_kept_to_six_figures(
     admin_client: httpx.AsyncClient,
     kitchen: dict,
@@ -111,6 +137,7 @@ async def test_the_source_recipe_s_own_pin_chooses_the_product(
         (SYRUP.replace("500 ml", "12 pieces"), "{10%ml}", "bad_yield"),
         (SYRUP, "{10%g}", "yield_unit"),
         (SYRUP, "{}", "no_quantity"),
+        (SYRUP, "{0%ml}", "no_quantity"),
     ],
 )
 async def test_a_share_that_cannot_be_worked_out_is_skipped_and_says_why(
