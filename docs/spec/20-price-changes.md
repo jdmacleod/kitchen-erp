@@ -1,7 +1,8 @@
 # 20 — Price changes since last time (2Y)
 
-**Status: draft, 2026-12-29; not approved.** Nothing here is built until the
-rulings at the end are settled and this line says approved. Tracked in #582.
+**Status: approved 2026-12-29; not started.** The rulings are folded into the text
+and listed at the end. The page layout is in `10`, its route in `09`, and the UI
+criteria (UI-10) in `11`. Tracked in #582.
 
 The price book shows one product at a time. This sub-phase adds one page that
 looks across all of them: of the things we bought again, which cost more than
@@ -153,32 +154,7 @@ display units through `unit_display`; the calculation doesn't use them.
 it is reached from More. It looks back at what was bought, which is Shop's
 subject; Compare prices, in Plan, is for deciding where to go next (R1).
 
-- **Header:** "Price changes", with the line "What you bought again in the last 12
-  months, compared with the time before." There is no primary action.
-- **Summary:** "120 bought again: 38 cost more, 57 about the same, 25 cost less."
-  Each count filters the list below. Then "You paid $21 more than at last time's
-  prices (+1.9%)."
-- **Store line,** when any purchase was at another store: "$18 of that at the same
-  store, $3 from buying somewhere else." A cheaper store is a real saving, but it
-  isn't a price that fell, so the two are never blended silently (R2).
-- **What moved most:** the movers, by dollars. Each row has the product, both
-  dates, both unit prices, the effect, and "on sale" beside a sale price, because
-  a sale ending is not a price rise. The row opens the product's price history.
-- **Prices to check:** hidden when empty. "3 prices more than doubled or halved.
-  They're left out of the totals until you've checked them." Each row links to
-  both purchases, where a wrong quantity or unit can be corrected.
-- **Everything else:** the full list, with the group and store filters.
-- **Footnote:** the coverage and what was left out: "Covers 62% of grocery
-  spending in this period. Left out: 4 that couldn't be compared, 11 last bought
-  over two years ago, 2 alcohol."
-
-**Thin data.** With 1 to 29 counted purchases, the page shows the counts and the
-list, and in place of the total: "Totals appear after 30 repeat purchases. You
-have 12." With none: "Nothing bought twice yet." A failed request is an error,
-never an empty state.
-
-**Colour.** More and less are both neutral, with a sign and a word. Squash marks
-Prices to check; olive marks a sale price; blue is only for links and controls.
+The layout, wording and states are in `10`, "Shop: price changes".
 
 ### Acceptance criteria
 
@@ -196,8 +172,7 @@ Prices to check; olive marks a sale price; blue is only for links and controls.
 - **Y12.** Correcting a purchase changes the page on the next request.
 - **Y13.** No float anywhere on the path, and money and ratios are strings in the API.
 - **Y14.** The summary answers within 500 ms with 10,000 purchase lines.
-- **UI-10.1.** The page shows its summary, movers, check list, list and footnote on desktop and phone, and its thin, empty, loading and error states.
-- **UI-10.2.** The words "inflation", "rate" and "index" describe only BLS figures, and no rise or fall is coloured.
+- UI-10.1 and UI-10.2 in `11`.
 
 ## 2Y-2 — The CPI as context
 
@@ -310,7 +285,7 @@ BLS.gov." It doesn't use the BLS logo.
 - **Y21.** The published 12-month change is never worked out from a substitute month.
 - **Y22.** An unknown `CPI_AREA` stops the application at start and names the valid codes.
 - **Y23.** The migration upgrades and downgrades cleanly.
-- **UI-10.3.** The source, retrieval date and BLS statement show whenever a CPI figure does. The national and local figures are labelled in words, not by colour.
+- UI-10.3 in `11`.
 
 ## 2Y-3 — Trend by quarter
 
@@ -330,7 +305,7 @@ under it. A repeat purchase belongs to the quarter of its *now* date.
 
 - **Y24.** The quarters' counts equal those of the items in them, and a purchase late on the last evening of a quarter falls in that quarter in `HOUSEHOLD_TIMEZONE`.
 - **Y25.** A quarter with 9 counted purchases has no bar, and one with 10 does.
-- **UI-10.4.** The chart is readable at 390px and in both themes, and its table has the same numbers.
+- UI-10.4 in `11`.
 
 ## Out of scope
 
@@ -342,16 +317,14 @@ under it. A repeat purchase belongs to the quarter of its *now* date.
 - Alerts, inbox rows, and a card on Home.
 - Sharing figures between households.
 
-## Rulings to make
+## Rulings (2026-12-29)
 
-Each has a recommendation, which the text above already follows.
-
-| | Question | Recommendation |
+| | Question | Ruling |
 |---|---|---|
-| R1 | Where does the page live? | Shop, after Shelf prices. #582 suggested Plan, beside Compare prices. |
+| R1 | Where does the page live? | Shop, after Shelf prices, not Plan as #582 suggested. |
 | R2 | Does a cheaper store count as paying less? | Yes, in the total, with the part due to changing stores always shown. |
-| R3 | Should a person be able to mark a "check" price as right, so that it counts? | No. One real tripling would still swing the total. It stays listed and out of the totals. |
-| R4 | Should smaller packs be linked? | Not now. |
-| R5 | Should "check" prices also be an inbox row? | Not at first. Revisit if the list proves to be mostly mistakes. |
-| R6 | Show produce separately, since it swings with the season? | Not at first. The movers list names the items. |
-| R7 | Are 2%, half and double, 24 months and 30 purchases the right limits? | Yes, as starting values. A local trial gave steady 12-month totals with them. |
+| R3 | Can a person mark a "check" price as right, so that it counts? | No. One real tripling would still swing the total. It stays listed and out of the totals. |
+| R4 | Are smaller packs linked? | Not now. |
+| R5 | Are "check" prices also an inbox row? | Not at first. Revisit if the list proves to be mostly mistakes. |
+| R6 | Is produce shown separately, since it swings with the season? | Not at first. The movers list names the items. |
+| R7 | What are the limits? | 2%, half and double, 24 months and 30 purchases, as starting values. |

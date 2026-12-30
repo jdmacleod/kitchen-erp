@@ -2,7 +2,7 @@
 
 The UI work is organized into four sub-phases that can be built and merged independently, in order. A sub-phase is done when every criterion in its block passes, the test suite is green, and `docker compose up` yields a working system from a clean checkout.
 
-UI-1 through UI-4 apply to the pages that exist today (Phases 1–2). UI-5 was added with sub-phase 1G on 2026-09-30 and builds with it. UI-7 was added at the Phase 3 review on 2026-10-09 and builds with 3E (`07`). UI-8 was added at the Phase 4 review on 2026-10-12 and builds with 4A–4C (`17`), which also returns the deferred UI-2.4 to UI-2.7 and the dormant UI-4.8. Criteria marked **dormant** belong to a later phase and become due only when that phase is approved and built. Criteria marked **deferred** were moved out of this work on 2026-09-25 and are recorded in TODOS.md. Decision IDs in parentheses refer to that day's review record (see 08).
+UI-1 through UI-4 apply to the pages that exist today (Phases 1–2). UI-5 was added with sub-phase 1G on 2026-09-30 and builds with it. UI-7 was added at the Phase 3 review on 2026-10-09 and builds with 3E (`07`). UI-8 was added at the Phase 4 review on 2026-10-12 and builds with 4A–4C (`17`), which also returns the deferred UI-2.4 to UI-2.7 and the dormant UI-4.8. UI-10 was added on 2026-12-29 and builds with 2Y (`20`). Criteria marked **dormant** belong to a later phase and become due only when that phase is approved and built. Criteria marked **deferred** were moved out of this work on 2026-09-25 and are recorded in TODOS.md. Decision IDs in parentheses refer to that day's review record (see 08).
 
 ## UI-1 — Theme and polish
 
@@ -208,3 +208,12 @@ Dormant until the slice named in each criterion is built.
 - **UI-9.4** (2W) For an image or region source, the queue shows the page crop beside the parsed fields, and the price and size are editable before "Use this".
 - **UI-9.5** (2U) A vendor location's Circular card shows the mechanism, the publication weekday, Enabled and "Ask before using" switches, the last four runs with "312 offers · 23 relevant" or the failure reason, and "Check now".
 - **UI-9.6** (2U) The offer queue opens at "Watched" and has "Other offers" beside it, each with its count; the inbox row counts only "Watched". An ingredient's page has a "Watch for offers" switch, a 44px target below 1024px.
+
+## UI-10 — Price changes (2Y, `20`)
+
+Dormant until the slice named in each criterion is built.
+
+- **UI-10.1** (2Y-1) The page shows its summary, movers, check list, list and footnote on desktop and phone, and its thin, empty, loading and error states.
+- **UI-10.2** (2Y-1) The words "inflation", "rate" and "index" describe only BLS figures, and no rise or fall is coloured.
+- **UI-10.3** (2Y-2) The source, retrieval date and BLS statement show whenever a CPI figure does. The national and local figures are labelled in words, not by colour.
+- **UI-10.4** (2Y-3) The chart is readable at 390px and in both themes, and its table has the same numbers.
