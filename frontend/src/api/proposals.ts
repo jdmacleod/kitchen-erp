@@ -372,56 +372,65 @@ export function useLookUp(proposalId: string) {
 /** How long a lookup may wait before it reads as overdue: Home's stall threshold. */
 export const LOOKUP_OVERDUE_MINUTES = 10;
 
-export interface PriceChange {
+/** Why a posted price is worth a look by itself, rather than recorded with the rest. */
+export type PriceChangeReason =
+  "no_earlier_price" | "different_unit" | "much_higher" | "much_lower" | "no_store";
+
+export interface PriceChangeSeen {
   id: string;
   amount: string;
   qty: string;
   unit: string;
   is_promo: boolean;
   seen_at: string;
-  listing_id: string;
-  title: string;
-  canonical_url: string;
+}
+
+/** One product at one vendor, with every posted price waiting for it (issue 591). */
+export interface PriceChangeRow {
   product_id: string;
   product_name: string;
   product_brand: string | null;
   vendor_id: string;
   vendor_name: string;
-  created_at: string;
-  /** The listing's latest posted price, when one was recorded. */
+  canonical_url: string;
+  /** The last posted price recorded there, when there is one. */
   was_amount: string | null;
   was_qty: string | null;
   was_unit: string | null;
+  was_at: string | null;
+  /** The store they would be recorded at, unless the person names another. */
+  vendor_location_id: string | null;
+  /** Oldest first. */
+  changes: PriceChangeSeen[];
+  /** Empty for an ordinary row. */
+  reasons: PriceChangeReason[];
+}
+
+export interface PriceChangesDecided {
+  decided: number;
+  skipped: { id: string; product_name: string | null; code: string; message: string }[];
 }
 
 const priceChangesKey = ["listing-price-changes"] as const;
 
-export function usePriceChanges() {
+export function usePriceChangeRows() {
   return useQuery({
     queryKey: priceChangesKey,
-    queryFn: () => api<{ items: PriceChange[] }>("/listing-price-changes"),
+    queryFn: () => api<{ items: PriceChangeRow[] }>("/listing-price-changes/rows"),
   });
 }
 
-export function useDecidePriceChange() {
+/** Record or reject exactly the changes named: any that arrived since are left waiting. */
+export function useDecidePriceChanges() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: ({
-      id,
-      accept,
-      vendor_location_id,
-    }: {
-      id: string;
-      accept: boolean;
-      vendor_location_id?: string;
-    }) =>
-      api(`/listing-price-changes/${encodeURIComponent(id)}/${accept ? "accept" : "reject"}`, {
-        method: "POST",
-        body: accept ? { vendor_location_id } : undefined,
-      }),
-    onSuccess: () => {
-      void client.invalidateQueries({ queryKey: priceChangesKey });
+    mutationFn: (body: {
+      action: "record" | "reject";
+      changes: { id: string; vendor_location_id: string | null }[];
+    }) => api<PriceChangesDecided>("/listing-price-changes/decide", { method: "POST", body }),
+    onSuccess: async () => {
       void client.invalidateQueries({ queryKey: inboxKey });
+      await client.invalidateQueries({ queryKey: priceChangesKey });
     },
   });
 }
