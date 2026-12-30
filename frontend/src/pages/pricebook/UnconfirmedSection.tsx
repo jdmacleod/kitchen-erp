@@ -1,5 +1,5 @@
-import { useEffect, useId, useRef, useState, type SyntheticEvent } from "react";
-import { Link, useLocation } from "react-router";
+import { useId, useRef, useState, type SyntheticEvent } from "react";
+import { Link } from "react-router";
 import { errorMessage } from "../../api/client";
 import {
   useConfirmIngredient,
@@ -9,6 +9,7 @@ import {
 } from "../../api/unconfirmedBridges";
 import { useNotice } from "../../components/Notice";
 import { Alert, Button, Card, Field, focusRing, sectionHeading } from "../../components/ui";
+import { useHashScroll } from "../../lib/hashScroll";
 
 /** Rows shown at first, and added by each "Show more". */
 const PAGE = 20;
@@ -41,16 +42,14 @@ function whatText(v: UnconfirmedValue): string {
  * each with Confirm, Edit and Delete in place. The inbox row links to
  * #unconfirmed.
  */
-export function UnconfirmedSection() {
+export function UnconfirmedSection({ above }: { above: boolean }) {
   const list = useUnconfirmed();
-  const location = useLocation();
   const section = useRef<HTMLElement>(null);
   const [shown, setShown] = useState(PAGE);
 
-  useEffect(() => {
-    if (location.hash === "#unconfirmed" && list.data)
-      section.current?.scrollIntoView({ block: "start" });
-  }, [location.hash, list.data]);
+  // The inbox row links here, past both sections above. `above` says they have
+  // settled; without it this scroll is undone as they render (see useHashScroll).
+  useHashScroll("#unconfirmed", section, list.data !== undefined && above);
 
   if (list.isPending) return null;
   if (list.isError) return <Alert tone="error">{errorMessage(list.error)}</Alert>;

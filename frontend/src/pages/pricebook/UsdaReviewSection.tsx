@@ -1,5 +1,4 @@
-import { useEffect, useRef, useState } from "react";
-import { useLocation } from "react-router";
+import { useRef, useState } from "react";
 import { trimDecimal } from "../../api/catalog";
 import { errorMessage, isApiError } from "../../api/client";
 import {
@@ -10,6 +9,7 @@ import {
 } from "../../api/usdaReview";
 import { useNotice } from "../../components/Notice";
 import { Alert, Button, Card, focusRing, sectionHeading } from "../../components/ui";
+import { useHashScroll } from "../../lib/hashScroll";
 import { UsdaChangeLink } from "./UsdaChangeLink";
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -27,15 +27,12 @@ const PAGE = 20;
 export function UsdaReviewSection() {
   const review = useUsdaReview();
   const [shown, setShown] = useState(PAGE);
-  const location = useLocation();
   const section = useRef<HTMLElement>(null);
   const loaded = review.data?.loaded;
 
-  // The inbox row links to #usda; scroll there once the section has content.
-  useEffect(() => {
-    if (location.hash === "#usda" && review.data)
-      section.current?.scrollIntoView({ block: "start" });
-  }, [location.hash, review.data]);
+  // The inbox row links to #usda. Nothing above this section loads, so its own
+  // content is the whole of the gate (see useHashScroll).
+  useHashScroll("#usda", section, review.data !== undefined);
 
   if (review.isPending) {
     return (
