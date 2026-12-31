@@ -295,6 +295,30 @@ class Purchase(UUIDPrimaryKey, Timestamped, Base):
     vendor_location: Mapped[VendorLocation | None] = relationship(lazy="joined")
 
 
+class PurchaseDistinctPair(Base):
+    """ "Not the same receipt" on two purchases that match (04, 2H; #602): never asked
+    again. A decision, not a fact; the pair is stored in id order."""
+
+    __tablename__ = "purchase_distinct_pair"
+    __table_args__ = (
+        CheckConstraint("purchase_a < purchase_b", name="ck_purchase_distinct_pair_order"),
+        Index("ix_purchase_distinct_pair_b", "purchase_b"),
+    )
+
+    purchase_a: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("purchase.id", ondelete="CASCADE"), primary_key=True
+    )
+    purchase_b: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("purchase.id", ondelete="CASCADE"), primary_key=True
+    )
+    decided_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("app_user.id")
+    )
+    decided_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
 class PurchaseLine(UUIDPrimaryKey, Timestamped, Base):
     __tablename__ = "purchase_line"
     __table_args__ = (

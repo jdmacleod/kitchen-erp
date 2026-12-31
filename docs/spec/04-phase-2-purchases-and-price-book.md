@@ -217,6 +217,8 @@ Added by the #72/#74 reviews of 2026-09-28. Observations are append-only and kee
 - New lines take the next `seq` across all lines, removed ones included. Review's insert-after shift moves removed lines too.
 - The manual edit form sends each line's id. A line present in the purchase but missing from the request is removed. An id not on the purchase is refused with `422 unknown_line`. A request that names none of a purchase's saved lines is refused with `422 line_ids_required`, so a client still matching by position cannot void every price by accident.
 
+**A second photo of one receipt (amendment, 2026-12-30, #602).** The same file uploaded twice is caught by its hash. A second photo of the same paper is read as a new purchase, and committing both would count every price twice. `GET /purchases/{id}/same-receipt` lists, for a draft or reviewed purchase, the other purchases with the same store, the same date in the household's timezone and the same total. A removed purchase never matches, nor does one whose store is unknown or whose date or total nobody has read or typed yet. It warns and never blocks a commit, since two real trips can match. `POST /purchases/{id}/not-the-same` remembers that two purchases are two receipts (`purchase_distinct_pair`), and that pair isn't named again.
+
 **Removing a purchase (#74).** One action, `POST /purchases/{id}/remove`, with no body. `removal_plan(purchase)` decides the outcome, and both the preview (below) and the action use it.
 
 - It answers `200` with `{outcome: delete, photo_deleted}` after a delete, or `{outcome: void, purchase}` with the voided purchase after a void.
