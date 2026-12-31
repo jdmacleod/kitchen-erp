@@ -38,19 +38,6 @@ async def by_ingredient(
     return out
 
 
-def same_brand(product: Product, brand: str | None, family_id: uuid.UUID | None) -> bool:
-    """Whether ``product`` is of the line's own brand, or of its brand family.
-
-    One definition, used both to rank a line's own brand first and to decide that
-    a row naming an ingredient which already stocks that brand is not a confident
-    tick (#593): which of them the line means is the open question.
-    """
-    if brand and product.brand and product.brand.casefold() == brand.casefold():
-        return True
-    house = product.house_brand
-    return family_id is not None and house is not None and house.family_id == family_id
-
-
 def rank(
     name: str,
     products: list[Product],
@@ -63,10 +50,16 @@ def rank(
     new = sameness.Facts(name=name)
     key = sameness.key_text(name) or name.lower()
 
+    def ours(p: Product) -> bool:
+        if brand and p.brand and p.brand.casefold() == brand.casefold():
+            return True
+        house = p.house_brand
+        return family_id is not None and house is not None and house.family_id == family_id
+
     def order(p: Product) -> tuple[int, int, float]:
         verdict = sameness.compare(new, sameness.Facts(name=p.name, brand=p.brand))
         close = SequenceMatcher(None, key, sameness.key_text(p.name, p.brand) or p.name.lower())
-        return 0 if same_brand(p, brand, family_id) else 1, _ORDER[verdict.kind], -close.ratio()
+        return 0 if ours(p) else 1, _ORDER[verdict.kind], -close.ratio()
 
     return sorted(products, key=order)[:LIMIT]
 

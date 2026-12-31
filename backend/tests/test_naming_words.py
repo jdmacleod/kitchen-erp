@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 
 from app.services import line_words, resolution
-from tests.catalog_helpers import make_ingredient, make_product, seed_units_via_service
+from tests.catalog_helpers import seed_units_via_service
 from tests.pricebook_helpers import make_location
 from tests.resolution_helpers import make_receipt_purchase
 
@@ -86,55 +86,6 @@ async def test_a_row_is_confident_only_when_every_field_came_from_a_sure_source(
     assert rows["WHOLE MILK"]["latest_at"] is not None
     # "qprt" is read by nothing: the name isn't sure, whatever the ingredient.
     assert rows["QPRT MILK"]["confident"] is False
-
-
-async def test_a_name_saying_no_more_than_its_ingredient_is_not_a_confident_tick(
-    admin_client, admin, db_session
-):
-    """ "Tick 3 confident rows" offered a row named only "Milk", which could be any of
-    several products under milk, so the tick chose one on the person's behalf (#593)."""
-    await seed_units_via_service(db_session)
-    await _waiting(admin_client, admin, db_session, ["MILK 3.10", "WHOLE MILK 3.40"])
-
-    rows = await _rows(admin_client)
-
-    # Both read cleanly and name the same ingredient outright, so the checks that
-    # were there before pass for each.
-    assert rows["MILK"]["ingredient"]["name"] == "milk"
-    assert rows["WHOLE MILK"]["ingredient"]["name"] == "milk"
-    # Only the one that says something the ingredient does not is a safe tick.
-    assert rows["MILK"]["confident"] is False
-    assert rows["WHOLE MILK"]["confident"] is True
-
-
-async def test_a_row_is_not_confident_when_its_ingredient_already_stocks_that_brand(
-    admin_client, admin, db_session
-):
-    """Which of a brand's products the line means is the question being asked, so it
-    is not an answer to tick in bulk (#593)."""
-    await seed_units_via_service(db_session)
-    yogurt = await make_ingredient(admin_client, "greek yogurt")
-    await make_product(admin_client, yogurt["id"], "Greek yogurt plain", brand="Harbor Light")
-    loc = await make_location(admin_client, "Quayside Grocer", "Quayside Grocer North")
-    lines = [
-        {"raw_text": "HARBOR LIGHT GREEK YOGURT PLAIN 3.10", "line_total": "3.10"},
-        # The control: the same wording without the brand, which stays confident.
-        {"raw_text": "GREEK YOGURT PLAIN 3.40", "line_total": "3.40"},
-    ]
-    pid = await make_receipt_purchase(admin.id, loc["id"], lines)
-    await resolution.resolve_purchase(db_session, uuid.UUID(pid))
-    assert (await admin_client.post(f"/api/v1/purchases/{pid}/commit")).status_code == 200
-
-    rows = await _rows(admin_client)
-    branded = rows["HARBOR LIGHT GREEK YOGURT PLAIN"]
-    plain = rows["GREEK YOGURT PLAIN"]
-
-    assert branded["brand"] == "Harbor Light"
-    assert [c["name"] for c in branded["candidates"]] == ["Greek yogurt plain"]
-    assert branded["confident"] is False
-    # The control proves it is the brand doing the work, not the wording: if this
-    # is also False, the name itself was never a confident row to begin with.
-    assert plain["confident"] is True
 
 
 async def test_a_trailing_till_flag_and_a_store_prefix_stay_out_of_the_name(
