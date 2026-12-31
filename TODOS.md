@@ -190,18 +190,6 @@ Design: `docs/designs/vision-receipt-reading.md`.
 **Priority:** P3
 **Depends on:** A design for ingredient-level photos and their attribution
 
-### A cost report by folder or tag
-
-**What:** `kerp recipes cost-report`: the priced, posted and unpriced line counts of every recipe, by folder or tag, in a stable text format.
-
-**Why:** Re-measuring costing after a change (Wave 2's cocktail set: `lines_priced + lines_posted` up, nothing priced lost) took a one-off script.
-
-**Context:** Proposed as E3 in the Wave 2 (Costing A) review on 2026-11-18 and deferred as outside its blast radius: the recipes list's completeness filter and one SQL count cover the re-measure, and a read-only scratch script did it for Wave 2.
-
-**Effort:** S (human) / S (CC)
-**Priority:** P3
-**Depends on:** Nothing
-
 ### "Bottles to price" in Needs you
 
 **What:** An inbox row naming the products whose posted prices cost the most recipe lines, so a person knows which bottles to price next.
