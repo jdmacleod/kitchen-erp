@@ -45,6 +45,21 @@ export interface StoreChanges {
   effect: string | null;
 }
 
+/** One area's "food at home" CPI as BLS published it, and the yardstick from it (2Y-2). */
+export interface CpiArea {
+  /** "the Los Angeles area", "the US". */
+  name: string;
+  national: boolean;
+  /** The first day of the newest month published. */
+  month: string;
+  /** Percent over 12 months; null when `compared_month` has no figure. */
+  year_change: string | null;
+  compared_month: string;
+  /** Null whenever `total` is, or when a month it needs has no figure. */
+  yardstick: string | null;
+  retrieved_at: string;
+}
+
 export interface PriceChanges {
   period: { from: string; to: string };
   counts: Record<ChangeGroup | "too_old" | "alcohol", number>;
@@ -54,6 +69,8 @@ export interface PriceChanges {
   by_store: { same_store: StoreChanges; other_store: StoreChanges };
   coverage: string | null;
   movers: RepeatPurchase[];
+  /** The household's own area first; null when the CPI is off, empty before a first fetch. */
+  cpi: CpiArea[] | null;
 }
 
 export interface ChangeFilters {

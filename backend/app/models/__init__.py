@@ -25,6 +25,7 @@ from app.models.catalog import (
     VendorListing,
 )
 from app.models.cleanup import CleanupGuess
+from app.models.cpi import CpiFetch, CpiValue
 from app.models.flyers import (
     AdSource,
     FlyerAlias,
@@ -96,6 +97,8 @@ __all__ = [
     "BrandFamilyCarries",
     "CleanupGuess",
     "CleanupSkip",
+    "CpiFetch",
+    "CpiValue",
     "FdcBranded",
     "FdcFood",
     "FdcRelease",

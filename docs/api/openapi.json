@@ -4210,6 +4210,68 @@
         "title": "CostTotals",
         "type": "object"
       },
+      "CpiArea": {
+        "additionalProperties": false,
+        "description": "One area's \"food at home\" CPI, as BLS published it, and the yardstick from it.",
+        "properties": {
+          "compared_month": {
+            "format": "date",
+            "title": "Compared Month",
+            "type": "string"
+          },
+          "month": {
+            "format": "date",
+            "title": "Month",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "national": {
+            "title": "National",
+            "type": "boolean"
+          },
+          "retrieved_at": {
+            "format": "date-time",
+            "title": "Retrieved At",
+            "type": "string"
+          },
+          "yardstick": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Yardstick"
+          },
+          "year_change": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year Change"
+          }
+        },
+        "required": [
+          "name",
+          "national",
+          "month",
+          "year_change",
+          "compared_month",
+          "yardstick",
+          "retrieved_at"
+        ],
+        "title": "CpiArea",
+        "type": "object"
+      },
       "CurrentOffer": {
         "additionalProperties": false,
         "properties": {
@@ -14917,6 +14979,20 @@
             ],
             "title": "Coverage"
           },
+          "cpi": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CpiArea"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cpi"
+          },
           "min_for_totals": {
             "title": "Min For Totals",
             "type": "integer"
@@ -14949,7 +15025,8 @@
           "min_for_totals",
           "by_store",
           "coverage",
-          "movers"
+          "movers",
+          "cpi"
         ],
         "title": "PriceChangesOut",
         "type": "object"

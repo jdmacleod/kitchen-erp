@@ -537,7 +537,8 @@ Worth knowing before you put this anywhere:
 - **This is built for a trusted home network, not the public internet.** There is
   no rate limiting on the login form and no brute-force lockout. If you want it
   reachable from outside, put it behind a VPN or an authenticating proxy.
-- **No outbound calls are required.** Overpass and Nominatim are off by default;
+- **No outbound calls are required.** Overpass, Nominatim and the Consumer Price Index
+  (`ENABLE_CPI`) are off by default;
   the language model is whatever `OLLAMA_BASE_URL` points at, and the system is
   fully usable for manual workflows with no model server at all.
 

@@ -489,6 +489,10 @@ The runtime role may update only `payload` on `product_capture`, and a trigger a
 
 Specified in `18`: `ad_source` (one circular per vendor location, with the helper adapter and the store ids it needs), `flyer_run` (one per helper report, append-only), `flyer_offer` (relevant offers with a validity window and a price basis, append-only), `flyer_offer_link` (decision-only: the product an offer is linked to, and how) and `flyer_alias` (learned offer names per vendor, kept apart from `receipt_alias`), with `ingredient.watch` and a `flyer` kind on `lookup_request`. An offer is never a `price_observation`, and no price view reads offers.
 
+### Consumer Price Index (2Y-2)
+
+Specified in `20`: `cpi_value` (one published month of one BLS series) and `cpi_fetch` (one row, when BLS was last asked). Both can be fetched again, and neither is a price of the household's.
+
 ## Forward compatibility
 
 Later phases add `recipe`, `recipe_ingredient`, `recipe_name_ignore`, `recipe_pin`, `recipe_cost_snapshot` and `recipe_cost_line` in Phase 3 (`07`, approved 2026-10-09; `ingredient_alias` arrives earlier, in 1G, and its `source` check gains `recipe` then); `shopping_list`, `shopping_list_item`, `shopping_list_item_qty`, `user_setting`, `travel_leg`, `trip_plan`, `trip_plan_variant`, `trip_plan_stop` and `trip_plan_stop_item` in Phase 4, along with a nullable `purchase.trip_plan_id` (all now specified in `17`, approved 2026-10-12); and `stock_location` and `stock_item` in Phase 5. Nothing in Phases 1–2 should need to change shape to accommodate them. If an implementation choice here would make one of those additions awkward, raise it.

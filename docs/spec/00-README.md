@@ -33,7 +33,7 @@ Where this package records a decision, treat it as settled unless implementation
 | `18-weekly-flyer-survey.md` | Sub-phases 2U–2X: weekly circulars read by the products helper become store-scoped offers, kept apart from prices, matched to products and offered to the planner, recipe costing and Home; approved 2026-11-05. 2U and 2X built and deployed 2026-11-09; 2V's adapters built, waiting on its four-week gate (V5); 2W not started |
 | `18-weekly-flyer-survey-handoff.md` | The handoff draft spec 18 was built from, with store, chain and place names redacted; superseded, kept as a record |
 | `19-phase-6-ios-capture.md` | Phase 6, first pass: scanning receipts on an iPhone, naming them by date and store, syncing them at home, and proposing new stores (6A–6D); approved 2026-12-27, not started; waits for nightly backups (#551) |
-| `20-price-changes.md` | Sub-phase 2Y: what was bought again and whether it cost more or less than last time, with the local and national CPI as context (#582); approved 2026-12-29, 2Y-1 and 2Y-3 built, 2Y-2 not started |
+| `20-price-changes.md` | Sub-phase 2Y: what was bought again and whether it cost more or less than last time, with the local and national CPI as context (#582); approved 2026-12-29, all three slices built |
 | `assets/tier-a-ingredients.csv` | Draft source for the 1G standard list; untracked (`*.csv` is gitignored), superseded by `backend/app/catalog/standard_ingredients.yaml` |
 
 ## Roadmap
