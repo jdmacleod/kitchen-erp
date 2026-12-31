@@ -21,7 +21,12 @@ import { ProductPicker } from "./ProductPicker";
 /** What the answer did. A product just made with the printed barcode has claimed its lines
  * before the answer reaches them, so nothing is left to apply. */
 function answered(applied: number, product: string | null): string {
-  if (applied > 0) return `Applied to ${applied} ${applied === 1 ? "line" : "lines"}.`;
+  if (applied > 0) {
+    const lines = `${applied} ${applied === 1 ? "line" : "lines"}`;
+    // Name it: "Applied to 1 line." never said what the line was matched to, and
+    // the group has already left the list by the time this is read.
+    return product ? `Matched ${lines} to ${product}.` : `Applied to ${lines}.`;
+  }
   return product ? `Identified as ${product}.` : "Those lines were already answered.";
 }
 

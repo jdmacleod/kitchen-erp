@@ -74,7 +74,9 @@ describe("to-identify queue", () => {
       raw_text_norm: "RVRBND BREAD FLR",
       product_id: hits[1].id,
     });
-    expect(await screen.findByText("Applied to 2 lines.")).toBeInTheDocument();
+    // Named, not just counted: the group has left the list by the time this is
+    // read, so "Applied to 2 lines." said nothing about what they matched.
+    expect(await screen.findByText(`Matched 2 lines to ${hits[1].name}.`)).toBeInTheDocument();
   });
 
   it("offers no apply-to-all choice for a group of one line", async () => {

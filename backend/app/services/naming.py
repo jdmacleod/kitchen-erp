@@ -161,9 +161,42 @@ async def naming_rows(db: AsyncSession, groups: list[dict] | None = None) -> lis
         match = r["ingredient"]
         found = products.get(match.id, []) if match and match.kind == "ingredient" else []
         brand = r["brand"]
-        ranked = naming_candidates.rank(r["name"], found, brand, families.get(brand or ""))
+        family = families.get(brand or "")
+        ranked = naming_candidates.rank(r["name"], found, brand, family)
         r["candidates"] = [naming_candidates.brief(p) for p in ranked]
+        # Two rows that pass every check above are still not safe to tick in bulk
+        # (#593). Narrowed here rather than above because both need the ranked
+        # candidates, which are only known once the products are in hand.
+        if r["confident"] and (
+            # The name says no more than the ingredient it matched: "Milk" could
+            # be any of several products under milk, so a tick picks one of them
+            # on the person's behalf.
+            _says_no_more(r["name"], match)
+            # The ingredient already stocks this brand: which of those products
+            # the line means is the question being asked, not a settled answer.
+            or any(naming_candidates.same_brand(p, brand, family) for p in ranked)
+        ):
+            r["confident"] = False
     return rows
+
+
+def _key(text: str) -> str:
+    """Letters and digits only, folded: for telling one name from another."""
+    return "".join(c for c in text.casefold() if c.isalnum())
+
+
+def _says_no_more(name: str, match: IngredientMatch | None) -> bool:
+    """Whether the suggested name adds nothing to the ingredient it matched.
+
+    A generic food word on its own, which is what "Milk" is: the row names the
+    ingredient and no particular product of it.
+    """
+    if match is None:
+        return False
+    key = _key(name)
+    return key == _key(match.name) or (
+        match.matched_spelling is not None and key == _key(match.matched_spelling)
+    )
 
 
 # --- the model's suggestions (N2, N3) ------------------------------------------------
