@@ -161,6 +161,7 @@ Every queue of work the system could not finish on its own feeds one list on Hom
 | Flyer offers | Relevant circular offers waiting to be matched to a product, one aggregate row (18, 2U) | "12 flyer offers to match" | Match → `/shop/offers/match` |
 | Flyer source | A circular a person can do something about: its current week failed or isn't allowed after its last attempt, or nothing was published for three weeks. A week not published yet makes no row (#592). One row per source (18, 2U) | "Larkspur Market's circular couldn't be read this week" | Open → its vendor location |
 | Recipe | Distinct normalized recipe names that resolve to no ingredient and are not ignored, one aggregate row like Identify (07, 3C; Phase 3 review, 2026-10-09). The detail names how many recipes they touch | "14 recipe names to resolve" | Resolve → `/cook/recipes/resolve` |
+| Backups | The nightly backup check is amber for any reason but "not set up" (follow-ups plan 2026-12, Part 1). One row; the detail gives the reason and what to do for the way the last run failed, and it clears when a backup succeeds | "Backups need you" | Open system → `/settings/system` |
 
 API (T5): `GET /api/v1/inbox`.
 
