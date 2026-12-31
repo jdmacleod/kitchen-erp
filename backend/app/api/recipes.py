@@ -18,6 +18,7 @@ from app.core.config import get_settings
 from app.core.errors import ApiError
 from app.schemas.recipe_facets import RecipeFacets
 from app.schemas.recipe_names import NameMoveIn, NameMoveOut, NameUseOut
+from app.schemas.recipe_posted import PostedPriceUses
 from app.schemas.recipes import (
     Completeness,
     CostBasis,
@@ -44,6 +45,7 @@ from app.services import (
     recipe_facets,
     recipe_name_moves,
     recipe_pages,
+    recipe_posted_uses,
     recipe_resolution,
     recipe_resolution_exact,
     recipes,
@@ -148,6 +150,12 @@ async def name_use(
 async def move_name(payload: NameMoveIn, _: CurrentUser, db: DbSession) -> NameMoveOut:
     """Move a settled name to another ingredient; every recipe line with it follows."""
     return await recipe_name_moves.move(db, payload)
+
+
+@router.get("/recipes/posted-prices", response_model=PostedPriceUses)
+async def posted_prices_in_use(_: CurrentUser, db: DbSession) -> PostedPriceUses:
+    """The products whose posted price stands in for a real one, most recipes first."""
+    return await recipe_posted_uses.posted_uses(db)
 
 
 @router.get("/recipes/{recipe_id}", response_model=RecipeOut)

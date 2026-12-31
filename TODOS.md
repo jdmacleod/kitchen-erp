@@ -190,18 +190,6 @@ Design: `docs/designs/vision-receipt-reading.md`.
 **Priority:** P3
 **Depends on:** A design for ingredient-level photos and their attribution
 
-### "Bottles to price" in Needs you
-
-**What:** An inbox row naming the products whose posted prices cost the most recipe lines, so a person knows which bottles to price next.
-
-**Why:** Once posted prices are a recipe's last resort (#523), each recipe's cost table names its posted lines, but nothing says which one receipt or shelf price would firm up the most recipes.
-
-**Context:** Proposed as V10 in the Wave 2 (Costing A) review on 2026-11-18 and deferred as outside its blast radius. The data is in place: `recipe_cost_line.status = 'posted'` with its product.
-
-**Effort:** S (human) / S (CC)
-**Priority:** P3
-**Depends on:** Wave 2 (#523) deployed
-
 ## Plan
 
 ### Calibrate the traffic multipliers from observed trips

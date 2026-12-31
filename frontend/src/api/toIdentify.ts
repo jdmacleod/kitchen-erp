@@ -4,12 +4,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./client";
 import type { NamingCandidate } from "./naming";
-import {
-  invalidateObservations,
-  invalidatePurchases,
-  purchaseKeys,
-  type CodeOffer,
-} from "./purchases";
+import { invalidateObservations } from "./observations";
+import { invalidatePurchases, purchaseKeys, type CodeOffer } from "./purchases";
 import type { SupplyCategory } from "./supplies";
 
 export interface ToIdentifyLine {

@@ -465,6 +465,10 @@ and `per_serving`; the posted fields are separate. Costing runs in two passes:
 real prices first, then one posted query for the ingredients of the lines left
 unpriced.
 
+`GET /recipes/posted-prices` (#612) lists the products whose posted prices the
+current `latest` costs use, with the recipes using each, most recipes first, so a
+person can see which one receipt or shelf price would firm up the most.
+
 An unpriced line says why when a price is in sight: another product has a
 posted price (a pinned line, "Only {product} has a posted price; change the pin
 to use it"), the only posted price is at a store outside this kitchen (in a

@@ -13881,6 +13881,188 @@
         "title": "PlanDefaultsOut",
         "type": "object"
       },
+      "PostedPriceUse": {
+        "additionalProperties": false,
+        "description": "A product whose posted price stands in for a real one in some recipe's cost.",
+        "properties": {
+          "ingredient_name": {
+            "title": "Ingredient Name",
+            "type": "string"
+          },
+          "lines": {
+            "title": "Lines",
+            "type": "integer"
+          },
+          "observed_at": {
+            "format": "date-time",
+            "title": "Observed At",
+            "type": "string"
+          },
+          "price": {
+            "title": "Price",
+            "type": "string"
+          },
+          "product": {
+            "$ref": "#/components/schemas/PostedProduct"
+          },
+          "qty": {
+            "title": "Qty",
+            "type": "string"
+          },
+          "recipes": {
+            "items": {
+              "$ref": "#/components/schemas/PostedRecipe"
+            },
+            "title": "Recipes",
+            "type": "array"
+          },
+          "stale": {
+            "title": "Stale",
+            "type": "boolean"
+          },
+          "store_name": {
+            "title": "Store Name",
+            "type": "string"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "product",
+          "ingredient_name",
+          "price",
+          "qty",
+          "unit",
+          "store_name",
+          "observed_at",
+          "stale",
+          "lines",
+          "recipes"
+        ],
+        "title": "PostedPriceUse",
+        "type": "object"
+      },
+      "PostedPriceUses": {
+        "additionalProperties": false,
+        "description": "Most recipes first, then most lines, then by name.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PostedPriceUse"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "PostedPriceUses",
+        "type": "object"
+      },
+      "PostedProduct": {
+        "additionalProperties": false,
+        "description": "The product, with its pack: what the shelf price form needs to start from.",
+        "properties": {
+          "brand": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Brand"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "pack_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pack Count"
+          },
+          "pack_qty": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pack Qty"
+          },
+          "pack_unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pack Unit"
+          },
+          "piece_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Piece Name"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "brand",
+          "pack_qty",
+          "pack_unit",
+          "pack_count",
+          "piece_name"
+        ],
+        "title": "PostedProduct",
+        "type": "object"
+      },
+      "PostedRecipe": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title"
+        ],
+        "title": "PostedRecipe",
+        "type": "object"
+      },
       "PriceChangeDecided": {
         "additionalProperties": false,
         "properties": {
@@ -34145,6 +34327,28 @@
           }
         },
         "summary": "Recipe Facets In Use",
+        "tags": [
+          "recipes"
+        ]
+      }
+    },
+    "/api/v1/recipes/posted-prices": {
+      "get": {
+        "description": "The products whose posted price stands in for a real one, most recipes first.",
+        "operationId": "posted_prices_in_use_api_v1_recipes_posted_prices_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostedPriceUses"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Posted Prices In Use",
         "tags": [
           "recipes"
         ]
