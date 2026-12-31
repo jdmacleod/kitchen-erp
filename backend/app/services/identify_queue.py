@@ -10,12 +10,12 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.catalog import proposals as merging
 from app.catalog import receipt_codes
-from app.ingest.lines import ZERO_ROW_FLAGS
+from app.ingest.lines import LEFT_WAITING, ZERO_ROW_FLAGS
 from app.models import AppUser, ProductProposal, Purchase, PurchaseLine
 from app.models.geo import Vendor, VendorLocation
 from app.services.resolution import decide_line
@@ -132,6 +132,24 @@ async def apply_to_identify(
     purchase; a kitchen supply or an ignored line emits none."""
     rows = (await db.execute(_queued(vendor_id, raw_text_norm))).all()
     targets = [(lid, pid) for lid, pid in rows if line_ids is None or lid in set(line_ids)]
+    if left := {lid for lid, _ in rows} - {lid for lid, _ in targets}:
+        # "Just this line": the wording is learned, but not for the others here (#589).
+        # Their purchases are locked first, as every change to one is, so a match in
+        # progress ends before the flag is set and a later one sees it.
+        held = {pid for lid, pid in rows if lid in left}
+        await db.execute(
+            select(Purchase.id).where(Purchase.id.in_(held)).order_by(Purchase.id).with_for_update()
+        )
+        await db.execute(
+            update(PurchaseLine)
+            .where(
+                PurchaseLine.id.in_(left),
+                PurchaseLine.resolution == "unmatched",
+                ~PurchaseLine.flags.overlap([LEFT_WAITING]),
+            )
+            .values(flags=func.array_append(PurchaseLine.flags, LEFT_WAITING))
+            .execution_options(synchronize_session=False)
+        )
     for line_id, purchase_id in targets:
         await decide_line(
             db,

@@ -91,6 +91,21 @@ Formatting-only changes go in their own pull request.
 
 Keep routers thin and put logic in `services/`. Keep `app/units/` pure: no database access, no I/O, fully covered by property-based tests. Every migration is reversible. Every endpoint has a request and response schema and at least one test. When a specification detail proves unworkable, stop and surface it rather than diverging silently. Commit in small units that each leave the test suite green. Outbound product work (Open Food Facts, USDA online, page fetching, listing photos, background removal) lives in the private `kitchen-erp-products` helper, which talks to this application only through the `products:read` and `products:suggest` scopes. GTINs are stored as GTIN-14, `plu`, `vendor_sku` and `rw_item` always carry a vendor, and the API's `barcode` field stays as the view of a product's barcode identifier. Photo originals and masks are stripped of all metadata and never colour-adjusted; media is served only under `/api/v1/media` with a session or token.
 
+## Claiming issues
+
+Several sessions work on this repository at once, on different hosts, all through one GitHub account. The issue is the only record they all see, so a claim counts only once it is there; a message between sessions is a courtesy.
+
+- **Free** means open, without the `in-work` or `on-hold` label, without an active claim comment, and with no open PR or remote branch for it, unless its last claim was released. `on-hold` issues have a comment naming what they wait for.
+- **Claim before reading code or making a branch.** Check the labels, comments, open PRs and remote branches, then comment and add `in-work`:
+
+  > **Claim:** session `mac-a/7f3c`, branch `fix/short-name`, 2026-12-30 06:10 UTC
+
+  The session name is a neutral label and a short id, never a real host name: the repository is public. Then read the comments again. The earliest active claim wins; a later one is withdrawn with a comment, leaving the label.
+- **Push the branch at the first commit**, so work is visible behind the claim.
+- **Release when you stop.** Comment "**Released:**" with what was pushed, and remove `in-work`. That frees the issue even when a branch or draft PR remains: the next session may claim it and carry on from there, naming that branch. A claim lasts through a PR that covers only part of an issue; the PR that closes the issue ends it.
+- **A claim is stale after 24 hours** with no comment, push or PR activity. Ask the user before taking one over; never do it on your own.
+- When the user gives you an issue, claim it the same way. If another session holds it, say so before starting.
+
 ## UI conventions
 
 - The visual system is specified in `docs/spec/08-ui-design-system.md`. Colours come only from the remapped Tailwind scales in `frontend/src/theme.css` (`neutral`, `blue` = herb green, `red` = tomato, `amber` = squash, `green` = olive). Never add raw hex values or other Tailwind colour scales. The exceptions are the chart series palette and the basemap's water and park tints, both drift-tested hex mirrors in `frontend/src/lib/palette.ts` (`08`, rule 1).

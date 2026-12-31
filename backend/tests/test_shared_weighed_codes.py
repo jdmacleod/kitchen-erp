@@ -140,8 +140,10 @@ async def test_a_weighed_code_only_this_wording_prints_is_remembered_at_once(
     r = await admin_client.post(f"/api/v1/purchases/{purchase}/lines/{first['id']}/remember-code")
     assert r.status_code == 200, r.text
     assert r.json()["scheme"] == "rw_item" and r.json()["held"] == []
+    # Its twin was matched by the wording when the first was named (#589).
     after = (await _lines(admin_client, purchase))["CTR CHEESE ONE"]
-    assert next(ln for ln in after if ln["id"] == second["id"])["resolution"] == "identifier"
+    twin = next(ln for ln in after if ln["id"] == second["id"])
+    assert (twin["resolution"], twin["product"]["id"]) == ("alias", cheese_a["id"])
 
 
 async def test_a_line_another_product_names_is_judged_by_that_products_wordings(
