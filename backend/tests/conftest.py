@@ -10,6 +10,7 @@ import os
 import secrets
 import subprocess
 import sys
+from collections import Counter
 from collections.abc import AsyncIterator
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
@@ -45,6 +46,7 @@ from sqlalchemy import text  # noqa: E402
 from app.core.db import dispose_engine, get_sessionmaker  # noqa: E402
 from app.main import app  # noqa: E402
 from app.services import identity  # noqa: E402
+from tests import parts  # noqa: E402
 
 
 def run_alembic(*args: str) -> subprocess.CompletedProcess[str]:
@@ -169,6 +171,25 @@ async def db_session():
 # includes CI's backend job. Say so at the end of the run, and as a GitHub notice
 # in CI, so a green run isn't read as having exercised them.
 TESSERACT_SKIP = "tesseract binary not installed"
+
+
+def pytest_addoption(parser: pytest.Parser) -> None:
+    parser.addoption("--part", metavar="N/M", help="run the Nth of M parts of the suite (CI)")
+
+
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    """``--part 2/4`` keeps the second of four parts, by file (``tests/parts.py``)."""
+    wanted = config.getoption("part")
+    if wanted is None:  # an empty value is a mistake, and refused below
+        return
+    try:
+        part, of = parts.read(wanted)
+    except ValueError as exc:
+        raise pytest.UsageError(str(exc)) from None
+    files = parts.assign(Counter(item.path.as_posix() for item in items), of)
+    kept = [i for i in items if files[i.path.as_posix()] == part]
+    config.hook.pytest_deselected(items=[i for i in items if files[i.path.as_posix()] != part])
+    items[:] = kept
 
 
 def pytest_terminal_summary(terminalreporter: pytest.TerminalReporter) -> None:

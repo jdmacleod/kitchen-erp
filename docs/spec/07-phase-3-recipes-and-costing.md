@@ -666,9 +666,19 @@ lines back into unpriced ones and adds `lines_posted` to `lines_unpriced`, so
 every kept snapshot still adds up; after a downgrade, run `kerp
 recompute-costs` if the older figures are wanted at once.
 
-Deploy runbook for a costing change: run the read-only measuring script (ids
-and counts only) for a before dump, `make up`, then the script again, and post
-counts only on the issues.
+`kerp recipes cost-report [--by folder|tag|recipe]` (#610) counts the lines of
+the recipes by status, from the stored `latest` snapshots of their current
+content; it reads only. A recipe counts in every folder above it, as the list's
+folder filter does, or in each of its tags, and once in the total. Recipes with
+no cost for their current content are counted apart (`uncosted`). Missing files
+are left out, and a line below says how many. Costs from an earlier costing
+version are in the counts, and a line below says how many. The text holds no time and keeps its columns and order, so two runs
+compare with `diff`.
+
+Deploy runbook for a costing change: save `kerp recipes cost-report --by
+recipe`, `make up`, then run it again and compare: `priced + posted` should
+rise and no recipe should lose a priced line. Post only the total row on the
+issues; the other rows name the household's recipes.
 
 ### Acceptance criteria
 

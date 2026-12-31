@@ -2,7 +2,17 @@
 
 from __future__ import annotations
 
+from enum import StrEnum
+
 from app.schemas.base import ApiModel
+
+
+class GroupBy(StrEnum):
+    """What `kerp recipes cost-report` gives a row to (issue 610)."""
+
+    folder = "folder"
+    tag = "tag"
+    recipe = "recipe"
 
 
 class RecipeTagCount(ApiModel):

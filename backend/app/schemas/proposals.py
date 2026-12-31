@@ -123,6 +123,9 @@ class ProposalOut(ApiModel):
     product_id: uuid.UUID | None
     capture: CaptureOut | None
     fields: dict[str, ProposalFieldOut]
+    # For a pending Product update, the fields that say something its product lacks (#588):
+    # review lists these under "What's new", by the rule that opened it.
+    whats_new: list[str] | None = None
     match: dict[str, Any]
     # The match's fuzzy candidates, ordered by verdict then similarity (2P).
     candidates: list[MatchCandidateOut] = []  # noqa: RUF012

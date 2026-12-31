@@ -377,6 +377,9 @@ data and OSRM is BSD-2-Clause; see `docs/licensing.md`.
   Lines whose barcode no product has yet wait in the to-identify queue and are
   matched when a product gains that code. Codes added before this existed are
   caught up once with `docker compose exec api kerp match-waiting --as <admin email>`.
+- **Repeated product updates**: a lookup asks about a change only once. Updates opened before
+  that rule are closed once with `docker compose exec api kerp product-updates close-repeats`;
+  add `--dry-run` to count them first.
 - **Backup and restore**:
 
   ```bash

@@ -16400,6 +16400,20 @@
                 "type": "null"
               }
             ]
+          },
+          "whats_new": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Whats New"
           }
         },
         "required": [
