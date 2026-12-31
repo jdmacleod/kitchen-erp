@@ -14063,6 +14063,56 @@
         "title": "PostedRecipe",
         "type": "object"
       },
+      "PriceChangeBatch": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "record",
+              "reject"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/PriceChangePick"
+            },
+            "maxItems": 2000,
+            "minItems": 1,
+            "title": "Changes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "action",
+          "changes"
+        ],
+        "title": "PriceChangeBatch",
+        "type": "object"
+      },
+      "PriceChangeBatchOut": {
+        "additionalProperties": false,
+        "properties": {
+          "decided": {
+            "title": "Decided",
+            "type": "integer"
+          },
+          "skipped": {
+            "items": {
+              "$ref": "#/components/schemas/PriceChangeSkipped"
+            },
+            "title": "Skipped",
+            "type": "array"
+          }
+        },
+        "required": [
+          "decided",
+          "skipped"
+        ],
+        "title": "PriceChangeBatchOut",
+        "type": "object"
+      },
       "PriceChangeDecided": {
         "additionalProperties": false,
         "properties": {
@@ -14263,6 +14313,255 @@
           "created_at"
         ],
         "title": "PriceChangeOut",
+        "type": "object"
+      },
+      "PriceChangePick": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "vendor_location_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vendor Location Id"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "PriceChangePick",
+        "type": "object"
+      },
+      "PriceChangeRow": {
+        "additionalProperties": false,
+        "description": "One product at one vendor, with every change waiting for it (#591).",
+        "properties": {
+          "canonical_url": {
+            "title": "Canonical Url",
+            "type": "string"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/PriceChangeSeen"
+            },
+            "title": "Changes",
+            "type": "array"
+          },
+          "product_brand": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Product Brand"
+          },
+          "product_id": {
+            "format": "uuid",
+            "title": "Product Id",
+            "type": "string"
+          },
+          "product_name": {
+            "title": "Product Name",
+            "type": "string"
+          },
+          "reasons": {
+            "items": {
+              "enum": [
+                "no_earlier_price",
+                "different_unit",
+                "much_higher",
+                "much_lower",
+                "no_store"
+              ],
+              "type": "string"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "vendor_id": {
+            "format": "uuid",
+            "title": "Vendor Id",
+            "type": "string"
+          },
+          "vendor_location_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vendor Location Id"
+          },
+          "vendor_name": {
+            "title": "Vendor Name",
+            "type": "string"
+          },
+          "was_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Was Amount"
+          },
+          "was_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Was At"
+          },
+          "was_qty": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Was Qty"
+          },
+          "was_unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Was Unit"
+          }
+        },
+        "required": [
+          "product_id",
+          "product_name",
+          "vendor_id",
+          "vendor_name",
+          "canonical_url",
+          "changes",
+          "reasons"
+        ],
+        "title": "PriceChangeRow",
+        "type": "object"
+      },
+      "PriceChangeRows": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PriceChangeRow"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "PriceChangeRows",
+        "type": "object"
+      },
+      "PriceChangeSeen": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "is_promo": {
+            "title": "Is Promo",
+            "type": "boolean"
+          },
+          "qty": {
+            "title": "Qty",
+            "type": "string"
+          },
+          "seen_at": {
+            "format": "date-time",
+            "title": "Seen At",
+            "type": "string"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "amount",
+          "qty",
+          "unit",
+          "is_promo",
+          "seen_at"
+        ],
+        "title": "PriceChangeSeen",
+        "type": "object"
+      },
+      "PriceChangeSkipped": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "product_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Product Name"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "message"
+        ],
+        "title": "PriceChangeSkipped",
         "type": "object"
       },
       "PriceIn": {
@@ -28558,6 +28857,70 @@
           }
         },
         "summary": "Report Listing Prices",
+        "tags": [
+          "products helper"
+        ]
+      }
+    },
+    "/api/v1/listing-price-changes/decide": {
+      "post": {
+        "description": "Record or reject the changes named, and no others: one that arrived since the\npage loaded waits for its own look (#591).",
+        "operationId": "decide_price_changes_api_v1_listing_price_changes_decide_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PriceChangeBatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceChangeBatchOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Decide Price Changes",
+        "tags": [
+          "products helper"
+        ]
+      }
+    },
+    "/api/v1/listing-price-changes/rows": {
+      "get": {
+        "description": "The waiting changes, one row per product and vendor (#591).",
+        "operationId": "price_change_rows_api_v1_listing_price_changes_rows_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceChangeRows"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Price Change Rows",
         "tags": [
           "products helper"
         ]
