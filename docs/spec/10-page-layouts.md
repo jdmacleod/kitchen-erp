@@ -185,7 +185,7 @@ Behaviour is in 04, 2H; this is what the screens say. The server's `removal` pre
 
 ## Shop: price changes (2Y, `20`)
 
-Approved 2026-12-29 and dormant until 2Y-1 is built. Route `/shop/price-changes`, after Shelf prices in the sidebar and under More on phones. The figures and their limits are defined in `20`.
+Approved 2026-12-29; built in 2Y-1. Route `/shop/price-changes`, after Shelf prices in the sidebar and under More on phones. The figures and their limits are defined in `20`.
 
 - **Header:** "Price changes", with the line "What you bought again in the last 12
   months, compared with the time before." There is no primary action.

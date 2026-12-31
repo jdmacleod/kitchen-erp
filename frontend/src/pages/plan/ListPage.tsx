@@ -14,8 +14,9 @@ import {
 import { Badge, Disclosure } from "../../components/catalog/fields";
 import { MoreActionsDialog, type MoreAction } from "../../components/MoreActionsDialog";
 import { useNotice } from "../../components/Notice";
-import { AddFromRecipeDrawer, fromRecipeSentence } from "../../components/plan/AddFromRecipeDrawer";
+import { AddFromRecipeDrawer } from "../../components/plan/AddFromRecipeDrawer";
 import { AddItemRow } from "../../components/plan/AddItemRow";
+import { fromRecipeSentence, unmappedLines } from "../../components/plan/fromRecipe";
 import { KitchenTag } from "../../components/plan/KitchenTag";
 import { ListItemRow } from "../../components/plan/ListItemRow";
 import {
@@ -256,7 +257,7 @@ function ListView({
               tone: "success",
               message: fromRecipeSentence(out, recipe.title),
               action:
-                out.skipped.length > 0
+                unmappedLines(out) > 0
                   ? { label: "Resolve them", to: "/cook/recipes/resolve" }
                   : undefined,
             });

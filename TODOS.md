@@ -130,18 +130,6 @@ Design: `docs/designs/vision-receipt-reading.md`.
 **Priority:** P3
 **Depends on:** A recipe reference to a recipe counted in pieces
 
-### Shopping lists expand recipe references
-
-**What:** Adding a cocktail to a list also adds its syrup's ingredients, scaled by the share of a batch it uses.
-
-**Why:** A recipe reference is skipped as "make <title>" today (#526), so the sugar for the syrup isn't on the list.
-
-**Context:** `shopping_lists.add_recipe` skips `recipe` lines with reason `recipe`. Expansion needs the same scaling as costing (`recipe_cost_sources`), a choice between a whole batch and the share, and a guard against cycles (the link graph has one).
-
-**Effort:** M (human) / S (CC)
-**Priority:** P3
-**Depends on:** Phase 4 shopping-list work picking it up
-
 ### Route (b) opt-out and whole-batch charging
 
 **What:** A per-ingredient or per-line way to turn off costing from the recipe that makes an ingredient, or to charge a whole batch rather than the share used.
