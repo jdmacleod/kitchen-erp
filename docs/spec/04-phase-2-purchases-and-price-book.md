@@ -500,7 +500,13 @@ Outbound work for products (Open Food Facts and USDA lookups, fetching pages, do
   - `products:suggest` posts answers.
   - Both are default-deny, as in 1F.
 - **A versioned answer format, `kitchen-erp-products/1`.** An answer holds field candidates with their source, confidence and source address, plus photos with their attribution and masks. A price candidate's value may be a `PriceValue {amount, qty, unit}` (2M, what a posted price is for). The schema names it, so a helper pinned to an older copy cannot send one. The app validates it like a model reply, merges it into the proposal, and a person still accepts. Unknown fields and over-cap confidences are refused.
-  - An answer to an accepted proposal opens a Product update if it would change anything.
+  - An answer to an accepted proposal, or about a product, opens a Product update only if it says something new, and only once (#588):
+    - **New** means a barcode the product doesn't hold; a brand other than its own, in any spelling with the same name key (16) or brand row; a pack more than 5% from its own; pieces where the pack is a weight or volume; or a photo not seen before. A found name is never news.
+    - **Not new:** "1 each" for a product sold by the bunch, a weight or a volume; `oz` where the product holds the same number of `fl_oz`; a word that only describes food, as a brand; and a store's own name as the brand of loose produce.
+    - **Once** means that a value already put to a person in an earlier update of that product, waiting, accepted or rejected, is not asked again. A different value for the field is. A lookup a person asks for may bring back what they decided, but never repeats one still waiting.
+    - Review's "What's new" lists what this same rule found (`whats_new` on the proposal), so an update never opens with nothing to show. Everything else is recorded as `no_change`.
+    - An update carries only what is new, plus the page's name and price. A brand, pack, pieces or barcode that was ruled out is left off it, so Accept can't write it; the recorded answer keeps everything.
+    - `kerp product-updates close-repeats [--dry-run]` closes the updates opened before this rule that it would not open, keeping the oldest of several alike. They become `superseded`, as nobody decided them. One that a person's own lookup opened is closed only if another still waits with the same question, and one a person has edited is left alone.
   - An answer to a rejected one is recorded and closed.
 - **Listing refreshes.** The helper may report changed posted prices. They appear as one inbox row, "4 posted prices changed", and nothing is recorded until a person accepts. A reported price equal to the listing's latest posted price, or to its latest reported change in any state, is not added, so an unchanged or already-rejected price never reaches a person again.
   - The helper learns which listings to refresh through the queue (decided 2026-10-02):
@@ -526,7 +532,7 @@ This sub-phase is built just before the helper itself.
 ### Acceptance criteria
 
 89. A `products:read` token reads only the lookup queue, and every other route answers 403 (route walk). A `products:suggest` token posts only answers.
-90. An answer that validates merges into its pending proposal with each field's source. An answer with an unknown field or an over-cap confidence is refused and recorded. An answer to an accepted proposal opens a Product update; one to a rejected proposal is recorded and closed.
+90. An answer that validates merges into its pending proposal with each field's source. An answer with an unknown field or an over-cap confidence is refused and recorded. An answer to an accepted proposal opens a Product update when it says something new that no earlier update asked (#588); one to a rejected proposal is recorded and closed.
 91. Refreshed listing prices appear as one aggregate inbox row and are recorded only for the rows a person accepts.
 91a. A vendor whose `fetch_policy` isn't `server_fetch` gets no listing refresh. Three `unreachable` answers in a row pause a vendor's refreshes, a page that was read ends the pause, and an answer that found nothing without that reason never pauses (#264).
 92. The `kitchen-erp-products/1` schema is checked by a contract test that the helper repository runs too. A `products:read` token can read the original of a photo only through an open `cutout` request for it, and a mask posted for it produces `cutout_source = tool`.
