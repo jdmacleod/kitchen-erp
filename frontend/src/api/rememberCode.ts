@@ -1,7 +1,8 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { invalidateProduct } from "./catalog";
 import { api } from "./client";
-import { invalidateObservations, invalidatePurchases, purchaseKeys } from "./purchases";
+import { invalidateObservations } from "./observations";
+import { invalidatePurchases, purchaseKeys } from "./purchases";
 
 /** A remembered code, and the waiting lines it was not applied to because they read differently. */
 export interface RememberedCode {

@@ -96,6 +96,7 @@ export function RecipesPage() {
   const withCount = (label: string, n: number | undefined) =>
     n === undefined ? label : `${label} (${n})`;
   const items = list.data?.items ?? [];
+  const onPosted = items.filter((r) => r.cost?.lines_posted).length;
 
   return (
     <>
@@ -120,6 +121,8 @@ export function RecipesPage() {
           </Link>
         </p>
       ) : null}
+
+      <PostedPricesLine recipes={onPosted} />
 
       <div className="mb-4 flex flex-col gap-3">
         <label htmlFor="recipe-search" className="sr-only">
@@ -204,6 +207,22 @@ export function RecipesPage() {
         </div>
       )}
     </>
+  );
+}
+
+/** How many of the recipes shown use a posted price, and where to see which to record (issue 612). */
+function PostedPricesLine({ recipes }: { recipes: number }) {
+  if (recipes === 0) return null;
+  return (
+    <p className={`mb-4 text-sm ${muted}`} data-testid="posted-prices-line">
+      {recipes === 1 ? "1 recipe here uses" : `${recipes} recipes here use`} a posted price ·{" "}
+      <Link
+        to="/cook/recipes/posted-prices"
+        className={`${tapTarget} rounded-sm font-medium underline ${focusRing}`}
+      >
+        Prices worth recording
+      </Link>
+    </p>
   );
 }
 

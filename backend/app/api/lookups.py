@@ -22,9 +22,12 @@ from app.schemas.lookups import (
     HelperStatus,
     LookupQueue,
     LookupRequestOut,
+    PriceChangeBatch,
+    PriceChangeBatchOut,
     PriceChangeDecided,
     PriceChangeDecision,
     PriceChangeList,
+    PriceChangeRows,
     PricesReported,
     ProductPageLookUp,
 )
@@ -128,6 +131,27 @@ async def look_up_product_page(
 @router.get("/listing-price-changes", response_model=PriceChangeList)
 async def price_changes(_: CurrentUser, db: DbSession) -> PriceChangeList:
     return PriceChangeList(items=await posted_price_changes.pending(db))  # type: ignore[arg-type]
+
+
+@router.get("/listing-price-changes/rows", response_model=PriceChangeRows)
+async def price_change_rows(_: CurrentUser, db: DbSession) -> PriceChangeRows:
+    """The waiting changes, one row per product and vendor (#591)."""
+    return PriceChangeRows(items=await posted_price_changes.rows(db))  # type: ignore[arg-type]
+
+
+@router.post("/listing-price-changes/decide", response_model=PriceChangeBatchOut)
+async def decide_price_changes(
+    payload: PriceChangeBatch, user: CurrentUser, db: DbSession
+) -> PriceChangeBatchOut:
+    """Record or reject the changes named, and no others: one that arrived since the
+    page loaded waits for its own look (#591)."""
+    out = await posted_price_changes.decide_many(
+        db,
+        user,
+        {c.id: c.vendor_location_id for c in payload.changes},
+        accept=payload.action == "record",
+    )
+    return PriceChangeBatchOut(decided=out.decided, skipped=out.skipped)  # type: ignore[arg-type]
 
 
 @router.post("/listing-price-changes/{change_id}/accept", response_model=PriceChangeDecided)
