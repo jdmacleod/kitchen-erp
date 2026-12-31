@@ -31,29 +31,24 @@ export function PriceChangeRows({ label, items }: { label: string; items: Repeat
 function PriceChangeRow({ item }: { item: RepeatPurchase }) {
   const counted = item.group === "more" || item.group === "same" || item.group === "less";
   return (
-    <li className="flex items-start justify-between gap-3 px-3 py-3 text-sm">
-      <div className="min-w-0">
+    <li className="flex flex-col px-3 py-3 text-sm lg:gap-0.5">
+      <div className="flex items-center justify-between gap-3">
         <Link to={`/catalog/products/${item.product.id}`} className={`${link} font-semibold`}>
           {item.product.name}
         </Link>
-        <Side label="Now" side={item.now} sale={item.sale_now} product={item.product.name} />
-        <Side
-          label="Last time"
-          side={item.last}
-          sale={item.sale_then}
-          product={item.product.name}
-        />
+        <p className="shrink-0 text-right">
+          {counted && item.effect !== null ? (
+            <span className="font-semibold tabular-nums">{signedMoney(item.effect)} </span>
+          ) : null}
+          {item.group === "check" ? (
+            <Badge tone="warn">{changeWord(item)}</Badge>
+          ) : (
+            <span className={muted}>{changeWord(item)}</span>
+          )}
+        </p>
       </div>
-      <p className="shrink-0 text-right">
-        {counted && item.effect !== null ? (
-          <span className="block font-semibold tabular-nums">{signedMoney(item.effect)}</span>
-        ) : null}
-        {item.group === "check" ? (
-          <Badge tone="warn">{changeWord(item)}</Badge>
-        ) : (
-          <span className={muted}>{changeWord(item)}</span>
-        )}
-      </p>
+      <Side label="Now" side={item.now} sale={item.sale_now} product={item.product.name} />
+      <Side label="Last time" side={item.last} sale={item.sale_then} product={item.product.name} />
     </li>
   );
 }
@@ -72,7 +67,10 @@ function Side({
 }) {
   const date = formatDate(side.purchased_at);
   const paid = formatMoney(side.paid);
-  const bought = side.qty === null ? paid : `${paid} for ${stripZeros(side.qty)} ${side.unit}`;
+  // One each at its unit price says nothing more: "$3.50 each" is the whole purchase.
+  const one = side.unit === "each" && side.qty !== null && stripZeros(side.qty) === "1";
+  const bought =
+    side.qty === null || one ? paid : `${paid} for ${stripZeros(side.qty)} ${side.unit}`;
   return (
     <p className="flex flex-wrap items-center gap-x-2">
       <span className={muted}>{label}</span>
@@ -89,7 +87,7 @@ function Side({
       </Link>
       <span className={muted}>
         {side.store_name}
-        {side.unit_price === null ? "" : `, ${bought}`}
+        {side.unit_price === null || one ? "" : `, ${bought}`}
       </span>
     </p>
   );
