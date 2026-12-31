@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent } from "react";
-import { Link, useParams } from "react-router";
+import { Link } from "react-router";
 import { isPositiveDecimal, productTitle, trimDecimal } from "../../api/catalog";
 import { useLocations } from "../../api/geo";
 import { locationCandidates, useIngestJob, useIngestJobs } from "../../api/ingest";
@@ -62,9 +62,10 @@ import { Dialog } from "../Dialog";
 import { useNotice } from "../Notice";
 import { SegmentedControl } from "../SegmentedControl";
 import { Alert, Button, Card, Field, focusRing, sectionHeading, tapTarget } from "../ui";
-import { BestBy } from "./BestBy";
+import { commitWords } from "./commitWords";
 import { CorrectLines } from "./CorrectLines";
 import { SetAside, SupplyChoices } from "./KitchenSupply";
+import { LineExtras } from "./LineExtras";
 import {
   LineFixes,
   LineFlags,
@@ -159,6 +160,7 @@ export function ReviewPurchase({ purchase }: { purchase: Purchase }) {
   // The line whose kitchen supply choices are open, where the picker opens (2T).
   const [supplying, setSupplying] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
+  const [packing, setPacking] = useState<string | null>(null); // the open pack editor (issue 592)
   const [confirming, setConfirming] = useState(false);
   const commitButton = useRef<HTMLButtonElement>(null);
   // "Correct the lines" (issue 182): the whole draft in one table, saved at once.
@@ -169,7 +171,7 @@ export function ReviewPurchase({ purchase }: { purchase: Purchase }) {
   const liveWide = useMediaQuery(LG_QUERY);
   // The layout holds while a line is being edited or given a product: crossing
   // the breakpoint would remount the editor and drop what was typed.
-  const holding = editing !== null || picking !== null;
+  const holding = editing !== null || picking !== null || packing !== null;
   const [heldWide, setHeldWide] = useState(liveWide);
   if (!holding && heldWide !== liveWide) setHeldWide(liveWide);
   const wide = holding ? heldWide : liveWide;
@@ -192,26 +194,7 @@ export function ReviewPurchase({ purchase }: { purchase: Purchase }) {
   // The page stays and turns Committed, with how many prices the commit added and,
   // when drafts remain, a way to the next one (G9).
   const announceCommit = async (committed: Purchase) => {
-    // Only the prices this commit made. A recommit keeps the observations of
-    // lines that did not change, and those were in the price book already.
-    const before = new Set(purchase.lines.map((l) => l.observation_id).filter(Boolean));
-    const n = committed.lines.filter(
-      (l) => l.observation_id && !before.has(l.observation_id),
-    ).length;
-    // Lines with no product emit no price: they wait in To identify, and on a
-    // household's first receipts that is every line. "Already in the price
-    // book" was said then, when nothing had been added at all.
-    const waiting = committed.lines.filter(
-      (l) => l.line_kind === "item" && !l.product && !isSetAside(l),
-    ).length;
-    const lines = `${waiting} ${waiting === 1 ? "line waits" : "lines wait"} in To identify`;
-    const priced = committed.lines.some((l) => l.observation_id);
-    const message =
-      n > 0
-        ? `Committed. ${n} ${n === 1 ? "price" : "prices"} added to the price book.${waiting > 0 ? ` ${lines}.` : ""}`
-        : !priced && waiting > 0
-          ? `Committed. No prices yet: ${lines}, and each one's price is added once it's named.`
-          : `Committed. Its prices were already in the price book.${waiting > 0 ? ` ${lines}.` : ""}`;
+    const { message, waiting } = commitWords(purchase, committed);
     // Said at once. "Next draft" joins it when the lookup answers, and only if
     // this notice is still showing: a reopen in the meantime dismisses it.
     const id = notice.show({
@@ -281,6 +264,7 @@ export function ReviewPurchase({ purchase }: { purchase: Purchase }) {
     setPicking(line.id);
     setSupplying(null);
     setEditing(null);
+    setPacking(null);
     pendingFocus.current = `review-pick-${line.id}`;
   };
   // Kitchen supply (2T): its choices take the picker's place and focus themselves.
@@ -288,6 +272,7 @@ export function ReviewPurchase({ purchase }: { purchase: Purchase }) {
     setSupplying(line.id);
     setPicking(null);
     setEditing(null);
+    setPacking(null);
   };
   const supplyItem = (line: PurchaseLine | null) => {
     if (line?.line_kind === "item") openSupply(line);
@@ -396,6 +381,8 @@ export function ReviewPurchase({ purchase }: { purchase: Purchase }) {
     picking: picking === line.id || supplying === line.id,
     supplying: supplying === line.id,
     editing: editing === line.id,
+    packing: packing === line.id,
+    onPacking: (open) => setPacking(open ? line.id : null),
     busy,
     onFocus: () => setCurrentId(line.id),
     onAccept: (s) => accept(line, s),
@@ -998,6 +985,8 @@ interface ReviewLineProps {
   picking: boolean;
   supplying: boolean;
   editing: boolean;
+  packing: boolean;
+  onPacking: (open: boolean) => void;
   busy: boolean;
   onFocus: () => void;
   onAccept: (s: Suggestion) => void;
@@ -1020,7 +1009,7 @@ function lineTitle(l: PurchaseLine): string {
 }
 
 /** Flags that say what was done, not that anything needs a person (2S, U8). */
-const QUIET_FLAGS = ["parent_inferred", "saving_in_price"];
+const QUIET_FLAGS = ["parent_inferred", "saving_in_price", "left_waiting"];
 
 /**
  * A line that needs a person: flagged, or an item with no product or with
@@ -1144,7 +1133,7 @@ function QuantityMerge({
   );
 }
 
-type LinePartProps = Omit<ReviewLineProps, "current" | "onFocus">;
+type LinePartProps = Omit<ReviewLineProps, "onFocus">;
 
 /**
  * The product: the one chosen, or the suggestions and the picker. On a card
@@ -1153,6 +1142,9 @@ type LinePartProps = Omit<ReviewLineProps, "current" | "onFocus">;
 function LineProduct({
   line,
   itemLines,
+  current,
+  packing,
+  onPacking,
   picking,
   supplying,
   busy,
@@ -1285,8 +1277,7 @@ function LineProduct({
           ) : null}
         </span>
       ) : null}
-      <RememberCode line={line} />
-      {line.product && isItem ? <ReviewBestBy line={line} /> : null}
+      <LineExtras line={line} current={current} packing={packing} onPacking={onPacking} />
       {suggestions.length > 0 && !setAside && !line.product ? (
         <ul
           aria-label={`Suggestions for line ${line.seq}`}
@@ -1389,12 +1380,12 @@ function lineAttributes(line: PurchaseLine, current: boolean, onFocus: () => voi
 }
 
 function ReviewLine(props: ReviewLineProps) {
-  const { line, current, picking, editing, busy, onFocus, onPatch, onCancelEdit } = props;
+  const { line, current, picking, editing, packing, busy, onFocus, onPatch, onCancelEdit } = props;
   const quiet = isQuietLine(line);
   // Draw the eye to flags, suggestions, and unidentified items; not to ignored or automatic lines.
   const attention = needsYou(line);
   // Only the line being worked on opens up; the rest stay one line each (#35).
-  const compact = !current && !picking && !editing;
+  const compact = ![current, picking, editing, packing].includes(true);
   const pad = compact ? "py-1" : "py-2";
 
   const row = (
@@ -1784,16 +1775,6 @@ function AddLineForm({
           Add line
         </Button>
       </div>
-    </div>
-  );
-}
-
-/** The line's best-by date, and a field for the date printed on its label (2Q). */
-function ReviewBestBy({ line }: { line: PurchaseLine }) {
-  const { id = "" } = useParams<{ id: string }>();
-  return (
-    <div className="mt-1 text-sm">
-      <BestBy purchaseId={id} line={line} inReview />
     </div>
   );
 }

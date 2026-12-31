@@ -61,13 +61,16 @@ describe("purchases: find and sort (UI-3.22)", () => {
   });
 
   it("doesn't count the rows kept on screen as the new search's matches (issue 304)", async () => {
+    // Made before the request: "Finding…" can show before the request is sent, and
+    // an answer given in between would otherwise go nowhere.
     let answer: (r: Response) => void = () => {};
+    const answered = new Promise<Response>((resolve) => {
+      answer = resolve;
+    });
     mockApi(
       routes((call) =>
         call.query.get("q") === "blueberries"
-          ? new Promise<Response>((resolve) => {
-              answer = resolve;
-            })
+          ? answered
           : jsonResponse(200, { items: [manualPurchase], next_cursor: null }),
       ),
     );

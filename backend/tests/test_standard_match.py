@@ -72,6 +72,11 @@ def _key(name: str) -> str | None:
         ("black sesame seeds", "black-sesame-seeds"),
         ("savoiardi", "ladyfingers"),
         ("non-diastatic malt powder", "non-diastatic-malt-powder"),
+        ("scotch bonnet chiles", "scotch-bonnet"),  # Tier J
+        ("mustard seeds", "yellow-mustard-seed"),
+        ("prepared mustard", "yellow-mustard"),
+        ("green tomatoes", "green-tomato"),
+        ("shredded coconut", "shredded-coconut"),  # dried, not the fresh flesh
     ],
 )
 def test_a_name_finds_its_entry(name, key):

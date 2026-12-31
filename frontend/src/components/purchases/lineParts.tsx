@@ -38,7 +38,8 @@ function itemAbove(line: PurchaseLine, itemLines: PurchaseLine[]): PurchaseLine 
 export function shownFlags(line: PurchaseLine, itemLines: PurchaseLine[]): string[] {
   const above = itemAbove(line, itemLines);
   const plain = line.parent_line_id !== null && above?.id === line.parent_line_id;
-  return line.flags.filter((f) => !(f === "parent_inferred" && plain));
+  // "left_waiting" only tells the matcher to leave the line for a person (issue 589).
+  return line.flags.filter((f) => f !== "left_waiting" && !(f === "parent_inferred" && plain));
 }
 
 /**

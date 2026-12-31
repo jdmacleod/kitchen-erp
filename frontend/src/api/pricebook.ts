@@ -115,6 +115,8 @@ export interface OfferList {
 
 export interface CompareCell extends RegularPrice {
   product_id: string;
+  /** The kind of the row's ingredient the product is of, when it isn't of it (issue 525). */
+  kind_name?: string | null;
   product_name: string;
   brand: string | null;
   /** A store's own brand (2R-3): its tier and family; false for national or unknown. */
@@ -225,6 +227,22 @@ export interface NeedsBridgeItem {
   /** Every current price of the product; the rest already compare. */
   price_count?: number;
   latest_observed_at: string;
+  /** Recipes its ingredient is in, and days it was bought on in the last year (issue 592). */
+  recipe_count?: number;
+  bought_days?: number;
+  /** Home counts these; the page lists the rest after them, under Others. */
+  worth_doing?: boolean;
+}
+
+/** Why a bridge is worth doing: "in 4 recipes · bought on 6 days in the last year". */
+export function bridgeUse(item: NeedsBridgeItem): string | null {
+  const recipes = item.recipe_count ?? 0;
+  const days = item.bought_days ?? 0;
+  const said = [
+    recipes > 0 ? `in ${recipes} ${recipes === 1 ? "recipe" : "recipes"}` : null,
+    days > 0 ? `bought on ${days} ${days === 1 ? "day" : "days"} in the last year` : null,
+  ].filter(Boolean);
+  return said.length > 0 ? said.join(" · ") : null;
 }
 
 /** Which brands an offer list keeps (2R-3). */

@@ -1,7 +1,12 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { formatPack, productTitle } from "../../api/catalog";
-import { bridgeFixLink, normStatusText, type NeedsBridgeItem } from "../../api/pricebook";
+import {
+  bridgeFixLink,
+  bridgeUse,
+  normStatusText,
+  type NeedsBridgeItem,
+} from "../../api/pricebook";
 import { Badge } from "../../components/catalog/fields";
 import { UnitSwitchOffer } from "../../components/catalog/UnitSwitch";
 import { useNotice } from "../../components/Notice";
@@ -74,20 +79,7 @@ export function NeedsBridgeRow({
             · {item.ingredient.canonical_unit}
           </span>
         </td>
-        <td className="py-2 pr-3">
-          <Link
-            to={`/catalog/products/${item.product.id}`}
-            className={`rounded-sm underline-offset-2 hover:underline ${focusRing}`}
-          >
-            {title}
-          </Link>
-          {formatPack(item.product.pack_qty, item.product.pack_unit) ? (
-            <span className="text-xs text-neutral-600 dark:text-neutral-400">
-              {" "}
-              · {formatPack(item.product.pack_qty, item.product.pack_unit)}
-            </span>
-          ) : null}
-        </td>
+        <ProductCell item={item} title={title} />
         <td className="py-2 pr-3">
           <Badge tone="warn">{inPieces ? "pack has no weight" : normStatusText[item.status]}</Badge>
         </td>
@@ -147,6 +139,31 @@ export function NeedsBridgeRow({
         </PanelRow>
       ) : null}
     </>
+  );
+}
+
+/** The product, its pack, and why bridging it is worth doing (issue 592). */
+function ProductCell({ item, title }: { item: NeedsBridgeItem; title: string }) {
+  return (
+    <td className="py-2 pr-3">
+      <Link
+        to={`/catalog/products/${item.product.id}`}
+        className={`rounded-sm underline-offset-2 hover:underline ${focusRing}`}
+      >
+        {title}
+      </Link>
+      {formatPack(item.product.pack_qty, item.product.pack_unit) ? (
+        <span className="text-xs text-neutral-600 dark:text-neutral-400">
+          {" "}
+          · {formatPack(item.product.pack_qty, item.product.pack_unit)}
+        </span>
+      ) : null}
+      {bridgeUse(item) ? (
+        <span className="block text-xs text-neutral-600 dark:text-neutral-400">
+          {bridgeUse(item)}
+        </span>
+      ) : null}
+    </td>
   );
 }
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import date, datetime
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import Field
 
@@ -93,6 +93,68 @@ class PriceChangeOut(ApiModel):
 
 class PriceChangeList(ApiModel):
     items: list[PriceChangeOut]
+
+
+PriceChangeReason = Literal[
+    "no_earlier_price", "different_unit", "much_higher", "much_lower", "no_store"
+]
+
+
+class PriceChangeSeen(ApiModel):
+    id: uuid.UUID
+    amount: DecimalStr
+    qty: DecimalStr
+    unit: str
+    is_promo: bool
+    seen_at: datetime
+
+
+class PriceChangeRow(ApiModel):
+    """One product at one vendor, with every change waiting for it (#591)."""
+
+    product_id: uuid.UUID
+    product_name: str
+    product_brand: str | None = None
+    vendor_id: uuid.UUID
+    vendor_name: str
+    canonical_url: str
+    # The last posted price recorded there, when there is one.
+    was_amount: DecimalStr | None = None
+    was_qty: DecimalStr | None = None
+    was_unit: str | None = None
+    was_at: datetime | None = None
+    # The store the changes would be recorded at, unless the person names another.
+    vendor_location_id: uuid.UUID | None = None
+    # Oldest first.
+    changes: list[PriceChangeSeen]
+    # Why the row is worth a look; empty when it is ordinary.
+    reasons: list[PriceChangeReason]
+
+
+class PriceChangeRows(ApiModel):
+    items: list[PriceChangeRow]
+
+
+class PriceChangePick(ApiModel):
+    id: uuid.UUID
+    vendor_location_id: uuid.UUID | None = None
+
+
+class PriceChangeBatch(ApiModel):
+    action: Literal["record", "reject"]
+    changes: Annotated[list[PriceChangePick], Field(min_length=1, max_length=2000)]
+
+
+class PriceChangeSkipped(ApiModel):
+    id: uuid.UUID
+    product_name: str | None = None
+    code: str
+    message: str
+
+
+class PriceChangeBatchOut(ApiModel):
+    decided: int
+    skipped: list[PriceChangeSkipped]
 
 
 class PriceChangeDecision(ApiModel):

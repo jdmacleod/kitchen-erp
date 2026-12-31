@@ -249,6 +249,9 @@ async def needs_bridge(_: CurrentUser, db: DbSession) -> NeedsBridgeList:
             status=r["status"],
             observation_count=r["observation_count"],
             price_count=r["price_count"],
+            recipe_count=r["recipe_count"],
+            bought_days=r["bought_days"],
+            worth_doing=r["worth_doing"],
             latest_observed_at=r["latest_observed_at"],
             switch_to_ml=r["status"] == "no_density"
             and r["ingredient_id"] in liquids
@@ -301,6 +304,7 @@ async def purchase_out(
                     "pack_qty": line.product.pack_qty,
                     "pack_unit": line.product.pack_unit,
                     "category": line.product.ingredient.category,
+                    "canonical_unit": line.product.ingredient.canonical_unit,
                 }
                 if line.product is not None
                 else None
@@ -587,15 +591,17 @@ async def resolve_line(
         supply_category=payload.supply_category,
         accepted_kind=payload.accepted_kind,
     )
+    # Queued lines with the wording just learned resolve with it; a draft's wait for
+    # its commit, so an answer changed during review never reaches them (#589).
+    also = 0
+    if purchase.status == "committed":
+        also = await waiting_lines.match_wording(db, user, committed=purchase)
     # Other queued lines with the new product's barcode resolve with it.
-    if (
-        payload.product is not None
-        and payload.product.barcode
-        and product_id is not None
-        and await waiting_lines.match_waiting(db, user, product_id)
-    ):
-        purchase = await purchases.get_purchase(db, purchase_id)
-    return await purchase_out(db, purchase)
+    if payload.product is not None and payload.product.barcode and product_id is not None:
+        await waiting_lines.match_waiting(db, user, product_id)
+    out = await purchase_out(db, await purchases.get_purchase(db, purchase_id))
+    out.also_matched = also
+    return out
 
 
 @router.post("/purchases/{purchase_id}/lines/{line_id}/re-resolve", response_model=PurchaseOut)
@@ -607,7 +613,13 @@ async def re_resolve_line(
 
 @router.post("/purchases/{purchase_id}/commit", response_model=PurchaseOut)
 async def commit_purchase(purchase_id: uuid.UUID, user: CurrentUser, db: DbSession) -> PurchaseOut:
-    return await purchase_out(db, await resolution.commit_purchase(db, user, purchase_id))
+    """Commit, then resolve the queued lines, this purchase's included, that read as
+    wording now learned (``also_matched``, #589)."""
+    purchase = await resolution.commit_purchase(db, user, purchase_id)
+    also = await waiting_lines.match_wording(db, user, committed=purchase)
+    out = await purchase_out(db, await purchases.get_purchase(db, purchase_id))
+    out.also_matched = also
+    return out
 
 
 @router.post("/purchases/{purchase_id}/reopen", response_model=PurchaseOut)

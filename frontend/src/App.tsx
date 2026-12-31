@@ -15,6 +15,7 @@ import { PostedPricesPage } from "./pages/catalog/PostedPricesPage";
 import { ProductDetailPage } from "./pages/catalog/ProductDetailPage";
 import { ProductReviewPage } from "./pages/catalog/ProductReviewPage";
 import { ProductsPage } from "./pages/catalog/ProductsPage";
+import { PostedPricesInUsePage } from "./pages/cook/PostedPricesInUsePage";
 import { RecipeDetailPage } from "./pages/cook/RecipeDetailPage";
 import { RecipesPage } from "./pages/cook/RecipesPage";
 import { ResolveRecipesPage } from "./pages/cook/ResolveRecipesPage";
@@ -96,6 +97,7 @@ export function App() {
             {/* Cook (07, 3E). The resolve page is reached from the inbox, not the nav. */}
             <Route path="/cook/recipes" element={<RecipesPage />} />
             <Route path="/cook/recipes/resolve" element={<ResolveRecipesPage />} />
+            <Route path="/cook/recipes/posted-prices" element={<PostedPricesInUsePage />} />
             <Route path="/cook/recipes/:id" element={<RecipeDetailPage />} />
 
             {/* Shop */}
