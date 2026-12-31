@@ -137,7 +137,9 @@ class FlyerCandidate(_Strict):
         return self
 
 
-FlyerStatus = Literal["ok", "empty", "failed", "not_allowed"]
+# ``unpublished``: the source answered, and this week's circular isn't up yet. A source
+# that moved, or can't be reached or read, is ``failed`` (#592).
+FlyerStatus = Literal["ok", "empty", "failed", "not_allowed", "unpublished"]
 
 
 class FlyerReport(_Strict):

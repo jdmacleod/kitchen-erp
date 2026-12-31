@@ -33,7 +33,8 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.models.base import Base, UUIDPrimaryKey
 
 MECHANISMS = ("hosted_circular", "storefront", "itemized", "image", "region")
-RUN_STATUSES = ("ok", "empty", "failed", "not_allowed")
+# ``unpublished``: the source was reached and the week isn't up yet (0074).
+RUN_STATUSES = ("ok", "empty", "failed", "not_allowed", "unpublished")
 PRICE_BASES = ("each", "per_lb", "per_oz", "multi", "bogo", "percent_off", "dollar_off")
 RELEVANCE = ("alias", "purchased", "recipe", "list", "watched")
 LINK_STATUSES = ("auto", "suggested", "confirmed", "rejected")
