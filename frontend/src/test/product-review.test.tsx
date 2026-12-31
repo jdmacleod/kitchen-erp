@@ -378,6 +378,51 @@ describe("product review", () => {
     expect(list).toHaveTextContent("Barcode: 5012345000022 (added on Accept)");
   });
 
+  it("lists what the server's rule found, not every difference", async () => {
+    const field = (value: unknown) => ({
+      value,
+      source: "adapter" as const,
+      confidence: null,
+      via: "helper",
+      alternatives: [],
+      conflict: false,
+    });
+    const looked = proposal({
+      kind: "product_update",
+      product_id: flourProductId,
+      capture: null,
+      // 2.27 kg on a 5 lb bag is its pack: only the barcode is new (#588).
+      fields: { pack: field({ qty: "2.27", unit: "kg" }), gtin: field("05012345000022") },
+      whats_new: ["gtin"],
+      match: {
+        strong: { product_id: flourProductId, reason: "lookup" },
+        candidates: [],
+        preselect: `update:${flourProductId}`,
+      },
+      vendor: null,
+      price: null,
+    });
+    mockApi(routes(looked));
+    renderApp(`/catalog/products/review/${proposalId}`);
+    const list = await screen.findByTestId("whats-new");
+    expect(list).toHaveTextContent(/^Barcode: found 5012345000022/);
+    expect(list).not.toHaveTextContent("Pack");
+  });
+
+  it("says why an update was closed without a decision", async () => {
+    const closed = proposal({
+      kind: "product_update",
+      product_id: flourProductId,
+      status: "superseded",
+      result: { closed: "nothing_new" },
+    });
+    mockApi(routes(closed));
+    renderApp(`/catalog/products/review/${proposalId}`);
+    expect(
+      await screen.findByText("Closed because it said nothing new about this product"),
+    ).toBeInTheDocument();
+  });
+
   it("says when a lookup update brings nothing new", async () => {
     const field = (value: unknown) => ({
       value,

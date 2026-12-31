@@ -20,6 +20,7 @@ from app.cli_osm import osm_cli
 from app.cli_receipts import receipts_cli
 from app.cli_recipes import recipes_cli
 from app.cli_travel import travel_legs_cli
+from app.cli_updates import updates_cli
 from app.core.config import DEV_VERSION, UNKNOWN_COMMIT
 from app.core.logging import configure_logging
 
@@ -36,6 +37,7 @@ cli.add_typer(naming_cli, name="naming")  # `kerp naming …` lives in app/cli_n
 cli.add_typer(osm_cli, name="osm")  # `kerp osm …` lives in app/cli_osm.py
 cli.add_typer(receipts_cli, name="receipts")  # `kerp receipts …`: app/cli_receipts.py
 cli.add_typer(flyers_cli, name="flyers")  # `kerp flyers …`: app/cli_flyers.py
+cli.add_typer(updates_cli, name="product-updates")  # app/cli_updates.py
 
 _BACKEND_ROOT = Path(__file__).resolve().parent.parent
 

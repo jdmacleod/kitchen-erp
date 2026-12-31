@@ -27,6 +27,7 @@ from app.services import (
     identify_queue,
     lookups,
     product_short_names,
+    product_updates,
     proposals,
     waiting_lines,
 )
@@ -43,6 +44,7 @@ async def proposal_out(db: AsyncSession, proposal: ProductProposal) -> ProposalO
         product_id=proposal.product_id,
         capture=CaptureOut.model_validate(capture) if capture else None,
         fields=proposal.fields,  # type: ignore[arg-type]
+        whats_new=await product_updates.whats_new(db, proposal),
         match=proposal.match,
         candidates=await proposals.candidates_of(db, proposal),  # type: ignore[arg-type]
         look_alikes=[

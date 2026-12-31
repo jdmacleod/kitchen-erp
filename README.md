@@ -253,6 +253,14 @@ links reach outside the deployment, and only when switched on.
 
   Running it again adds nothing.
 
+- **How good the offers are (#590).** To count how often the product you chose
+  for a line was already on offer, on the review page and in To identify, replay
+  the wording matched so far. It changes nothing and prints counts only:
+
+  ```bash
+  docker compose exec api kerp receipts offer-replay
+  ```
+
 - **OpenStreetMap links**, off unless `ENABLE_OVERPASS=true`. With it on, a
   location's card offers "Link to OpenStreetMap", which lists the places within
   250 m of its pin and fills in the address, hours, phone and website it is
@@ -369,6 +377,9 @@ data and OSRM is BSD-2-Clause; see `docs/licensing.md`.
   Lines whose barcode no product has yet wait in the to-identify queue and are
   matched when a product gains that code. Codes added before this existed are
   caught up once with `docker compose exec api kerp match-waiting --as <admin email>`.
+- **Repeated product updates**: a lookup asks about a change only once. Updates opened before
+  that rule are closed once with `docker compose exec api kerp product-updates close-repeats`;
+  add `--dry-run` to count them first.
 - **Backup and restore**:
 
   ```bash
