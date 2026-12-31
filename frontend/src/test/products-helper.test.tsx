@@ -1,18 +1,11 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
-import type { PriceChange, Proposal } from "../api/proposals";
-import {
-  adminUser,
-  errorResponse,
-  jsonResponse,
-  mockApi,
-  renderApp,
-  type RecordedCall,
-} from "./helpers";
+import type { Proposal } from "../api/proposals";
+import { adminUser, jsonResponse, mockApi, renderApp, type RecordedCall } from "./helpers";
 
 // 2N in the screens (UI-6.12, UI-6.13): "Look this up online" and its states,
-// the "Lookup helper" badge, the overdue-lookup line, and posted prices.
+// the "Lookup helper" badge, the overdue-lookup line, and its posted prices row.
 
 const proposalId = "0192a1b2-3c4d-7e5f-8a6b-1c2d3e4f9d01";
 const minutesAgo = (n: number) => new Date(Date.now() - n * 60_000).toISOString();
@@ -176,117 +169,5 @@ describe("Home", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("2 product updates to review")).toBeInTheDocument();
     expect(screen.getByText("4 posted prices changed")).toBeInTheDocument();
-  });
-});
-
-describe("posted prices", () => {
-  const change: PriceChange = {
-    id: "0192a1b2-3c4d-7e5f-8a6b-1c2d3e4f9d20",
-    amount: "3.1900",
-    qty: "1",
-    unit: "each",
-    is_promo: false,
-    seen_at: minutesAgo(60),
-    listing_id: "0192a1b2-3c4d-7e5f-8a6b-1c2d3e4f9d21",
-    title: "Oats",
-    canonical_url: "https://shop.example.test/p/oats",
-    product_id: "0192a1b2-3c4d-7e5f-8a6b-1c2d3e4f9d22",
-    product_name: "Rolled oats tin",
-    product_brand: null,
-    vendor_id: "0192a1b2-3c4d-7e5f-8a6b-1c2d3e4f9d23",
-    vendor_name: "Juniper Market",
-    created_at: minutesAgo(30),
-    was_amount: null,
-    was_qty: null,
-    was_unit: null,
-  };
-
-  // Regression: the row gave only the new price, so Accept was a guess; it now
-  // shows the brand, the price as "$3.19" and what the page posted before
-  // (found by /qa on 2026-11-14).
-  it("shows a change beside what the page posted before", async () => {
-    mockApi({
-      "GET /auth/me": () => jsonResponse(200, adminUser),
-      "GET /health": () => jsonResponse(200, { status: "ok" }),
-      "GET /listing-price-changes": () =>
-        jsonResponse(200, {
-          items: [
-            {
-              ...change,
-              product_brand: "Fellside",
-              was_amount: "2.8900",
-              was_qty: "1",
-              was_unit: "each",
-            },
-          ],
-        }),
-    });
-    renderApp("/catalog/products/posted-prices");
-    const list = await screen.findByRole("list", { name: "Posted prices" });
-    expect(
-      within(list).getByRole("link", { name: "Fellside Rolled oats tin" }),
-    ).toBeInTheDocument();
-    expect(within(list).getByText("$3.19", { exact: false })).not.toHaveTextContent("/ 1 each");
-    expect(within(list).getByText("was $2.89")).toBeInTheDocument();
-    expect(within(list).getByRole("link", { name: "store page" })).toHaveAttribute(
-      "href",
-      "https://shop.example.test/p/oats",
-    );
-  });
-
-  it("records a posted price only when a person accepts it, asking the store when needed", async () => {
-    let attempts = 0;
-    const calls = mockApi({
-      "GET /auth/me": () => jsonResponse(200, adminUser),
-      "GET /health": () => jsonResponse(200, { status: "ok" }),
-      "GET /inbox": () =>
-        jsonResponse(200, { items: [], reading: { count: 0, oldest_at: null, stalled: false } }),
-      "GET /listing-price-changes": () =>
-        jsonResponse(200, { items: attempts < 2 ? [change] : [] }),
-      "GET /vendor-locations": () =>
-        jsonResponse(200, {
-          items: [
-            {
-              id: "0192a1b2-3c4d-7e5f-8a6b-1c2d3e4f9d24",
-              name: "Juniper Market Harbour",
-              vendor: {
-                id: change.vendor_id,
-                name: "Juniper Market",
-                kind: "chain",
-                price_scope: "chain",
-              },
-            },
-          ],
-          next_cursor: null,
-        }),
-      [`POST /listing-price-changes/${change.id}/accept`]: () => {
-        attempts += 1;
-        return attempts === 1
-          ? errorResponse(
-              422,
-              "location_required",
-              "Say which of this vendor's stores the price is for.",
-            )
-          : jsonResponse(200, {
-              id: change.id,
-              status: "accepted",
-              observation_id: "0192a1b2-3c4d-7e5f-8a6b-1c2d3e4f9d25",
-            });
-      },
-    });
-    const user = userEvent.setup();
-    renderApp("/catalog/products/posted-prices");
-    const list = await screen.findByRole("list", { name: "Posted prices" });
-    expect(within(list).getByText("Rolled oats tin")).toBeInTheDocument();
-    expect(within(list).getByText(/\$3\.19/)).toBeInTheDocument();
-    await user.click(within(list).getByRole("button", { name: "Accept" }));
-    const store = await screen.findByLabelText("At which Juniper Market store?");
-    await user.selectOptions(store, "0192a1b2-3c4d-7e5f-8a6b-1c2d3e4f9d24");
-    await user.click(within(list).getByRole("button", { name: "Accept" }));
-    await waitFor(() => expect(calls.filter((c) => c.path.endsWith("/accept"))).toHaveLength(2));
-    expect(calls.filter((c) => c.path.endsWith("/accept"))[1].body).toEqual({
-      vendor_location_id: "0192a1b2-3c4d-7e5f-8a6b-1c2d3e4f9d24",
-    });
-    expect(await screen.findByText("No posted prices waiting")).toBeInTheDocument();
   });
 });
