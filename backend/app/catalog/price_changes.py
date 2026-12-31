@@ -14,10 +14,11 @@ from __future__ import annotations
 
 import calendar
 import uuid
+from bisect import bisect_right
 from collections import defaultdict
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
-from datetime import date, datetime, tzinfo
+from datetime import date, datetime, timedelta, tzinfo
 from decimal import ROUND_HALF_EVEN, Context, Decimal
 from itertools import pairwise
 from typing import Literal, NamedTuple
@@ -33,6 +34,8 @@ LOOK_BACK_MONTHS = 24
 PERIOD_MONTHS = 12
 MIN_FOR_TOTALS = 30
 MOVERS = 10
+QUARTERS = 8  # the current one included
+MIN_FOR_BAR = 10
 
 Group = Literal["more", "same", "less", "check", "not_compared", "too_old"]
 COUNTED: frozenset[Group] = frozenset({"more", "same", "less"})
@@ -124,6 +127,17 @@ class Total:
         if self.cost_last_time <= 0:
             return None
         return _CTX.divide(_CTX.multiply(self.effect, Decimal(100)), self.cost_last_time)
+
+
+@dataclass(frozen=True, slots=True)
+class Quarter:
+    """The counted repeat purchases of one calendar quarter, by group (2Y-3)."""
+
+    start: date
+    end: date
+    more: int
+    same: int
+    less: int
 
 
 def months_before(day: date, months: int) -> date:
@@ -234,6 +248,28 @@ def total(items: Iterable[Repeat]) -> Total:
         effect = _CTX.add(effect, r.effect)
         cost = _CTX.add(cost, r.cost_last_time)
     return Total(effect=effect, cost_last_time=cost, **counts)
+
+
+def quarter_starts(today: date) -> list[date]:
+    """The first days of the last ``QUARTERS`` calendar quarters, oldest first."""
+    current = date(today.year, today.month - (today.month - 1) % 3, 1)
+    return [months_before(current, 3 * back) for back in reversed(range(QUARTERS))]
+
+
+def by_quarter(items: Iterable[Repeat], today: date, zone: tzinfo) -> list[Quarter]:
+    """Counts for each quarter, by the day of *now*: never dollars, a quarter is too short."""
+    starts = quarter_starts(today)
+    inside: list[list[Repeat]] = [[] for _ in starts]
+    for r in items:
+        at = bisect_right(starts, r.now.purchased_at.astimezone(zone).date()) - 1
+        if at >= 0:
+            inside[at].append(r)
+    out = []
+    for start, found in zip(starts, inside, strict=True):
+        t = total(found)
+        after = months_before(start, -3)
+        out.append(Quarter(start, after - timedelta(days=1), t.more, t.same, t.less))
+    return out
 
 
 def movers(items: Iterable[Repeat]) -> list[Repeat]:

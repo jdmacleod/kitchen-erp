@@ -216,7 +216,13 @@ an empty state.
 **Colour.** More and less are both neutral, with a sign and a word. Squash marks
 Prices to check; olive marks a sale price; blue is only for links and controls.
 
-**Later slices.** 2Y-2 adds the CPI lines under the summary, with their source and the BLS statement. 2Y-3 adds the chart by quarter. Both are described in `20`.
+**By quarter** (2Y-3), after What moved most: one bar for each of the last eight
+calendar quarters, split top to bottom into cost more, about the same and cost less,
+in three neutral shades with a legend. A part of 12% or more carries its percentage.
+Under each bar are the number of purchases and the quarter, with "so far" on the
+current one. "Show the numbers" opens the same figures as a table.
+
+**Later slice.** 2Y-2 adds the CPI lines under the summary, with their source and the BLS statement, as described in `20`.
 
 ## Cook: recipes (Cook: recipes · Recipe page · Resolve recipe names)
 

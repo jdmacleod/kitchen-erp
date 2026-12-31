@@ -4,6 +4,7 @@ import { errorMessage } from "../../api/client";
 import {
   usePriceChangeItems,
   usePriceChanges,
+  usePriceChangeTrend,
   type ChangeFilters,
   type ChangeGroup,
   type PriceChanges,
@@ -11,6 +12,7 @@ import {
 } from "../../api/priceChanges";
 import { SelectField } from "../../components/catalog/fields";
 import { PriceChangeRows } from "../../components/pricebook/PriceChangeRows";
+import { countOf, TrendChart } from "../../components/pricebook/PriceChangeTrend";
 import { SegmentedControl } from "../../components/SegmentedControl";
 import {
   Alert,
@@ -156,6 +158,7 @@ function Changes({ body }: { body: PriceChanges }) {
           <PriceChangeRows label="What moved most" items={body.movers} />
         </section>
       ) : null}
+      <Trend />
       {body.counts.check > 0 ? <PricesToCheck count={body.counts.check} /> : null}
       <section aria-labelledby="all-heading">
         <h2
@@ -221,6 +224,30 @@ function Summary({ body, onShow }: { body: PriceChanges; onShow: (group: ChangeG
       )}
       {store ? <p className={`mt-1 text-sm ${muted}`}>{store}</p> : null}
     </Card>
+  );
+}
+
+/** By quarter (2Y-3). Left out until some quarter has enough purchases for a bar. */
+function Trend() {
+  const trend = usePriceChangeTrend();
+  // Nothing while it loads either, so the heading never shows and then goes.
+  if (trend.isPending) return null;
+  if (trend.data && !trend.data.quarters.some((q) => countOf(q) >= trend.data.min_for_bar)) {
+    return null;
+  }
+  return (
+    <section aria-labelledby="trend-heading">
+      <h2 id="trend-heading" className={`mb-3 ${sectionHeading}`}>
+        By quarter
+      </h2>
+      {trend.isError ? (
+        <LoadError what="the quarters" error={trend.error} onRetry={() => void trend.refetch()} />
+      ) : (
+        <Card>
+          <TrendChart trend={trend.data} />
+        </Card>
+      )}
+    </section>
   );
 }
 

@@ -1,6 +1,6 @@
 # 20 — Price changes since last time (2Y)
 
-**Status: approved 2026-12-29; 2Y-1 built 2026-12-30.** 2Y-2 and 2Y-3 are not started. The rulings are folded into the text
+**Status: approved 2026-12-29; 2Y-1 and 2Y-3 built 2026-12-30.** 2Y-2 is not started. The rulings are folded into the text
 and listed at the end. The page layout is in `10`, its route in `09`, and the UI
 criteria (UI-10) in `11`. Tracked in #582.
 
@@ -306,6 +306,7 @@ under it. A repeat purchase belongs to the quarter of its *now* date.
   current one is labelled "so far".
 - The parts are told apart by position and label as well as shade, and the same
   numbers are in a table for screen readers.
+- With no quarter of 10 counted purchases, the chart is left out.
 - `GET /api/v1/price-changes/trend` returns the counts per quarter.
 
 ### Acceptance criteria

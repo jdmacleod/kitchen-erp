@@ -61,7 +61,23 @@ export interface ChangeFilters {
   store?: StoreChoice;
 }
 
+export interface ChangeQuarter {
+  /** The quarter's first and last day, as calendar dates. */
+  from: string;
+  to: string;
+  more: number;
+  same: number;
+  less: number;
+}
+
+export interface PriceChangeTrend {
+  /** Oldest first; the last one is the quarter still running. */
+  quarters: ChangeQuarter[];
+  min_for_bar: number;
+}
+
 const keys = {
+  trend: ["price-changes", "trend"] as const,
   summary: ["price-changes", "summary"] as const,
   items: (filters: ChangeFilters) => ["price-changes", "items", filters] as const,
 };
@@ -70,6 +86,13 @@ export function usePriceChanges() {
   return useQuery({
     queryKey: keys.summary,
     queryFn: () => api<PriceChanges>("/price-changes"),
+  });
+}
+
+export function usePriceChangeTrend() {
+  return useQuery({
+    queryKey: keys.trend,
+    queryFn: () => api<PriceChangeTrend>("/price-changes/trend"),
   });
 }
 
