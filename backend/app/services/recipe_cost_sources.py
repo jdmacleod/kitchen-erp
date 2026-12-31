@@ -330,7 +330,7 @@ class Scaled:
     qty_high: Decimal | None
 
 
-async def _scale(
+async def share_of_batch(
     db: AsyncSession,
     line: RecipeIngredient,
     source: Recipe,
@@ -413,7 +413,7 @@ async def cost_from_recipe(
         out.status = "unconvertible"
         out.failure_code = "bad_yield" if source.makes_text else "no_yield"
         return
-    scaled = await _scale(db, line, source, ingredient)
+    scaled = await share_of_batch(db, line, source, ingredient)
     if isinstance(scaled, str):
         out.status, out.failure_code = "unconvertible", scaled
         return

@@ -121,17 +121,3 @@ export function AddFromRecipeDrawer({ homeBaseId, onClose, onDone }: AddFromReci
     </Drawer>
   );
 }
-
-/** The Notice after a recipe was added: how many were added, merged and skipped. */
-export function fromRecipeSentence(out: FromRecipeOut, title: string): string {
-  const parts = [`Added ${out.added} ${out.added === 1 ? "item" : "items"} from ${title}.`];
-  if (out.merged > 0)
-    parts.push(
-      `${out.merged} merged into ${out.merged === 1 ? "an item" : "items"} already on the list.`,
-    );
-  if (out.skipped.length > 0)
-    parts.push(
-      `${out.skipped.length} unmapped ${out.skipped.length === 1 ? "line" : "lines"} skipped.`,
-    );
-  return parts.join(" ");
-}
