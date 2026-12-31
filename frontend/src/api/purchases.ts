@@ -247,6 +247,8 @@ export interface Purchase {
   /** On a single purchase only; null in lists and on a voided purchase. */
   removal?: Removal | null;
   removed_line_count?: number | null;
+  /** After a commit: lines that waited in To identify and now match (issue 589). */
+  also_matched?: number | null;
   /** What "Re-read lines" can offer (04, 2S); null in lists, on a voided or non-receipt purchase. */
   reread?: RereadState | null;
   /** What its kitchen supply lines come to, less their savings (2T); null with none. */

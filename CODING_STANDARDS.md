@@ -221,8 +221,9 @@ Long files are where agents lose track of what a module does. `tools/check_size.
   2026-10-13, with their line counts. The numbers may only go down: after
   shrinking one, run `make size-update`, which lowers counts and drops files back
   under the limit, and never raises one.
-- It runs in pre-commit on staged files, in `make check`, and in the CI backend
-  job. `make size-report` lists everything over the preferred size, biggest first.
+- It runs in pre-commit on staged files, in `make check`, and in the CI
+  "Backend lint" job. `make size-report` lists everything over the preferred size,
+  biggest first.
 - **Functions:** ruff `C901` max-complexity 12, `PLR0915` max-statements 50,
   `PLR0912` max-branches 15; ESLint `complexity` 15, `max-lines-per-function` 120
   (blank lines and comments skipped; components count), `max-depth` 4. Existing
