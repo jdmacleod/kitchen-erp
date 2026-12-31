@@ -31,6 +31,7 @@ import {
 } from "../../components/purchases/RemovePurchase";
 import { RereadLines } from "../../components/purchases/RereadLines";
 import { ReviewPurchase } from "../../components/purchases/ReviewPurchase";
+import { SameReceiptWarning } from "../../components/purchases/SameReceiptWarning";
 import {
   Alert,
   alertTones,
@@ -149,6 +150,7 @@ export function PurchaseDetailPage() {
             </Link>
           </div>
         </PageHeader>
+        <SameReceiptWarning key={p.id} purchaseId={p.id} />
         <ReviewPurchase purchase={p} />
         <RemovePurchase purchase={p} onRemoved={onRemoved} />
       </>
