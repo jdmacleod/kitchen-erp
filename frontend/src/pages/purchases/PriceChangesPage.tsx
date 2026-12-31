@@ -11,6 +11,7 @@ import {
   type StoreChoice,
 } from "../../api/priceChanges";
 import { SelectField } from "../../components/catalog/fields";
+import { CpiContext } from "../../components/pricebook/CpiContext";
 import { PriceChangeRows } from "../../components/pricebook/PriceChangeRows";
 import { countOf, TrendChart } from "../../components/pricebook/PriceChangeTrend";
 import { SegmentedControl } from "../../components/SegmentedControl";
@@ -154,6 +155,7 @@ function Changes({ body }: { body: PriceChanges }) {
   return (
     <div className="flex flex-col gap-8">
       <Summary body={body} onShow={show} />
+      <CpiContext body={body} />
       {body.movers.length > 0 ? (
         <section aria-labelledby="movers-heading">
           <h2 id="movers-heading" className={`mb-3 ${sectionHeading}`}>

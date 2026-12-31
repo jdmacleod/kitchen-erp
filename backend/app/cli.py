@@ -14,6 +14,7 @@ import typer
 from alembic.config import Config
 
 from alembic import command, util
+from app.cli_cpi import cpi_cli
 from app.cli_flyers import flyers_cli
 from app.cli_naming import naming_cli
 from app.cli_osm import osm_cli
@@ -27,9 +28,7 @@ from app.core.logging import configure_logging
 cli = typer.Typer(help="Kitchen ERP administration.", no_args_is_help=True)
 seed_cli = typer.Typer(help="Seed reference data.", no_args_is_help=True)
 cli.add_typer(seed_cli, name="seed")
-import_cli = typer.Typer(
-    help="Import reference data or a retailer's purchase export.", no_args_is_help=True
-)
+import_cli = typer.Typer(help="Import reference data or a purchase export.", no_args_is_help=True)
 cli.add_typer(import_cli, name="import")
 cli.add_typer(travel_legs_cli, name="travel-legs")  # `kerp travel-legs …`: app/cli_travel.py
 cli.add_typer(recipes_cli, name="recipes")  # `kerp recipes …` lives in app/cli_recipes.py
@@ -37,6 +36,7 @@ cli.add_typer(naming_cli, name="naming")  # `kerp naming …` lives in app/cli_n
 cli.add_typer(osm_cli, name="osm")  # `kerp osm …` lives in app/cli_osm.py
 cli.add_typer(receipts_cli, name="receipts")  # `kerp receipts …`: app/cli_receipts.py
 cli.add_typer(flyers_cli, name="flyers")  # `kerp flyers …`: app/cli_flyers.py
+cli.add_typer(cpi_cli, name="cpi")  # `kerp cpi …` lives in app/cli_cpi.py
 cli.add_typer(updates_cli, name="product-updates")  # app/cli_updates.py
 
 _BACKEND_ROOT = Path(__file__).resolve().parent.parent

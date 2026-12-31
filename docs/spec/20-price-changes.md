@@ -1,6 +1,6 @@
 # 20 — Price changes since last time (2Y)
 
-**Status: approved 2026-12-29; 2Y-1 and 2Y-3 built 2026-12-30.** 2Y-2 is not started. The rulings are folded into the text
+**Status: approved 2026-12-29; 2Y-1, 2Y-2 and 2Y-3 built 2026-12-30.** The rulings are folded into the text
 and listed at the end. The page layout is in `10`, its route in `09`, and the UI
 criteria (UI-10) in `11`. Tracked in #582.
 
@@ -189,8 +189,8 @@ Two lines under the summary:
 > If each item had followed the CPI since you last bought it, you'd have paid $26
 > more in the Los Angeles area, or $19 more at the US average.
 >
-> Food at home, November 2026: up 4.5% in a year in the Los Angeles area, 3.1% in
-> the US.
+> Food at home, November 2026: up 4.5% in a year in the Los Angeles area, up 3.1%
+> in the US.
 
 The first is the **yardstick**. For each counted repeat purchase it takes
 `cost_last_time` × (CPI in the *now* month ÷ CPI in the *last time* month − 1),
@@ -233,7 +233,8 @@ The table shows examples; the module holds the full list.
 it is on:
 
 - The idle worker makes at most one request a day, and only while the newest
-  stored month is older than last month. `kerp cpi fetch` does the same at once.
+  stored month is older than last month. `kerp cpi fetch` asks at once,
+  within the same limit, and says so when the day's request is used up.
 - One request to the BLS public API, version 1, which needs no key, asks for both
   series over the current and three previous calendar years. That covers a
   12-month period and a 24-month look back.
@@ -258,7 +259,9 @@ cpi_value(
 
 A successful fetch replaces all of a series in one transaction. BLS sometimes
 moves a series to a new base period, and a mix of old and new values would be
-silently wrong. A month BLS did not publish has no row. The migration is
+silently wrong. A month BLS did not publish has no row. A second table, `cpi_fetch`,
+holds one row with the time BLS was last asked, set before asking, so a failure, a
+restart or a second worker never asks again the same day. The migration is
 reversible, and the table is an ordinary one that can be fetched again.
 
 ### Missing months

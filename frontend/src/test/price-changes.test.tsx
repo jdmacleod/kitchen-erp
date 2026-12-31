@@ -82,6 +82,7 @@ const full: PriceChanges = {
   },
   coverage: "0.6204",
   movers: [oats],
+  cpi: null,
 };
 const none = { more: 0, same: 0, less: 0, check: 0, not_compared: 0, too_old: 0, alcohol: 0 };
 const noStores = {

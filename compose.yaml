@@ -40,6 +40,8 @@ services:
       ENABLE_OVERPASS: ${ENABLE_OVERPASS:-false}
       OVERPASS_URLS: ${OVERPASS_URLS:-https://overpass-api.de/api/interpreter}
       ENABLE_NOMINATIM: ${ENABLE_NOMINATIM:-false}
+      ENABLE_CPI: ${ENABLE_CPI:-false}
+      CPI_AREA: ${CPI_AREA:-}
       TILES_PATH: /data/tiles
       RECEIPTS_PATH: /data/receipts
       MEDIA_PATH: /data/media

@@ -224,7 +224,11 @@ in three neutral shades with a legend. A part of 12% or more carries its percent
 Under each bar are the number of purchases and the quarter, with "so far" on the
 current one. "Show the numbers" opens the same figures as a table.
 
-**Later slice.** 2Y-2 adds the CPI lines under the summary, with their source and the BLS statement, as described in `20`.
+**The CPI** (2Y-2), under the summary when it is on: a card headed "The Consumer Price
+Index, for context" with the yardstick, the published figures, then their source, the
+day they were retrieved and the BLS statement, as described in `20`. "About these
+figures" opens the known differences and what BLS is told. Before the first fetch the
+card says the figures haven't been fetched yet; when the CPI is off there is no card.
 
 ## Cook: recipes (Cook: recipes · Recipe page · Resolve recipe names)
 

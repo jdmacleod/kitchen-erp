@@ -83,6 +83,18 @@ class RepeatPurchase(ApiModel):
     sale_then: bool
 
 
+class CpiArea(ApiModel):
+    """One area's "food at home" CPI, as BLS published it, and the yardstick from it."""
+
+    name: str  # "the Los Angeles area"
+    national: bool
+    month: date  # the newest published
+    year_change: DecimalStr | None  # percent; null when ``compared_month`` has no figure
+    compared_month: date  # the same month a year before
+    yardstick: DecimalStr | None  # null whenever the total is, or a month has no figure
+    retrieved_at: datetime
+
+
 class PriceChangesOut(ApiModel):
     period: ChangePeriod
     counts: ChangeCounts
@@ -91,6 +103,9 @@ class PriceChangesOut(ApiModel):
     by_store: ByStore
     coverage: DecimalStr | None  # a share of 1; null when nothing was spent
     movers: list[RepeatPurchase]
+    # The household's own area first, then the US. Null when the CPI is off; empty when
+    # nothing has been fetched yet.
+    cpi: list[CpiArea] | None
 
 
 class ChangeQuarter(ApiModel):

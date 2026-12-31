@@ -30,6 +30,7 @@ from app.models import IngestJob
 from app.schemas.recipes import ScanOut
 from app.services import (
     catalog_cleanup,
+    cpi,
     flyer_offers,
     flyers,
     lookups,
@@ -176,11 +177,25 @@ async def _match_learned_wording(sessionmaker: async_sessionmaker[AsyncSession])
         log.error("waiting lines error", extra=loop_error_fields(exc))
 
 
+async def _fetch_cpi(sessionmaker: async_sessionmaker[AsyncSession]) -> None:
+    """The monthly CPI figures, asked for at most once a day while one is missing (20, 2Y-2)."""
+    try:
+        async with sessionmaker() as db:
+            stored = await cpi.fetch_if_due(db)
+        if stored is not None:
+            log.info("cpi fetched", extra={"count": stored})
+    except cpi.CpiError as exc:
+        log.warning("cpi not fetched", extra={"reason": str(exc)})
+    except Exception as exc:
+        log.error("cpi error", extra=loop_error_fields(exc))
+
+
 async def _hourly(sessionmaker: async_sessionmaker[AsyncSession]) -> None:
     await _queue_listing_refreshes(sessionmaker)
     # ...and each enabled source's weekly circular, once no receipt is being read (18, 2U).
     await _queue_flyer_runs(sessionmaker)
     await _match_learned_wording(sessionmaker)
+    await _fetch_cpi(sessionmaker)
 
 
 async def _keep_cleanup_guesses(sessionmaker: async_sessionmaker[AsyncSession]) -> None:

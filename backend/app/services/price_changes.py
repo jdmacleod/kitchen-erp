@@ -11,13 +11,15 @@ import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
-from decimal import ROUND_HALF_EVEN, Decimal
+from decimal import ROUND_HALF_EVEN, ROUND_HALF_UP, Decimal
 from typing import Any
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.catalog import cpi as cpi_calc
+from app.catalog import cpi_areas
 from app.catalog import price_changes as calc
 from app.catalog.alcohol import is_alcohol
 from app.core.config import get_settings
@@ -29,6 +31,7 @@ from app.schemas.price_changes import (
     ChangeQuarter,
     ChangeSide,
     ChangeTotal,
+    CpiArea,
     ListedGroup,
     PriceChangesOut,
     PriceChangeTrend,
@@ -37,12 +40,13 @@ from app.schemas.price_changes import (
     StoreChanges,
     StoreFilter,
 )
-from app.services import unit_display
+from app.services import cpi, unit_display
 from app.services.pagination import decode_keyset, encode_keyset
 from app.services.regular_prices import regular_prices
 
 _FOUR = Decimal("0.0001")
 _TWO = Decimal("0.01")
+_ONE = Decimal("0.1")
 
 # Every price a committed purchase recorded, under the product it is merged into: those
 # from the period's start on, and each product's last purchase before it, which may be
@@ -268,6 +272,29 @@ async def _out(db: AsyncSession, chosen: Sequence[calc.Repeat]) -> list[RepeatPu
     return out
 
 
+async def _cpi(db: AsyncSession, found: _Found, enough: bool) -> list[CpiArea] | None:
+    """The CPI beside the total (2Y-2); None when it is off."""
+    if not get_settings().enable_cpi:
+        return None
+    out = []
+    for area in await cpi.stored(db):
+        month, change = cpi_calc.published_change(area.index)
+        moved = cpi_calc.yardstick(found.repeats, area.index, _zone()) if enough else None
+        out.append(
+            CpiArea(
+                name=area.name,
+                national=area.code == cpi_areas.NATIONAL,
+                month=month,
+                # To one place at once, as BLS prints it: rounding twice can differ.
+                year_change=None if change is None else change.quantize(_ONE, ROUND_HALF_UP),
+                compared_month=calc.months_before(month, 12),
+                yardstick=_money(moved),
+                retrieved_at=area.retrieved_at,
+            )
+        )
+    return out
+
+
 async def summary(db: AsyncSession) -> PriceChangesOut:
     found = await _find(db)
     counts = dict.fromkeys(("more", "same", "less", "check", "not_compared", "too_old"), 0)
@@ -299,6 +326,7 @@ async def summary(db: AsyncSession) -> PriceChangesOut:
         by_store=ByStore(same_store=store(True), other_store=store(False)),
         coverage=await _coverage(db, found),
         movers=await _out(db, calc.movers(found.repeats)),
+        cpi=await _cpi(db, found, enough),
     )
 
 

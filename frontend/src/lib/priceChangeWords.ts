@@ -12,7 +12,7 @@ export const groupLabel: Record<ChangeGroup, string> = {
   not_compared: "Couldn't be compared",
 };
 
-const unsigned = (a: string) => a.replace("-", "");
+export const unsigned = (a: string) => a.replace("-", "");
 const isMore = (a: string) => cmp(a, "0") > 0;
 
 /** How many repeat purchases the totals rest on. */
@@ -33,7 +33,7 @@ export function signedMoney(effect: string): string {
 }
 
 /** Whole dollars from $10 up, where the cents say nothing. */
-function places(total: string): number {
+export function places(total: string): number {
   return cmp(unsigned(total), "10") >= 0 ? 0 : 2;
 }
 
