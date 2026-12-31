@@ -1,13 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import { errorMessage } from "../../api/client";
+import { useObservations, useVoidObservation } from "../../api/observations";
 import type { RegularPrice as RegularPriceFields } from "../../api/pricebook";
-import {
-  sourceLabel,
-  useObservations,
-  useVoidObservation,
-  type Observation,
-} from "../../api/purchases";
+import { sourceLabel, type Observation } from "../../api/purchases";
 import { formatMoney, stripZeros } from "../../lib/decimal";
 import { formatDateTime } from "../../lib/format";
 import { Alert, Button, Card, Field, focusRing, sectionHeading, tapTarget } from "../ui";

@@ -12,6 +12,7 @@ from __future__ import annotations
 import re
 import uuid
 from dataclasses import dataclass, field, replace
+from datetime import datetime
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -45,17 +46,27 @@ class NamingWords:
     learned: dict[uuid.UUID, dict[str, list[tuple[str, int]]]] = field(default_factory=dict)
 
 
-async def load(db: AsyncSession) -> NamingWords:
+async def load(db: AsyncSession, before: datetime | None = None) -> NamingWords:
+    """``before`` leaves out names recorded since, for ``offer_replay``."""
+    by_then = spelling.known_by
     entries = standard.by_key().values()
     texts = [
-        *(await db.scalars(select(Ingredient.name).where(Ingredient.active))),
-        *(await db.scalars(select(IngredientAlias.name_norm))),
-        *(await db.scalars(select(Product.name).where(Product.active))),
+        *(
+            await db.scalars(
+                select(Ingredient.name).where(Ingredient.active, by_then(Ingredient, before))
+            )
+        ),
+        *(
+            await db.scalars(
+                select(IngredientAlias.name_norm).where(by_then(IngredientAlias, before))
+            )
+        ),
+        *(await db.scalars(select(Product.name).where(Product.active, by_then(Product, before)))),
         *(e.name for e in entries),
         *(s for e in entries for s in e.spellings),
     ]
     return NamingWords(
-        Vocabulary.of(texts), await spelling.vocabulary(db), await naming_brands.by_key(db)
+        Vocabulary.of(texts), await spelling.vocabulary(db, before), await naming_brands.by_key(db)
     )
 
 

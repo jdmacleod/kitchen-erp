@@ -297,8 +297,9 @@ async def _bridges(db: AsyncSession) -> list[InboxItem]:
     # One aggregate row, like every other queue (#186): a naming batch of 70
     # products would otherwise bury Home under one row each. needs_bridge groups
     # by product and failure reason, so a product failing two ways counts once
-    # in the title and under each reason in the detail.
-    rows = await pricebook.needs_bridge(db)
+    # in the title and under each reason in the detail. Only the ones worth doing
+    # count, the page's first group (#592).
+    rows = [r for r in await pricebook.needs_bridge(db) if r["worth_doing"]]
     if not rows:
         return []
     products: set[uuid.UUID] = set()

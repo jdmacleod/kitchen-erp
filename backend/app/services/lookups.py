@@ -6,7 +6,7 @@ unknown scan (if turned on)     ├─▶ lookup_request (open) ─▶ helper re
 photo processed without a mask ─┘                          ─▶ helper answers (products:suggest)
 answer ─▶ validate (kitchen-erp-products/1) ─▶ refused? recorded, 422
        ─▶ pending proposal: merged, "via helper"
-       ─▶ accepted proposal or a product: a Product update proposal, if it changes anything
+       ─▶ accepted proposal or a product: a Product update proposal, if it says something new
        ─▶ rejected or superseded proposal: recorded and closed
 listing prices ─▶ listing_price_change (pending) ─▶ a person accepts each ─▶ posted price
 ```
@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import hashlib
 import json
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -53,7 +54,14 @@ from app.models import (
 )
 from app.models.geo import Vendor, VendorLocation
 from app.schemas.products_interchange import HelperAnswer, ListingPriceReport, PriceValue
-from app.services import brands, media, pricebook, product_photos, proposals, vendor_pages
+from app.services import (
+    media,
+    pricebook,
+    product_photos,
+    product_updates,
+    proposals,
+    vendor_pages,
+)
 
 HELPER_SCOPES = ("products:read", "products:suggest")
 
@@ -628,45 +636,6 @@ async def _has_listing(db: AsyncSession, product_id: uuid.UUID, listing: dict[st
     return found.first() is not None
 
 
-def _changes_product(
-    product: Product,
-    candidates: list[merging.Candidate],
-    brand_ids: dict[str, uuid.UUID | None] | None = None,
-) -> bool:
-    """Whether an answer would change a product the household already has. A brand
-    spelled differently but naming the product's own brand row is no change (2R-2);
-    `brand_ids` maps each candidate brand to the row it names."""
-    current = {
-        "title": product.name,
-        "brand": product.brand,
-        "pack": (
-            {"qty": format(product.pack_qty, "f"), "unit": product.pack_unit}
-            if product.pack_qty is not None
-            else None
-        ),
-        "gtin": product.barcode_identifier.value if product.barcode_identifier else None,
-    }
-    for c in candidates:
-        if c.field == "pieces":
-            if str(product.pack_count or "") != c.value["count"]:
-                return True
-            continue
-        if c.field in current and current[c.field] in (None, ""):
-            return True
-        if (
-            c.field == "brand"
-            and product.brand_id is not None
-            and (brand_ids or {}).get(str(c.value)) == product.brand_id
-        ):
-            continue
-        # A page writes 750.0 where the product holds 750: the same pack, no change.
-        if c.field == "pack" and merging.same_pack(current["pack"], c.value):
-            continue
-        if c.field in current and current[c.field] != c.value and c.field != "title":
-            return True
-    return False
-
-
 async def _store_photos(
     db: AsyncSession, proposal: ProductProposal, photos: list[tuple[bytes, bytes | None, Any]]
 ) -> None:
@@ -755,14 +724,14 @@ async def answer(  # noqa: C901, PLR0915
         listing = await vendor_pages.listing_for_page(db, request.value, fields)
         if listing is not None and await _has_listing(db, product.id, listing):
             listing = None
-    brand_ids = {
-        str(c.value): (found.id if (found := await brands.find_brand(db, str(c.value))) else None)
-        for c in candidates
-        if c.field == "brand" and c.value
-    }
-    if not _changes_product(product, candidates, brand_ids) and not photos and listing is None:
+    # Only what the product lacks and nobody was asked about yet (#588).
+    digests = {hashlib.sha256(data).hexdigest() for data, _, _ in photos}
+    asked_for = request.requested_by is not None
+    worth = await product_updates.worth_asking(db, product, fields, digests, again=asked_for)
+    if not worth and listing is None:
         await _record(db, request.id, token_id, body, "no_change")
         return "no_change", None
+    photos = [p for p in photos if hashlib.sha256(p[0]).hexdigest() in worth.photos]
     # A late answer about a product the household already has (PR7).
     update = ProductProposal(
         id=new_id(),
@@ -775,13 +744,14 @@ async def answer(  # noqa: C901, PLR0915
             "strong": {"product_id": str(product.id), "reason": "lookup"},
             "candidates": [],
             "preselect": f"update:{product.id}",
+            **({product_updates.ASKED_FOR: True} if asked_for else {}),
         },
     )
     price = None
     if listing is not None:
         price = vendor_pages.posted_price(fields)
     # Through the one writer: a pending proposal for the same page is superseded.
-    await proposals.write_proposal(db, update, fields=fields, listing=listing, price=price)
+    await proposals.write_proposal(db, update, fields=worth.kept, listing=listing, price=price)
     await _store_photos(db, update, photos)
     await _record(db, request.id, token_id, body, "update_opened")
     return "update_opened", update.id

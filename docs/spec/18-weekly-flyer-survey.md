@@ -72,7 +72,7 @@ ad_source
 
 flyer_run                              -- one per report; append-only
   id uuid PK, ad_source_id FK, lookup_request_id FK?
-  status CHECK IN (ok, empty, failed, not_allowed)
+  status CHECK IN (ok, empty, failed, not_allowed, unpublished)
   reason text?                         -- human-readable, for failed and not_allowed
   adapter_version text
   ad_week_from date, ad_week_to date
@@ -132,7 +132,7 @@ The worker checks once an hour, alongside the listing refresh. An enabled source
 - no receipt or re-read job is pending or running;
 - for an image source, the model server answers.
 
-A source gets at most three attempts per ad week, at least a day apart, and a source failing in two consecutive weeks is paused, with the vendor refresh back-off. Kitchen ERP queues work only while a helper token exists, as listing refreshes do.
+A source gets at most three attempts per ad week, at least a day apart, and a source failing in two consecutive weeks is paused, with the vendor refresh back-off. A week reported `unpublished` (the source answered, and the new circular isn't up yet) uses none of the three attempts and builds no pause: it is asked for daily until it is up or the week is over (amended 2026-12-30, #592). Kitchen ERP queues work only while a helper token exists, as listing refreshes do.
 
 The ad week starts on the most recent `publish_weekday`. The report's printed `ad_week_from`/`ad_week_to` are kept as published, and `valid_from`/`valid_to` on each offer may differ from them.
 
@@ -187,7 +187,9 @@ No price view, receipt resolution or default cost reads `flyer_offer` (F4). The 
 ## Inbox
 
 - **`flyer_offers`:** one row, "12 flyer offers to match", while any `watched` offers, or any offers from a source with `require_confirmation`, are `suggested` and still valid. Opens the offer queue at its watched offers. The queue's "Other offers" holds the rest of the suggested offers that are still valid, and never counts toward the row (F13). In the queue, each offer shows its printed name, price and basis, store, week and suggestions. Image and region sources also show the page crop (2W).
-- **`flyer_sources`:** one row per source whose current ad week ended without a read: a `failed` or `not_allowed` run, or a refused report, on its last attempt. The row carries the reason; for a refused report it says "the adapter needs attention".
+- **`flyer_sources`:** one row per source whose current ad week ended without a read: a `failed` or `not_allowed` run, or a refused report, on its last attempt. The row carries the reason; for a refused report it says "the adapter needs attention". Each says what to do about it.
+  - A week reported `unpublished` makes no row, since there is nothing to do but wait; the store's page says "not published yet" (amended 2026-12-30, #592).
+  - The row comes back, as "no new circular for three weeks", when the newest report is `unpublished` and 21 days have passed, in the household's timezone, since the start of the last ad week read, or of the first one asked for when none ever was: the source has probably moved.
 
 ## Where it shows (2X)
 
@@ -222,6 +224,7 @@ Real chains, banners, store ids and kitchen locations exist only in the private 
 - **U7.** An exact flyer alias links an offer automatically. Anything else becomes `suggested`: a `watched` offer, or any offer from a source with `require_confirmation`, is counted in the inbox's `flyer_offers` row, any other only under the queue's "Other offers" (F13). Confirming either upserts the alias, and the next week's same name links automatically.
 - **U17.** An ingredient's page has a "Watch for offers" switch that sets `ingredient.watch`; the next week's offers for it count in the inbox.
 - **U8.** A `failed` or `not_allowed` run, or a refused report, on a week's last attempt gives one `flyer_sources` inbox row per source, with its reason, never one per missing offer.
+- **U8a.** (#592.) An `unpublished` run makes no inbox row, uses no attempt and builds no pause, and the source is asked again a day later. On the 21st day since the start of the last ad week read, and not on the 20th, the source has its row again.
 - **U9.** `current_offers` returns linked offers valid today for the kitchen's locations. An offer past `valid_to` is gone, and at a boundary the later `valid_from` wins.
 - **U10.** No price view, receipt resolution, recipe cost or plan changes when offers are reported.
 - **U11.** The hosted-circular backend's robots.txt allows the requests the adapter makes (checked 2026-11-05). Should that change, its sources are reported `not_allowed` and never fetched (F9).

@@ -1,11 +1,11 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
-import type { Purchase } from "../api/purchases";
+import type { Purchase, PurchaseLine } from "../api/purchases";
 import { hits, units } from "./catalog-fixtures";
 import { chainLocation, marketLocation } from "./geo-fixtures";
 import { adminUser, jsonResponse, mockApi, renderApp } from "./helpers";
-import { receiptPurchase, receiptPurchaseId, unmatchedLine } from "./purchase-fixtures";
+import { aliasLine, receiptPurchase, receiptPurchaseId, unmatchedLine } from "./purchase-fixtures";
 
 const base = `/purchases/${receiptPurchaseId}`;
 
@@ -204,6 +204,49 @@ describe("receipt review: review findings", () => {
     resize(false);
     expect(screen.getByLabelText("Qty")).toHaveValue("7");
     // Once the edit ends, the layout follows the window again.
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("table")).toBeNull());
+  });
+});
+
+describe("receipt review: adding a pack size (issue 592)", () => {
+  const noPack = (l: PurchaseLine): PurchaseLine => ({
+    ...l,
+    resolution: "manual",
+    unit: "each",
+    product: { ...aliasLine.product, pack_qty: null, canonical_unit: "g" } as typeof l.product,
+  });
+  const two = () => ({
+    ...receiptPurchase,
+    lines: [noPack(aliasLine), { ...noPack(aliasLine), id: "another-line", seq: 9 }],
+  });
+
+  it("is offered on the line being worked on only, on cards too", async () => {
+    phoneWidth();
+    mockApi(routes(two));
+    const user = userEvent.setup();
+    renderApp(base);
+    await screen.findByRole("button", { name: "Add the pack size" }); // one, not two
+    const cards = screen.getAllByTestId("review-line");
+    await user.click(cards[1]);
+    expect(
+      await within(cards[1]).findByRole("button", { name: "Add the pack size" }),
+    ).toBeInTheDocument();
+    expect(within(cards[0]).queryByRole("button", { name: "Add the pack size" })).toBeNull();
+  });
+
+  it("keeps what was typed when the window crosses lg or another line is chosen", async () => {
+    const resize = controllableWidth(true);
+    mockApi(routes(two));
+    const user = userEvent.setup();
+    renderApp(base);
+    await user.click(await screen.findByRole("button", { name: "Add the pack size" }));
+    await user.type(screen.getByLabelText("Pack quantity"), "7");
+    resize(false);
+    expect(screen.getByLabelText("Pack quantity")).toHaveValue("7");
+    act(() => screen.getAllByTestId("review-line")[1].focus());
+    expect(screen.getByLabelText("Pack quantity")).toHaveValue("7");
+    // Once it closes, the layout follows the window again.
     await user.click(screen.getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(screen.queryByRole("table")).toBeNull());
   });
