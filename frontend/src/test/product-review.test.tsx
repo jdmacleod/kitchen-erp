@@ -1189,3 +1189,37 @@ describe("a new product that looks like one already here (issue 348)", () => {
     ).not.toBeInTheDocument();
   });
 });
+
+describe("leaving a product update for later (#593)", () => {
+  it("opens the next proposal and decides nothing", async () => {
+    // The queue opens the oldest, and only Accept or Reject moved on, so one
+    // update nobody was sure about held up every other.
+    const calls = mockApi(
+      routes(
+        strong(),
+        { [`GET /product-proposals/${nextId}`]: () => jsonResponse(200, proposal({ id: nextId })) },
+        [proposalId, nextId],
+      ),
+    );
+    const user = userEvent.setup();
+    renderApp(`/catalog/products/review/${proposalId}`);
+
+    await screen.findByRole("heading", { level: 1, name: `Update ${flourProduct.name}` });
+    await user.click(screen.getByRole("button", { name: "Later" }));
+
+    // The next one opens, and says the first is still waiting.
+    expect(await screen.findByText(/Left for later\. It stays in the queue\./)).toBeInTheDocument();
+    // Nothing was decided: no accept and no reject was sent.
+    expect(
+      calls.filter((c) => c.method === "POST" && /\/(accept|reject)$/.test(c.path)),
+    ).toHaveLength(0);
+  });
+
+  it("offers nothing to move on to when this is the only one waiting", async () => {
+    mockApi(routes(strong(), {}, [proposalId]));
+    renderApp(`/catalog/products/review/${proposalId}`);
+
+    await screen.findByRole("heading", { level: 1, name: `Update ${flourProduct.name}` });
+    expect(screen.getByRole("button", { name: "Later" })).toBeDisabled();
+  });
+});

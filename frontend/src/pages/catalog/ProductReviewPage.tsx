@@ -345,6 +345,22 @@ function Review({ proposal }: { proposal: Proposal }) {
     else navigateWithNotice("/", { tone: "success", message: notice.message });
   };
 
+  // "Later" decides nothing: it opens the next proposal and leaves this one in the
+  // queue, so one update nobody is sure about cannot hold up the rest (#593). The
+  // queue opens the oldest, and until now only Accept or Reject moved on.
+  const others = (pending.data?.items ?? []).filter((p) => p.id !== proposal.id);
+  const goLater = async () => {
+    const refreshed = await pending.refetch();
+    const next = (refreshed.data?.items ?? []).find((p) => p.id !== proposal.id);
+    if (next)
+      // Explicitly ignored rather than left floating: the three in goNext above
+      // are a counted suppression, and a fourth would grow that baseline.
+      void navigateWithNotice(`/catalog/products/review/${next.id}`, {
+        tone: "info",
+        message: "Left for later. It stays in the queue.",
+      });
+  };
+
   const doAccept = async (target: string | null = match) => {
     if (!target) return;
     setTaken(null);
@@ -856,6 +872,14 @@ function Review({ proposal }: { proposal: Proposal }) {
                   Ctrl or ⌘ + Enter accepts
                 </span>
               )}
+              <Button
+                variant="ghost"
+                className="min-h-14 flex-1 lg:min-h-10 lg:flex-none"
+                disabled={others.length === 0 || reject.isPending || accept.isPending}
+                onClick={() => void goLater()}
+              >
+                Later
+              </Button>
               <Button
                 variant="secondary"
                 className="min-h-14 flex-1 lg:min-h-10 lg:flex-none"
