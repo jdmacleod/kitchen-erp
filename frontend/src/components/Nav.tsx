@@ -61,6 +61,7 @@ export const MAIN_SECTIONS: NavSection[] = [
       { to: "/shop/purchases", label: "Purchases" },
       { to: "/shop/receipts", label: "Receipts" },
       { to: "/shop/shelf-prices", label: "Shelf prices" },
+      { to: "/shop/price-changes", label: "Price changes" },
       // Compare lives here until 4A moves it to Plan (09, Sections; L4).
       { to: "/plan/compare", label: "Compare prices", until: "plan" },
     ],
