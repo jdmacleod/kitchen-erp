@@ -230,6 +230,14 @@ async def test_one_request_a_day_also_after_a_failure(db_session, bls, owner_con
     assert await db_session.scalar(select(func.count()).select_from(CpiFetch)) == 1
 
 
+async def test_asking_by_hand_keeps_to_the_same_limit(db_session, bls):  # Y17
+    assert await cpi.fetch_if_due(db_session) == 4
+    before = await _stored()
+    with pytest.raises(cpi.CpiError, match="already asked in the last 24 hours"):
+        await cpi.fetch(db_session)
+    assert len(bls.asked) == 1 and await _stored() == before
+
+
 async def test_nothing_is_asked_while_last_month_is_stored_or_it_is_off(
     db_session, bls, monkeypatch
 ):  # Y15
@@ -269,9 +277,10 @@ async def test_a_new_base_leaves_no_old_value(db_session, bls, owner_conn):  # Y
     ],
     ids=["a redirect", "too large", "one series of two"],
 )
-async def test_a_refused_reply_changes_nothing_stored(db_session, bls, answer):  # Y18
+async def test_a_refused_reply_changes_nothing_stored(db_session, bls, owner_conn, answer):  # Y18
     await cpi.fetch(db_session)
     before = await _stored()
+    await owner_conn.execute("UPDATE cpi_fetch SET asked_at = now() - interval '25 hours'")
     bls.answer = answer
     with pytest.raises(cpi.CpiError):
         await cpi.fetch(db_session)

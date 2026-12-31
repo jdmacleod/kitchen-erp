@@ -1,6 +1,10 @@
 import type { PriceChanges } from "../../api/priceChanges";
-import { hiddenYardsticks, publishedSentences, yardstickSentence } from "../../lib/cpiWords";
-import { formatDate } from "../../lib/format";
+import {
+  hiddenYardsticks,
+  publishedSentences,
+  retrievedWords,
+  yardstickSentence,
+} from "../../lib/cpiWords";
 import { Disclosure } from "../catalog/fields";
 import { Card, sectionHeading } from "../ui";
 
@@ -33,9 +37,9 @@ export function CpiContext({ body }: { body: PriceChanges }) {
             </p>
           ))}
           <p className={`mt-3 text-xs ${muted}`}>
-            Source: US Bureau of Labor Statistics, retrieved {formatDate(areas[0].retrieved_at)}.
-            BLS.gov cannot vouch for the data or analyses derived from these data after the data
-            have been retrieved from BLS.gov.
+            Source: US Bureau of Labor Statistics, {retrievedWords(areas)}. BLS.gov cannot vouch for
+            the data or analyses derived from these data after the data have been retrieved from
+            BLS.gov.
           </p>
         </>
       )}

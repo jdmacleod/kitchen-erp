@@ -233,7 +233,8 @@ The table shows examples; the module holds the full list.
 it is on:
 
 - The idle worker makes at most one request a day, and only while the newest
-  stored month is older than last month. `kerp cpi fetch` does the same at once.
+  stored month is older than last month. `kerp cpi fetch` asks at once,
+  within the same limit, and says so when the day's request is used up.
 - One request to the BLS public API, version 1, which needs no key, asks for both
   series over the current and three previous calendar years. That covers a
   12-month period and a 24-month look back.

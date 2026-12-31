@@ -54,6 +54,13 @@ describe("the CPI beside the price changes", () => {
     );
   });
 
+  it("gives each area its own day when they were retrieved on different ones", () => {
+    shown([local, { ...us, retrieved_at: "2026-12-20T18:00:00Z" }]);
+    expect(
+      screen.getByText(/^Source: US Bureau of Labor Statistics, retrieved /),
+    ).toHaveTextContent(/retrieved .*11.* for the Los Angeles area and .*20.* for the US\./);
+  });
+
   it("is not there when it is off, and says so before a first fetch", () => {
     const { container, unmount } = shown(null);
     expect(container).toBeEmptyDOMElement();

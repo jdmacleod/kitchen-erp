@@ -3,6 +3,7 @@
 
 import type { CpiArea } from "../api/priceChanges";
 import { cmp, formatMoney, isZero, roundTo } from "./decimal";
+import { formatDate } from "./format";
 import { places, unsigned } from "./priceChangeWords";
 
 const MONTHS =
@@ -39,6 +40,16 @@ export function hiddenYardsticks(areas: CpiArea[]): string | null {
   const names = areas.filter((a) => a.yardstick === null).map((a) => a.name);
   if (names.length === 0) return null;
   return `The CPI figures for ${names.join(" and ")} are out of date or don't go back far enough to compare with your purchases.`;
+}
+
+/**
+ * "retrieved Dec 11, 2026", or each area's own day when they differ: changing the area and
+ * back leaves one area's figures older than the other's.
+ */
+export function retrievedWords(areas: CpiArea[]): string {
+  const days = [...new Set(areas.map((a) => formatDate(a.retrieved_at)))];
+  if (days.length === 1) return `retrieved ${days[0]}`;
+  return `retrieved ${areas.map((a) => `${formatDate(a.retrieved_at)} for ${a.name}`).join(" and ")}`;
 }
 
 const changeWords = (percent: string) =>

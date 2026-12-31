@@ -145,14 +145,14 @@ async def _ask(wanted: Sequence[str], years: range) -> bytes:
         raise CpiError(f"Couldn't reach BLS ({type(exc).__name__}).") from exc
 
 
-async def _claim(db: AsyncSession, *, wait: bool) -> bool:
-    """Take today's one request, before making it. Committed, so nothing can undo it."""
+async def _claim(db: AsyncSession) -> bool:
+    """Take the day's one request, before making it. Committed, so nothing can undo it."""
     ask = upsert(CpiFetch).values(id=1, asked_at=func.now())
     taken = await db.execute(
         ask.on_conflict_do_update(
             index_elements=[CpiFetch.id],
             set_={"asked_at": func.now()},
-            where=CpiFetch.asked_at <= func.now() - ASK_EVERY if wait else None,
+            where=CpiFetch.asked_at <= func.now() - ASK_EVERY,
         ).returning(CpiFetch.id)
     )
     got = taken.first() is not None
@@ -173,8 +173,12 @@ async def _up_to_date(db: AsyncSession, wanted: Sequence[str]) -> bool:
 
 
 async def fetch(db: AsyncSession) -> int:
-    """Ask now and replace what is stored; the number of values. ``CpiError`` stores nothing."""
-    await _claim(db, wait=False)
+    """Ask now and replace what is stored; the number of values. ``CpiError`` stores nothing.
+
+    The day's limit holds here too: a person asking twice is still one request.
+    """
+    if not await _claim(db):
+        raise CpiError("BLS was already asked in the last 24 hours, and once a day is the limit.")
     return await _fetch(db)
 
 
@@ -203,7 +207,7 @@ async def fetch_if_due(db: AsyncSession) -> int | None:
         return None
     if await _up_to_date(db, [cpi_areas.series_id(a) for a in areas()]):
         return None
-    if not await _claim(db, wait=True):
+    if not await _claim(db):
         return None
     return await _fetch(db)
 

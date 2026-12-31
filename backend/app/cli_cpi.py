@@ -13,7 +13,8 @@ cpi_cli = typer.Typer(help="Consumer Price Index figures (20, 2Y-2).", no_args_i
 def cpi_fetch() -> None:
     """Ask the US Bureau of Labor Statistics now, instead of waiting for the worker.
 
-    Sends the series codes for the US and for CPI_AREA, and nothing else.
+    Sends the series codes for the US and for CPI_AREA, and nothing else. It counts
+    towards the limit of one request a day, and is refused when that is used up.
     """
     from app.core.config import get_settings
     from app.core.db import dispose_engine, get_sessionmaker
