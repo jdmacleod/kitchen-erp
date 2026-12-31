@@ -61,7 +61,11 @@ export function PriceChangesPage() {
           onRetry={() => void changes.refetch()}
         />
       ) : boughtAgain(changes.data.counts) === 0 ? (
-        <NothingYet body={changes.data} />
+        <div className="flex flex-col gap-8">
+          <NothingYet body={changes.data} />
+          {/* It looks back two years, so it can have bars when the last 12 months don't. */}
+          <Trend />
+        </div>
       ) : (
         <Changes body={changes.data} />
       )}
@@ -104,7 +108,7 @@ function NothingYet({ body }: { body: PriceChanges }) {
   const { alcohol } = body.counts;
   return (
     <EmptyState
-      title="Nothing bought twice yet."
+      title="Nothing bought again in the last 12 months."
       action={
         <Link to="/shop/purchases" className={secondaryLinkClass}>
           Go to Purchases
@@ -232,7 +236,8 @@ function Trend() {
   const trend = usePriceChangeTrend();
   // Nothing while it loads either, so the heading never shows and then goes.
   if (trend.isPending) return null;
-  if (trend.data && !trend.data.quarters.some((q) => countOf(q) >= trend.data.min_for_bar)) {
+  // An error shows even over earlier figures too thin for a bar.
+  if (!trend.isError && !trend.data.quarters.some((q) => countOf(q) >= trend.data.min_for_bar)) {
     return null;
   }
   return (

@@ -231,7 +231,9 @@ describe("Price changes with little to show", () => {
       by_store: noStores,
       movers: [],
     });
-    expect(await screen.findByText("Nothing bought twice yet.")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Nothing bought again in the last 12 months."),
+    ).toBeInTheDocument();
     expect(screen.getByText(/Left out: 2 alcohol\./)).toBeInTheDocument();
     expect(screen.queryByRole("list", { name: "Everything bought again" })).toBeNull();
   });
@@ -245,7 +247,7 @@ describe("Price changes with little to show", () => {
     );
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("Couldn't load the price changes");
-    expect(screen.queryByText("Nothing bought twice yet.")).toBeNull();
+    expect(screen.queryByText("Nothing bought again in the last 12 months.")).toBeNull();
     failing = false;
     await userEvent.setup().click(within(alert).getByRole("button", { name: "Try again" }));
     expect(await screen.findByText(/120 bought again/)).toBeInTheDocument();
@@ -355,7 +357,7 @@ describe("Price changes by quarter", () => {
       "GET /price-changes/items": () => jsonResponse(200, { items: [oats], next_cursor: null }),
       "GET /price-changes/trend": route,
     });
-    renderApp("/shop/price-changes");
+    return renderApp("/shop/price-changes");
   }
 
   it("draws a bar from 10 purchases, and only the count below that (Y25)", async () => {
@@ -404,5 +406,29 @@ describe("Price changes by quarter", () => {
     mountTrend(() => jsonResponse(422, { error: { code: "bad", message: "No." } }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't load the quarters");
     expect(screen.getByText(/120 bought again/)).toBeInTheDocument();
+  });
+
+  it("says when a refresh fails, also after quarters too thin to show", async () => {
+    const thin = { ...trend, quarters: trend.quarters.slice(0, 2) };
+    let failing = false;
+    const { client } = mountTrend(() =>
+      failing
+        ? jsonResponse(422, { error: { code: "bad", message: "No." } })
+        : jsonResponse(200, thin),
+    );
+    await screen.findByRole("list", { name: "Everything bought again" });
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(screen.queryByRole("heading", { name: "By quarter" })).toBeNull();
+    failing = true;
+    void client.invalidateQueries({ queryKey: ["price-changes", "trend"] });
+    expect(await screen.findByText(/Couldn't load the quarters/)).toBeInTheDocument();
+  });
+
+  it("shows older quarters when nothing was bought again in the last 12 months", async () => {
+    mount({ ...full, counts: none, total: null, by_store: noStores, movers: [] });
+    expect(
+      await screen.findByText("Nothing bought again in the last 12 months."),
+    ).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "By quarter" })).toBeInTheDocument();
   });
 });

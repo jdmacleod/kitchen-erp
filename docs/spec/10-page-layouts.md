@@ -209,9 +209,9 @@ Approved 2026-12-29; built in 2Y-1. Route `/shop/price-changes`, after Shelf pri
 list, and in place of the total and the store line: "Totals appear after 30 repeat
 purchases. You have 12." When things were bought again but none could be counted:
 "Nothing to total yet", with Prices to check, the list and the footnote still
-shown, so the reasons can be seen and mistakes corrected. "Nothing bought twice
-yet." is only for no repeat purchases at all. A failed request is an error, never
-an empty state.
+shown, so the reasons can be seen and mistakes corrected. "Nothing bought again
+in the last 12 months." is only for no repeat purchases at all; By quarter, which looks
+back further, can still follow it. A failed request is an error, never an empty state.
 
 **Colour.** More and less are both neutral, with a sign and a word. Squash marks
 Prices to check; olive marks a sale price; blue is only for links and controls.
