@@ -42,25 +42,39 @@ from app.services.regular_prices import regular_prices
 _FOUR = Decimal("0.0001")
 _TWO = Decimal("0.01")
 
-# Every price a committed purchase recorded, under the product it is merged into. The
-# whole history: a pair may reach back past the look-back, and is then counted as old.
+# Every price a committed purchase recorded, under the product it is merged into: those
+# from the period's start on, and each product's last purchase before it, which may be
+# years back and is then counted as too old. Nothing earlier can be in a pair.
 # A chain's branches share their prices (``price_scope``), so they are one store.
+# The columns are ``calc.Bought``'s, in its order.
 _BOUGHT_SQL = text(
     """
-    SELECT p.id AS product_id, pu.id AS purchase_id, o.id AS observation_id,
-           pu.purchased_at, o.price, o.qty, o.unit, o.is_promo,
-           CASE WHEN v.price_scope = 'chain' THEN v.id ELSE vl.id END AS store
-    FROM price_observation o
-    JOIN purchase_line l ON l.id = o.purchase_line_id AND l.removed_at IS NULL
-    JOIN purchase pu ON pu.id = l.purchase_id AND pu.status = 'committed'
-    JOIN product written ON written.id = o.product_id
-    JOIN product p ON p.id = COALESCE(written.merged_into, written.id)
-    JOIN vendor_location vl ON vl.id = pu.vendor_location_id
-    JOIN vendor v ON v.id = vl.vendor_id
-    WHERE o.price > 0 AND o.source <> 'listing'
-      AND l.line_kind = 'item' AND l.resolution NOT IN ('supply', 'ignored')
-      AND NOT EXISTS (SELECT 1 FROM price_observation_void x WHERE x.observation_id = o.id)
-    ORDER BY pu.purchased_at, pu.id, l.seq
+    WITH priced AS MATERIALIZED (
+        SELECT p.id AS product_id, pu.id AS purchase_id, o.id AS observation_id,
+               pu.purchased_at, o.price, o.qty, o.unit,
+               CASE WHEN v.price_scope = 'chain' THEN v.id ELSE vl.id END AS store, l.seq
+        FROM price_observation o
+        JOIN purchase_line l ON l.id = o.purchase_line_id AND l.removed_at IS NULL
+        JOIN purchase pu ON pu.id = l.purchase_id AND pu.status = 'committed'
+        JOIN product written ON written.id = o.product_id
+        JOIN product p ON p.id = COALESCE(written.merged_into, written.id)
+        JOIN vendor_location vl ON vl.id = pu.vendor_location_id
+        JOIN vendor v ON v.id = vl.vendor_id
+        WHERE o.price > 0 AND o.source <> 'listing'
+          AND l.line_kind = 'item' AND l.resolution NOT IN ('supply', 'ignored')
+          AND NOT EXISTS (
+              SELECT 1 FROM price_observation_void x WHERE x.observation_id = o.id
+          )
+    ), before AS (
+        SELECT DISTINCT ON (product_id) product_id, purchase_id
+        FROM priced WHERE purchased_at < :start
+        ORDER BY product_id, purchased_at DESC, purchase_id DESC
+    )
+    SELECT product_id, purchase_id, observation_id, purchased_at, price, qty, unit, store
+    FROM priced
+    WHERE purchased_at >= :start
+       OR (product_id, purchase_id) IN (SELECT product_id, purchase_id FROM before)
+    ORDER BY purchased_at, purchase_id, seq
     """
 )
 
@@ -73,10 +87,11 @@ _SPENT_SQL = text(
     FROM purchase pu
     JOIN purchase_line l ON l.purchase_id = pu.id AND l.removed_at IS NULL
     LEFT JOIN product written ON written.id = l.product_id
-    LEFT JOIN LATERAL (
-        SELECT sum(abs(s.line_total)) AS amount FROM purchase_line s
-        WHERE s.parent_line_id = l.id AND s.line_kind = 'discount' AND s.removed_at IS NULL
-    ) d ON true
+    LEFT JOIN (
+        SELECT parent_line_id, sum(abs(line_total)) AS amount FROM purchase_line
+        WHERE parent_line_id IS NOT NULL AND line_kind = 'discount' AND removed_at IS NULL
+        GROUP BY parent_line_id
+    ) d ON d.parent_line_id = l.id
     WHERE pu.status = 'committed' AND l.line_kind = 'item'
       AND l.resolution NOT IN ('supply', 'ignored')
       AND pu.purchased_at >= :start AND pu.purchased_at < :stop
@@ -102,6 +117,10 @@ _DETAILS_SQL = text(
     """
 )
 
+_PROMO_SQL = text(
+    "SELECT id FROM price_observation WHERE is_promo AND id = ANY(CAST(:ids AS uuid[]))"
+)
+
 _STORES_SQL = text(
     """
     SELECT pu.id, vl.name AS location, v.name AS vendor
@@ -119,11 +138,15 @@ class _Found:
     repeats: list[calc.Repeat]
     alcohol: frozenset[uuid.UUID]  # products
     alcohol_purchases: int
-    promo: frozenset[uuid.UUID]  # observations
 
 
 def _zone() -> ZoneInfo:
     return ZoneInfo(get_settings().household_timezone)
+
+
+def _midnight(day: date) -> datetime:
+    """When the household's day begins."""
+    return datetime.combine(day, datetime.min.time(), _zone())
 
 
 async def _alcohol(db: AsyncSession) -> frozenset[uuid.UUID]:
@@ -142,43 +165,27 @@ async def _find(db: AsyncSession, now: datetime | None = None) -> _Found:
     start = calc.months_before(end, calc.PERIOD_MONTHS) + timedelta(days=1)
     alcohol = await _alcohol(db)
     bought: list[calc.Bought] = []
-    promo: set[uuid.UUID] = set()
     drinks: set[tuple[uuid.UUID, uuid.UUID]] = set()
-    for r in await db.execute(_BOUGHT_SQL):
+    rows = await db.execute(_BOUGHT_SQL, {"start": _midnight(start)})
+    for r in map(calc.Bought._make, rows):
         if r.product_id in alcohol:
             if start <= r.purchased_at.astimezone(zone).date() <= end:
                 drinks.add((r.product_id, r.purchase_id))
             continue
-        if r.is_promo:
-            promo.add(r.observation_id)
-        bought.append(
-            calc.Bought(
-                product_id=r.product_id,
-                purchase_id=r.purchase_id,
-                observation_id=r.observation_id,
-                purchased_at=r.purchased_at,
-                price=r.price,
-                qty=r.qty,
-                unit=r.unit,
-                store=r.store,
-            )
-        )
+        bought.append(r)
     return _Found(
         start=start,
         end=end,
         repeats=calc.repeats(bought, start, end, zone),
         alcohol=alcohol,
         alcohol_purchases=len(drinks),
-        promo=frozenset(promo),
     )
 
 
 async def _coverage(db: AsyncSession, found: _Found) -> Decimal | None:
     """What the counted purchases cost, as a share of the period's grocery spending."""
-    zone = _zone()
-    start = datetime.combine(found.start, datetime.min.time(), zone)
-    stop = datetime.combine(found.end + timedelta(days=1), datetime.min.time(), zone)
-    rows = await db.execute(_SPENT_SQL, {"start": start, "stop": stop})
+    span = {"start": _midnight(found.start), "stop": _midnight(found.end + timedelta(days=1))}
+    rows = await db.execute(_SPENT_SQL, span)
     spent = sum((r.spent for r in rows if r.product_id not in found.alcohol), Decimal(0))
     if spent <= 0:
         return None
@@ -206,9 +213,7 @@ def _side(
     }
 
 
-async def _out(
-    db: AsyncSession, chosen: Sequence[calc.Repeat], promo: frozenset[uuid.UUID]
-) -> list[RepeatPurchase]:
+async def _out(db: AsyncSession, chosen: Sequence[calc.Repeat]) -> list[RepeatPurchase]:
     """The chosen repeat purchases with their names, stores, display prices and sales."""
     if not chosen:
         return []
@@ -221,7 +226,9 @@ async def _out(
         for r in await db.execute(_STORES_SQL, {"ids": [str(p.purchase_id) for p in sides]})
     }
     masses = await unit_display.mass_units(db, (p.ingredient_id for p in products.values()))
-    regular = await regular_prices(db, (o for p in sides for o in p.observation_ids))
+    observations = [o for p in sides for o in p.observation_ids]
+    regular = await regular_prices(db, observations)
+    promo = set((await db.scalars(_PROMO_SQL, {"ids": [str(o) for o in observations]})).all())
 
     def sale(p: calc.ProductPurchase) -> bool:
         return any(o in promo or o in regular for o in p.observation_ids)
@@ -283,7 +290,7 @@ async def summary(db: AsyncSession, now: datetime | None = None) -> PriceChanges
         min_for_totals=calc.MIN_FOR_TOTALS,
         by_store=ByStore(same_store=store(True), other_store=store(False)),
         coverage=await _coverage(db, found),
-        movers=await _out(db, calc.movers(found.repeats), found.promo),
+        movers=await _out(db, calc.movers(found.repeats)),
     )
 
 
@@ -310,7 +317,7 @@ async def items(
     page = chosen[:limit]
     more = len(chosen) > limit
     return RepeatPurchaseList(
-        items=await _out(db, page, found.promo),
+        items=await _out(db, page),
         next_cursor=encode_keyset(*_position(page[-1])) if more else None,
     )
 

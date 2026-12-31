@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, tzinfo
 from decimal import ROUND_HALF_EVEN, Context, Decimal
 from itertools import pairwise
-from typing import Literal
+from typing import Literal, NamedTuple
 
 from app.units import SEED_UNITS, Unit, units_by_code
 from app.units.table import BASE_UNIT
@@ -42,9 +42,11 @@ _UNITS: Mapping[str, Unit] = units_by_code(SEED_UNITS)
 _ZERO = Decimal(0)
 
 
-@dataclass(frozen=True, slots=True)
-class Bought:
-    """One recorded price: a product's line on a committed purchase."""
+class Bought(NamedTuple):
+    """One recorded price: a product's line on a committed purchase.
+
+    A tuple because a request makes one for every line ever bought.
+    """
 
     product_id: uuid.UUID
     purchase_id: uuid.UUID
@@ -174,6 +176,8 @@ def compare(now: ProductPurchase, last: ProductPurchase) -> Repeat:
     # ratio = (now.price / bought) / (last.price / before), so a limit L is passed when
     # now.price * before passes L * last.price * bought. No division, so no rounding
     # can move a price that sits exactly on a limit.
+    if now.unit == last.unit and now.qty is not None and last.qty is not None:
+        bought, before = now.qty, last.qty  # the usual case, with nothing to convert
     top, bottom = _CTX.multiply(now.price, before), _CTX.multiply(last.price, bought)
     cost = _CTX.divide(bottom, before)
     group: Group

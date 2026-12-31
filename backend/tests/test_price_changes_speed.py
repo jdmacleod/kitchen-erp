@@ -40,11 +40,18 @@ SELECT gen_random_uuid(), line.product_id, $1, trip.purchased_at, line.line_tota
        'manual', $2, line.id
 FROM line JOIN trip ON trip.id = line.purchase_id
 """
+# A discount attached to every fourth line: matching them up must not cost lines x discounts.
+_DISCOUNTS = """
+INSERT INTO purchase_line (id, purchase_id, seq, line_kind, line_total, parent_line_id, resolution)
+SELECT gen_random_uuid(), purchase_id, seq + 100, 'discount', 0.1, id, 'unmatched'
+FROM purchase_line WHERE seq % 4 = 0
+"""
 
 
 async def test_the_summary_answers_within_500_ms(admin_client, admin, owner_conn):
     loc = await make_location(admin_client, "Lantern Market", "Lantern Market")
     await owner_conn.execute(_SEED, loc["id"], admin.id)
+    await owner_conn.execute(_DISCOUNTS)
     await owner_conn.execute(
         "ANALYZE product; ANALYZE purchase; ANALYZE purchase_line; ANALYZE price_observation"
     )

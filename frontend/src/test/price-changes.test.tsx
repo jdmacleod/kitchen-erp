@@ -240,6 +240,28 @@ describe("Price changes with little to show", () => {
     expect(screen.getByRole("list", { name: "Everything bought again" })).toBeInTheDocument();
   });
 
+  it("shows a failed refresh of an empty filter as an error, not as empty", async () => {
+    let failing = false;
+    mount({ ...full, counts: { ...full.counts, check: 0 } }, (call) => {
+      if (!call.path.includes("group=less")) {
+        return jsonResponse(200, { items: [oats], next_cursor: null });
+      }
+      return failing
+        ? jsonResponse(422, { error: { code: "bad", message: "No." } })
+        : jsonResponse(200, { items: [], next_cursor: null });
+    });
+    const user = userEvent.setup();
+    await screen.findByRole("list", { name: "Everything bought again" });
+    await user.selectOptions(screen.getByLabelText("Show"), "less");
+    expect(await screen.findByText("Nothing here with these filters.")).toBeInTheDocument();
+    failing = true;
+    await user.selectOptions(screen.getByLabelText("Show"), "");
+    await screen.findByRole("list", { name: "Everything bought again" });
+    await user.selectOptions(screen.getByLabelText("Show"), "less");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't load this list");
+    expect(screen.queryByText("Nothing here with these filters.")).toBeNull();
+  });
+
   it("never calls it inflation, a rate or an index, and colours no rise or fall", async () => {
     mount(full);
     const list = await screen.findByRole("list", { name: "What moved most" });

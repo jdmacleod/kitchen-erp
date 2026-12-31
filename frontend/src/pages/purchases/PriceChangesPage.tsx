@@ -293,25 +293,24 @@ function ChangeList({
 }) {
   const changes = usePriceChangeItems(filters);
   if (changes.isPending) return <Loading />;
-  // A failed "Load more" keeps the rows already here and offers the page again.
-  if (changes.isError && !changes.data) {
-    return (
-      <LoadError what="this list" error={changes.error} onRetry={() => void changes.refetch()} />
-    );
-  }
-  const items = changes.data.pages.flatMap((p) => p.items);
-  if (items.length === 0) return <p className={`text-sm ${muted}`}>{empty}</p>;
+  const items = changes.data?.pages.flatMap((p) => p.items) ?? [];
+  // Whatever failed says so, over the rows already here: a failed refresh of an empty
+  // list must not read as an empty list.
+  const failed = changes.isError ? (
+    <LoadError
+      what={changes.isFetchNextPageError ? "more" : "this list"}
+      error={changes.error}
+      onRetry={() =>
+        void (changes.isFetchNextPageError ? changes.fetchNextPage() : changes.refetch())
+      }
+    />
+  ) : null;
+  if (items.length === 0) return failed ?? <p className={`text-sm ${muted}`}>{empty}</p>;
   return (
     <>
       <PriceChangeRows label={label} items={items} />
-      {changes.isFetchNextPageError ? (
-        <div className="mt-3">
-          <LoadError
-            what="more"
-            error={changes.error}
-            onRetry={() => void changes.fetchNextPage()}
-          />
-        </div>
+      {failed ? (
+        <div className="mt-3">{failed}</div>
       ) : changes.hasNextPage ? (
         <div className="mt-3">
           <Button

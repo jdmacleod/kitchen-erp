@@ -170,7 +170,8 @@ def is_alcohol(slug: str, name: str) -> bool:
         return False
     # "wine, red" and "rum (white)" name the thing first and describe it after.
     text = normalize_name(re.split(r"[,(]", name)[0])
-    if text.endswith(_NOT):
+    # As written, and with a plural's "s" taken off: "ginger beers" is ginger beer.
+    readings = (text, text.removesuffix("s"))
+    if any(r.endswith(_NOT) for r in readings):
         return False
-    last = text.rsplit(" ", 1)[-1]
-    return text.endswith(_ENDINGS) or last in _HEADS or last.removesuffix("s") in _HEADS
+    return any(r.endswith(_ENDINGS) or r.rsplit(" ", 1)[-1] in _HEADS for r in readings)

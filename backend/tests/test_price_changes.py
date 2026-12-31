@@ -120,6 +120,21 @@ async def test_what_is_not_a_purchase_of_it_is_left_out(admin_client, admin):
     assert (item["last"]["paid"], item["effect"]) == ("4.0000", "0.4000")
 
 
+async def test_the_last_purchase_before_the_period_is_still_what_it_is_compared_with(admin_client):
+    """All its lines, however far back; the ones before it are in no pair."""
+    loc = await make_location(admin_client, "Lantern Market", "Lantern Market")
+    oats = await make_product(admin_client, "rolled oats", "Rolled oats")
+    flour = await make_product(admin_client, "bread flour", "Bread flour")
+    await _buy(admin_client, loc, 500, (oats, "9.00", "1", "lb"))
+    await _buy(admin_client, loc, 400, (oats, "4.00", "1", "lb"), (oats, "2.00", "8", "oz"))
+    await _buy(admin_client, loc, 1000, (flour, "4.00", "1", "lb"))
+    await _buy(admin_client, loc, 1, (oats, "4.40", "1", "lb"), (flour, "4.00", "1", "lb"))
+    [item] = await _items(admin_client)
+    assert (item["last"]["paid"], item["last"]["qty"]) == ("6.0000", "1.5")
+    assert (item["effect"], item["group"]) == ("0.4000", "more")
+    assert _counts(await _summary(admin_client)) == {"more": 1, "too_old": 1}
+
+
 async def test_merged_products_are_one_product(admin_client):
     loc = await make_location(admin_client, "Lantern Market", "Lantern Market")
     kept = await make_product(admin_client, "rolled oats", "Rolled oats")

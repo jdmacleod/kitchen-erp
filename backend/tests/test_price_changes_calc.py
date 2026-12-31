@@ -225,7 +225,17 @@ def test_a_standard_ingredient_goes_by_its_key(key):
 
 
 @pytest.mark.parametrize(
-    "name", ["Red wine", "wine, red", "IPAs", "Pinot noir", "Rosé", "hard cider", "Stout (dark)"]
+    "name",
+    [
+        "Red wine",
+        "wine, red",
+        "IPAs",
+        "Pinot noir",
+        "Rosé",
+        "hard cider",
+        "hard ciders",
+        "Stout (dark)",
+    ],
 )
 def test_a_household_drink_is_alcohol(name):
     assert is_alcohol("local.x", name)
@@ -236,6 +246,9 @@ def test_a_household_drink_is_alcohol(name):
     [
         "red wine vinegar",
         "ginger beer",
+        "ginger beers",
+        "root beers",
+        "cooking wines",
         "vanilla extract",
         "rum cake",
         "beer bread",
