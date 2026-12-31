@@ -206,6 +206,7 @@ function CellView({ cell }: { cell: CompareCell }) {
       <span className="text-xs text-neutral-600 dark:text-neutral-400">
         {cell.brand ? `${cell.brand} ` : ""}
         {cell.product_name}
+        {cell.kind_name ? ` · ${cell.kind_name}` : ""}
         {cell.quality_rating !== null ? ` · ${cell.quality_rating}/5` : ""}
         {cell.organic ? " · organic" : ""}
         {cell.is_promo

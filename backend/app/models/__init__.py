@@ -26,6 +26,7 @@ from app.models.catalog import (
     VendorListing,
 )
 from app.models.cleanup import CleanupGuess
+from app.models.cpi import CpiFetch, CpiValue
 from app.models.flyers import (
     AdSource,
     FlyerAlias,
@@ -59,6 +60,7 @@ from app.models.purchases import (
     PriceObservation,
     PriceObservationVoid,
     Purchase,
+    PurchaseDistinctPair,
     PurchaseLine,
     ReceiptAlias,
     ReceiptDocument,
@@ -97,6 +99,8 @@ __all__ = [
     "BrandFamilyCarries",
     "CleanupGuess",
     "CleanupSkip",
+    "CpiFetch",
+    "CpiValue",
     "FdcBranded",
     "FdcFood",
     "FdcRelease",
@@ -133,6 +137,7 @@ __all__ = [
     "ProductProposal",
     "ProductStageResult",
     "Purchase",
+    "PurchaseDistinctPair",
     "PurchaseLine",
     "ReceiptAlias",
     "ReceiptDocument",

@@ -15,6 +15,7 @@ import { PostedPricesPage } from "./pages/catalog/PostedPricesPage";
 import { ProductDetailPage } from "./pages/catalog/ProductDetailPage";
 import { ProductReviewPage } from "./pages/catalog/ProductReviewPage";
 import { ProductsPage } from "./pages/catalog/ProductsPage";
+import { PostedPricesInUsePage } from "./pages/cook/PostedPricesInUsePage";
 import { RecipeDetailPage } from "./pages/cook/RecipeDetailPage";
 import { RecipesPage } from "./pages/cook/RecipesPage";
 import { ResolveRecipesPage } from "./pages/cook/ResolveRecipesPage";
@@ -31,6 +32,7 @@ import { ComparePage } from "./pages/pricebook/ComparePage";
 import { NeedsBridgePage } from "./pages/pricebook/NeedsBridgePage";
 import { NewPurchasePage } from "./pages/purchases/NewPurchasePage";
 import { OfferQueuePage } from "./pages/purchases/OfferQueuePage";
+import { PriceChangesPage } from "./pages/purchases/PriceChangesPage";
 import { PurchaseDetailPage } from "./pages/purchases/PurchaseDetailPage";
 import { PurchasesPage } from "./pages/purchases/PurchasesPage";
 import { ReceiptsPage } from "./pages/purchases/ReceiptsPage";
@@ -96,6 +98,7 @@ export function App() {
             {/* Cook (07, 3E). The resolve page is reached from the inbox, not the nav. */}
             <Route path="/cook/recipes" element={<RecipesPage />} />
             <Route path="/cook/recipes/resolve" element={<ResolveRecipesPage />} />
+            <Route path="/cook/recipes/posted-prices" element={<PostedPricesInUsePage />} />
             <Route path="/cook/recipes/:id" element={<RecipeDetailPage />} />
 
             {/* Shop */}
@@ -108,6 +111,7 @@ export function App() {
             {/* Drafts read with older line rules, reached from the inbox (issue 382). */}
             <Route path="/shop/receipts/recheck" element={<RecheckPage />} />
             <Route path="/shop/shelf-prices" element={<ShelfPricePage />} />
+            <Route path="/shop/price-changes" element={<PriceChangesPage />} />
             <Route path="/shop/offers/match" element={<OfferQueuePage />} />
 
             {/* Plan (17, 4A–4B). The stop screen fills in with 4C. */}

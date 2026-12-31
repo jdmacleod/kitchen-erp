@@ -30,6 +30,8 @@ x-e2e-env: &e2e-env
   OCR_VISION_TIMEOUT_SECONDS: "300"
   ENABLE_OVERPASS: "false"
   ENABLE_NOMINATIM: "false"
+  ENABLE_CPI: "false"
+  CPI_AREA: ""
   HOUSEHOLD_TIMEZONE: America/Los_Angeles
   # Never: an e2e run must not be able to store its own database as the
   # household's backup of the night, which would also make the real run skip

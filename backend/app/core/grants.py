@@ -21,7 +21,7 @@ BASE = (
     f"ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO {APP_ROLE}",
 )
 
-# Facts: SELECT and INSERT only (0005, 0018, 0023, 0066, 0072). A trigger is the
+# Facts: SELECT and INSERT only (0005, 0018, 0023, 0066, 0077). A trigger is the
 # second line of defence.
 APPEND_ONLY = (
     "price_observation",

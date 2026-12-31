@@ -161,6 +161,23 @@ function mountRecipe(make: () => RecipeCost, more: Record<string, RouteHandler> 
   renderApp("/cook/recipes/r-barley");
 }
 
+describe("a line priced from an alternative in its note", () => {
+  it("says which one and why, and keeps the line's own ingredient", async () => {
+    mountRecipe(() => {
+      const cost = stewCost();
+      const [first, ...rest] = cost.lines;
+      return { ...cost, lines: [{ ...first, alternative: "Fern barley" }, ...rest] };
+    });
+    const rows = await screen.findAllByTestId("cost-row");
+    const name = must(stewLines[0].ingredient_name);
+    expect(within(rows[0]).getByTestId("priced-as")).toHaveTextContent(
+      `Priced as Fern barley: ${name} has no price.`,
+    );
+    expect(within(rows[0]).getByRole("link", { name })).toBeInTheDocument();
+    expect(within(rows[1]).queryByTestId("priced-as")).not.toBeInTheDocument();
+  });
+});
+
 describe("the cost table with posted lines", () => {
   it("counts the posted lines in the header and names the oldest month and year", async () => {
     mountRecipe(postedCost);

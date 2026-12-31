@@ -15,21 +15,21 @@ from alembic.config import Config
 
 from alembic import command, util
 from app.cli_backups import register as _register_backup_commands
+from app.cli_cpi import cpi_cli
 from app.cli_flyers import flyers_cli
 from app.cli_naming import naming_cli
 from app.cli_osm import osm_cli
 from app.cli_receipts import receipts_cli
 from app.cli_recipes import recipes_cli
 from app.cli_travel import travel_legs_cli
+from app.cli_updates import updates_cli
 from app.core.config import DEV_VERSION, UNKNOWN_COMMIT
 from app.core.logging import configure_logging
 
 cli = typer.Typer(help="Kitchen ERP administration.", no_args_is_help=True)
 seed_cli = typer.Typer(help="Seed reference data.", no_args_is_help=True)
 cli.add_typer(seed_cli, name="seed")
-import_cli = typer.Typer(
-    help="Import reference data or a retailer's purchase export.", no_args_is_help=True
-)
+import_cli = typer.Typer(help="Import reference data or a purchase export.", no_args_is_help=True)
 cli.add_typer(import_cli, name="import")
 cli.add_typer(travel_legs_cli, name="travel-legs")  # `kerp travel-legs …`: app/cli_travel.py
 cli.add_typer(recipes_cli, name="recipes")  # `kerp recipes …` lives in app/cli_recipes.py
@@ -38,6 +38,8 @@ cli.add_typer(osm_cli, name="osm")  # `kerp osm …` lives in app/cli_osm.py
 cli.add_typer(receipts_cli, name="receipts")  # `kerp receipts …`: app/cli_receipts.py
 cli.add_typer(flyers_cli, name="flyers")  # `kerp flyers …`: app/cli_flyers.py
 _register_backup_commands(cli)  # `kerp backup`, `restore`, `backup-nightly`, `backup-drill`
+cli.add_typer(cpi_cli, name="cpi")  # `kerp cpi …` lives in app/cli_cpi.py
+cli.add_typer(updates_cli, name="product-updates")  # app/cli_updates.py
 
 _BACKEND_ROOT = Path(__file__).resolve().parent.parent
 
@@ -939,9 +941,9 @@ def rematch_proposals() -> None:
 
 @cli.command("match-waiting")
 def match_waiting(user_email: str = MATCH_AS) -> None:
-    """Match queued receipt lines to every product that has their code.
+    """Match queued receipt lines by wording already learned, and by products' codes.
 
-    New codes do this as they are added; run it once for codes added before that.
+    Both happen on their own as they are learned; run it once for older ones.
     """
     from sqlalchemy import select
 
@@ -959,7 +961,7 @@ def match_waiting(user_email: str = MATCH_AS) -> None:
                 raise typer.Exit(code=1)
             resolved, products = await match_all_waiting(db, user)
         await dispose_engine()
-        typer.echo(f"{resolved} queued line(s) matched across {products} product(s) with codes")
+        typer.echo(f"{resolved} queued line(s) matched; {products} product(s) with codes checked")
 
     asyncio.run(_run())
 

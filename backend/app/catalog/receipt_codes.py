@@ -19,7 +19,7 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
-from app.catalog.barcodes import RwLayout, as_upca, parse_random_weight
+from app.catalog.barcodes import RwLayout, as_upca, names_a_product, parse_random_weight
 from app.catalog.identifiers import gs1_ok
 
 # Anchored, one digit class, one quantifier: linear on any input.
@@ -47,6 +47,18 @@ class LineCodes:
 
 def gtins_in(raw: str) -> tuple[str, ...]:
     return tuple(m.zfill(14) for m in _GTIN.findall(raw or "") if gs1_ok(m))
+
+
+def product_barcodes(raw: str) -> frozenset[str]:
+    """Every barcode a line prints that names a product at any store, as GTIN-14s."""
+    return frozenset(g for g in gtins_in(raw) if names_a_product(g))
+
+
+def product_barcode(raw: str) -> str | None:
+    """The barcode a line prints for its item: only when it prints exactly one. Offered
+    to a person, never recorded alone."""
+    found = product_barcodes(raw)
+    return next(iter(found)) if len(found) == 1 else None
 
 
 def read(

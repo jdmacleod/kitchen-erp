@@ -43,7 +43,8 @@ quantity, the negligible list, or a name marked not an ingredient),
 code), ``unpriced`` (nothing qualifies), ``posted`` (only a posted price),
 ``priced``. A recipe reference, and a line on an ingredient a recipe makes that
 no product price covers, cost from that recipe instead
-(``services/recipe_cost_sources``, #526).
+(``services/recipe_cost_sources``, #526). A line still without a price then costs
+from an alternative its note names (``services/recipe_alternatives``, #434).
 
 The recompute triggers (hash, alias, pin, bridge and price changes) live in
 ``services/recipe_cost_triggers``; ``recompute_recipe_core`` is the entry point
@@ -59,7 +60,7 @@ Qualifying prices, the price a basis chooses and each line's cost live in
 from __future__ import annotations
 
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from decimal import ROUND_HALF_EVEN, Decimal
 
@@ -78,6 +79,7 @@ from app.models import (
     RecipePin,
 )
 from app.models.geo import VendorLocation
+from app.services import made_from, recipe_alternatives
 from app.services.packs import CTX as _CTX
 from app.services.packs import money as _money
 from app.services.pricebook_views import stale_after_days
@@ -101,7 +103,9 @@ from app.services.recipe_cost_sources import (
 # Stamped on each snapshot computed; a snapshot of a recipe's current content with
 # another version is rebuilt by ``kerp migrate`` (``derived_versions``). 1: posted
 # prices as the last resort (#523). 2: lines costed from recipes (#526).
-COSTING_VERSION = 2
+# 3: an alternative in a line's note, when the main ingredient has no price (#434).
+# 4: a line's own word picks between "cup, shredded" and "cup, diced" (#434).
+COSTING_VERSION = 4
 
 # --- the snapshot -----------------------------------------------------------------------
 
@@ -214,7 +218,8 @@ async def kitchen_offers(
     db: AsyncSession, home_base_id: uuid.UUID, min_quality: int | None
 ) -> dict[uuid.UUID, list[OfferPrice]]:
     """The offers valid today at the kitchen's stores, by the ingredient of their
-    product: active products only, of at least ``min_quality`` when given."""
+    product, and of what that is a kind of (#525): active products only, of at least
+    ``min_quality`` when given."""
     # Imported here: flyer reads import the catalog, which imports this module.
     from app.services import flyer_reads, flyers
 
@@ -236,6 +241,16 @@ async def kitchen_offers(
             await db.execute(select(Product).where(Product.id.in_({k[0] for k in found})))
         ).scalars()
     }
+    parents = dict(
+        (
+            await db.execute(
+                select(Ingredient.id, Ingredient.parent_id).where(
+                    Ingredient.id.in_({p.ingredient_id for p in products.values()}),
+                    Ingredient.parent_id.is_not(None),
+                )
+            )
+        ).all()
+    )
     out: dict[uuid.UUID, list[OfferPrice]] = {}
     for (product_id, location_id), stand_in in found.items():
         product = products.get(product_id)
@@ -243,17 +258,18 @@ async def kitchen_offers(
             continue
         if min_quality is not None and (product.quality_rating or 0) < min_quality:
             continue
-        out.setdefault(product.ingredient_id, []).append(
-            OfferPrice(
-                product_id=product_id,
-                location_id=location_id,
-                offer_id=stand_in.offer_id,
-                unit_price=stand_in.unit_price,
-                unit=stand_in.unit,
-                estimate=stand_in.estimate,
-                pack_qty=stand_in.pack_qty,
-            )
+        offer = OfferPrice(
+            product_id=product_id,
+            location_id=location_id,
+            offer_id=stand_in.offer_id,
+            unit_price=stand_in.unit_price,
+            unit=stand_in.unit,
+            estimate=stand_in.estimate,
+            pack_qty=stand_in.pack_qty,
         )
+        out.setdefault(product.ingredient_id, []).append(offer)
+        if parent_id := parents.get(product.ingredient_id):
+            out.setdefault(parent_id, []).append(replace(offer, of_kind=True))
     return out
 
 
@@ -346,6 +362,11 @@ async def cost_recipe(
         pin = pins.get(lines[i].name_norm)
         if ingredient is not None and takes_route_b(costs[i], ingredient, pin, prices, posted):
             await sources.route(costs[i], lines[i], ingredient.made_by_recipe_id, ingredient)
+    terms = recipe_alternatives.Terms(basis, window, min_quality, home_base_id, now)
+    # Then what the ingredient is made from, juice from the fruit (#524).
+    await made_from.fill(db, lines, costs, ingredient_of, _survivor, pins, offers, terms)
+    # Last, the alternatives a note names, for lines whose main ingredient has no price.
+    await recipe_alternatives.fill(db, lines, costs, ingredient_of, pins, prices, offers, terms)
 
     out = Costing(lines=list(lines), costs=costs, computed_at=now)
     _total(out, recipe)

@@ -109,14 +109,28 @@ def media_files(root: Path) -> list[Path]:
     return [p for kept in MEDIA_KEPT for p in receipt_files(root / kept)]
 
 
-def _copy_tree(files: list[Path], root: Path, dest: Path) -> list[dict[str, Any]]:
+def _copy_tree(
+    walked: list[Path], referenced: list[Path], root: Path, dest: Path
+) -> list[dict[str, Any]]:
+    """Copy both lists. A referenced file must be there; one that only the walk
+    found may be deleted before its turn, as the photo jobs tidy up, and is skipped."""
     copied = []
-    for src in sorted(set(files)):
+    needed = set(referenced)
+    for src in sorted(needed.union(walked)):
         rel = src.relative_to(root)
         dst = dest / rel
         dst.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(src, dst)
-        copied.append({"path": str(rel), "sha256": sha256_of(src), "bytes": src.stat().st_size})
+        try:
+            # Hashed at the source, so verify catches a bad write to the drive.
+            entry = {"path": str(rel), "sha256": sha256_of(src), "bytes": src.stat().st_size}
+            shutil.copy2(src, dst)
+        except FileNotFoundError as exc:
+            if src in needed:
+                raise VerifyFailed(
+                    f"1 file(s) the database refers to are missing: {src.name}"
+                ) from exc
+            continue
+        copied.append(entry)
     return copied
 
 
@@ -232,11 +246,9 @@ async def backup(db: AsyncSession, out: Path, *, force: bool = False) -> dict[st
             f"{len(missing)} file(s) the database refers to are missing: {', '.join(missing[:5])}"
         )
     receipts_root = Path(settings.receipts_path)
-    copied = _copy_tree(
-        [*receipt_files(receipts_root), *receipt_refs], receipts_root, out / "receipts"
-    )
+    copied = _copy_tree(receipt_files(receipts_root), receipt_refs, receipts_root, out / "receipts")
     media_root = Path(settings.media_path)
-    photos = _copy_tree([*media_files(media_root), *photo_refs], media_root, out / "media")
+    photos = _copy_tree(media_files(media_root), photo_refs, media_root, out / "media")
     manifest = {
         "format": "kitchen-erp-backup/1",
         "created_at": datetime.now(UTC).isoformat(),

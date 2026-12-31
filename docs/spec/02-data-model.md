@@ -39,6 +39,7 @@ ingredient(
   yield_pct NUMERIC(5,4) DEFAULT 1 CHECK (0 < yield_pct <= 1),
   perishability CHECK IN (shelf_stable, shelf_months, refrigerated, fresh, frozen),
   keep_room_days INT?, keep_fridge_days INT?, keep_freezer_days INT?,   -- whole days unopened (2Q); each >= 0
+  parent_id FK ingredient?,   -- what it is a kind of, one level (#525; 07, 3D); never itself
   notes?
 )
 
@@ -133,6 +134,7 @@ Merging a duplicate product into the one to keep (#179) never touches its price 
 ```
 product_distinct_pair            -- "Not the same" on a possible duplicate (03, 2026-10-08)
 ingredient_distinct_pair         -- "Not the same" on a possible duplicate ingredient (03, #346)
+purchase_distinct_pair           -- "Not the same receipt" on two matching purchases (04, #602)
 cleanup_skip                     -- a skipped catalog cleanup suggestion, by key (#349)
   product_a FK product,
   product_b FK product,
@@ -486,6 +488,10 @@ The runtime role may update only `payload` on `product_capture`, and a trigger a
 ### Weekly flyers (2U–2X)
 
 Specified in `18`: `ad_source` (one circular per vendor location, with the helper adapter and the store ids it needs), `flyer_run` (one per helper report, append-only), `flyer_offer` (relevant offers with a validity window and a price basis, append-only), `flyer_offer_link` (decision-only: the product an offer is linked to, and how) and `flyer_alias` (learned offer names per vendor, kept apart from `receipt_alias`), with `ingredient.watch` and a `flyer` kind on `lookup_request`. An offer is never a `price_observation`, and no price view reads offers.
+
+### Consumer Price Index (2Y-2)
+
+Specified in `20`: `cpi_value` (one published month of one BLS series) and `cpi_fetch` (one row, when BLS was last asked). Both can be fetched again, and neither is a price of the household's.
 
 ## Forward compatibility
 

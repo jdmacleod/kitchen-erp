@@ -23,6 +23,7 @@ from app.catalog import receipt_codes
 from app.core.config import get_settings
 from app.core.errors import ApiError
 from app.core.logging import get_logger
+from app.ingest.lines import LEFT_WAITING
 from app.models import (
     AppUser,
     IngestJob,
@@ -40,6 +41,7 @@ from app.services import best_by, brands, code_wording, pricebook, recipe_cost_t
 from app.services.aliases import upsert_alias
 from app.services.catalog import search_products
 from app.services.normalize import NORMALIZE_VERSION, normalize_receipt_text
+from app.services.prices_at import PRICES_AT
 from app.services.purchases import ensure_not_voided, get_purchase, live_observations
 from app.services.units import build_context
 from app.units import CanonicalQty, convert
@@ -241,16 +243,17 @@ async def implied_unit_price(
     return pricebook.unit_price(price, result.qty)
 
 
-async def recent_median_unit_price(db: AsyncSession, product_id: uuid.UUID) -> Decimal | None:
+async def recent_median_unit_price(
+    db: AsyncSession, product_id: uuid.UUID, before: datetime | None = None
+) -> Decimal | None:
+    # As of a time (offer_replay): what was recorded by then and not yet voided.
+    source = "price_current" if before is None else PRICES_AT
     rows = await db.execute(
         text(
-            """
-            SELECT norm_unit_price FROM price_current
-            WHERE product_id = :pid AND norm_status = 'ok'
-            ORDER BY observed_at DESC LIMIT 5
-            """
+            f"SELECT norm_unit_price FROM {source} WHERE product_id = :pid AND norm_status = 'ok'"  # noqa: S608
+            " ORDER BY observed_at DESC LIMIT 5"
         ),
-        {"pid": product_id},
+        {"pid": product_id} | ({} if before is None else {"before": before}),
     )
     prices = [Decimal(str(r[0])) for r in rows if r[0] is not None]
     return statistics.median(prices) if prices else None
@@ -271,7 +274,9 @@ async def is_price_outlier(
 # --- aliases ----------------------------------------------------------------
 
 
-async def fuzzy_aliases(db: AsyncSession, vendor_id: uuid.UUID, norm: str) -> list[dict[str, Any]]:
+async def fuzzy_aliases(
+    db: AsyncSession, vendor_id: uuid.UUID, norm: str, before: datetime | None = None
+) -> list[dict[str, Any]]:
     rows = await db.execute(
         text(
             """
@@ -280,10 +285,16 @@ async def fuzzy_aliases(db: AsyncSession, vendor_id: uuid.UUID, norm: str) -> li
             FROM receipt_alias
             WHERE vendor_id = :v AND raw_text_norm <> :t
               AND similarity(raw_text_norm, :t) >= :thr
+              AND (CAST(:before AS timestamptz) IS NULL OR created_at < :before)
             ORDER BY score DESC LIMIT 3
             """
         ),
-        {"v": vendor_id, "t": norm, "thr": get_settings().alias_fuzzy_threshold},
+        {
+            "v": vendor_id,
+            "t": norm,
+            "thr": get_settings().alias_fuzzy_threshold,
+            "before": before,
+        },
     )
     return [
         {
@@ -302,19 +313,25 @@ async def fuzzy_aliases(db: AsyncSession, vendor_id: uuid.UUID, norm: str) -> li
 
 
 async def _shortlist(
-    db: AsyncSession, line: PurchaseLine | None, norm: str, vendor_id: uuid.UUID | None = None
+    db: AsyncSession,
+    line: PurchaseLine | None,
+    norm: str,
+    vendor_id: uuid.UUID | None = None,
+    before: datetime | None = None,
 ) -> list[dict[str, Any]]:
-    hits = await search_products(db, norm, get_settings().llm_shortlist_size)
+    """``before`` reads the catalog and prices as they stood then (``offer_replay``)."""
+    size = get_settings().llm_shortlist_size
+    hits = await search_products(db, norm, size if before is None else size * 10)
     out: list[dict[str, Any]] = []
     factor = get_settings().price_plausibility_factor
-    for hit in hits:
-        product = await db.get(Product, hit.id)
-        if product is None:
-            continue
+    found = [(h, p) for h in hits if (p := await db.get(Product, h.id)) is not None]
+    # Cut to size before the price check, as the search itself does.
+    had = [(h, p) for h, p in found if before is None or p.created_at < before]
+    for hit, product in had[:size]:
         # Narrow by price plausibility where history exists, for a line with a price.
         median = None
         if line is not None and line.line_total is not None:
-            median = await recent_median_unit_price(db, product.id)
+            median = await recent_median_unit_price(db, product.id, before)
         if median and line is not None and line.line_total is not None:
             implied = await implied_unit_price(db, product, line.qty, line.unit, line.line_total)
             if implied is not None and implied > 0:
@@ -396,6 +413,7 @@ async def shortlist_suggestions(
     *,
     line: PurchaseLine | None = None,
     use_model: bool = True,
+    before: datetime | None = None,
 ) -> list[dict[str, Any]]:
     """The ladder's last rungs for a name: the model's pick from a shortlist, else
     the shortlist's best hits as similar names. Never resolves on its own.
@@ -404,7 +422,7 @@ async def shortlist_suggestions(
     shortlist by price plausibility, a bare name doesn't.
     """
     suggestions: list[dict[str, Any]] = []
-    shortlist = await _shortlist(db, line, norm, vendor_id)
+    shortlist = await _shortlist(db, line, norm, vendor_id, before)
     record["shortlist"] = [c["id"] for c in shortlist]
     if shortlist and use_model and _ranker is not None:
         try:
@@ -443,6 +461,39 @@ async def shortlist_suggestions(
     return suggestions
 
 
+async def take_alias(
+    db: AsyncSession, line: PurchaseLine, alias: ReceiptAlias, record: dict[str, Any]
+) -> bool:
+    """Rung 2: resolve the line as a person confirmed its exact wording. False when
+    nobody has confirmed it, and the line is untouched."""
+    if alias.confirmed_count < 1:
+        return False
+    alias.last_seen_at = datetime.now(UTC)
+    if alias.disposition in ("ignore", "supply"):  # never a product or a price
+        line.product_id = None
+        line.resolution = "ignored" if alias.disposition == "ignore" else "supply"
+        line.supply_category = alias.supply_category
+        line.resolved_by = None
+        line.suggestions = []
+        record["rung"] = "alias"
+        return True
+    product = await db.get(Product, alias.product_id)
+    if product is None:
+        return False
+    line.product_id = product.id
+    line.resolution = "alias"
+    line.resolved_by = None
+    line.resolution_confidence = Decimal("1")
+    flags = [f for f in line.flags if f != "price_outlier"]
+    if await is_price_outlier(db, product, line.qty, line.unit, line.line_total):
+        flags.append("price_outlier")
+    line.flags = flags
+    line.suggestions = []
+    record["rung"] = "alias"
+    record["price_outlier"] = "price_outlier" in flags
+    return True
+
+
 async def resolve_line(db: AsyncSession, purchase: Purchase, line: PurchaseLine) -> dict[str, Any]:
     """Run the ladder for one item line. Mutates the line; does not commit."""
     vendor_id = purchase.vendor_location.vendor_id if purchase.vendor_location else None
@@ -475,31 +526,9 @@ async def resolve_line(db: AsyncSession, purchase: Purchase, line: PurchaseLine)
             )
         ).scalar_one_or_none()
         if alias is not None:
-            if alias.confirmed_count >= 1:
-                alias.last_seen_at = datetime.now(UTC)
-                if alias.disposition in ("ignore", "supply"):  # never a product or a price
-                    line.product_id = None
-                    line.resolution = "ignored" if alias.disposition == "ignore" else "supply"
-                    line.supply_category = alias.supply_category
-                    line.resolved_by = None
-                    line.suggestions = []
-                    record["rung"] = "alias"
-                    return record
-                product = await db.get(Product, alias.product_id)
-                if product is not None:
-                    line.product_id = product.id
-                    line.resolution = "alias"
-                    line.resolved_by = None
-                    line.resolution_confidence = Decimal("1")
-                    flags = [f for f in line.flags if f != "price_outlier"]
-                    if await is_price_outlier(db, product, line.qty, line.unit, line.line_total):
-                        flags.append("price_outlier")
-                    line.flags = flags
-                    line.suggestions = []
-                    record["rung"] = "alias"
-                    record["price_outlier"] = "price_outlier" in flags
-                    return record
-            else:
+            if await take_alias(db, line, alias, record):
+                return record
+            if alias.confirmed_count < 1:
                 suggestions.append(
                     {
                         "kind": "alias_unconfirmed",
@@ -599,7 +628,7 @@ async def decide_line(
     line.resolved_by = user.id
     line.resolution_confidence = None
     line.suggestions = []
-    line.flags = [f for f in line.flags if f != "price_outlier"]
+    line.flags = [f for f in line.flags if f not in ("price_outlier", LEFT_WAITING)]
     if purchase.vendor_location is not None:
         norm = line.raw_text_norm or normalize_receipt_text(line.raw_text or "")
         line.raw_text_norm = norm
@@ -755,5 +784,6 @@ __all__ = [
     "resolve_line",
     "resolve_purchase",
     "set_ranker",
+    "take_alias",
     "upsert_alias",
 ]

@@ -156,6 +156,10 @@ async def reopen(ingredient_id: uuid.UUID, db: DbSession, _: CurrentUser) -> Ing
     return await catalog.get_ingredient(db, ingredient_id)
 
 
+# What a review group carries for the services, not for the page.
+_INTERNAL = frozenset({"reconcile_state", "held"})
+
+
 @router.get("/usda/review", response_model=UsdaReviewOut)
 async def usda_review_list(db: DbSession, _: CurrentUser) -> UsdaReviewOut:
     """Linked ingredients with USDA densities or measures to review (03, 1G; DV2)."""
@@ -164,7 +168,7 @@ async def usda_review_list(db: DbSession, _: CurrentUser) -> UsdaReviewOut:
         loaded=found.loaded,
         release_date=found.release_date,
         groups=[
-            UsdaReviewGroupOut(**{k: v for k, v in asdict(g).items() if k != "reconcile_state"})
+            UsdaReviewGroupOut(**{k: v for k, v in asdict(g).items() if k not in _INTERNAL})
             for g in found.groups
         ],
     )

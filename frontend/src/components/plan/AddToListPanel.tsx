@@ -2,18 +2,18 @@ import { useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import { errorMessage } from "../../api/client";
 import { servingsText, type Recipe } from "../../api/recipes";
-import { useAddFromRecipe, useAddItem } from "../../api/shoppingList";
+import { useAddFromRecipe, useAddItem, type ItemKind } from "../../api/shoppingList";
 import { useCurrentKitchen, type CurrentKitchen } from "../../lib/kitchen";
 import { useNotice } from "../Notice";
 import { Alert, Button, Card, Field, focusRing, sectionHeading } from "../ui";
-import { fromRecipeSentence } from "./AddFromRecipeDrawer";
 import { AmountRows, type AmountRow } from "./AmountRows";
 import { amountsInput, halfFilledAmount, positiveAmount } from "./amounts";
+import { fromRecipeSentence, unmappedLines } from "./fromRecipe";
 import { ItemFlags } from "./ItemFlags";
 import { KitchenTag } from "./KitchenTag";
 
 /**
- * "Add to list" on an ingredient's and a recipe's page (10, Plan; UI-8.4):
+ * "Add to list" on an ingredient's, a product's and a recipe's page (10, Plan; UI-8.4):
  * small inline panels under the header that name the current kitchen, so a
  * person at the wrong kitchen sees it before adding, confirmed through the
  * Notice "Added … to the {kitchen} list · Open list".
@@ -40,11 +40,14 @@ function KitchenLine({ kitchen }: { kitchen: CurrentKitchen }) {
   );
 }
 
-export function AddIngredientToListPanel({
-  ingredient,
+/** An ingredient (any product of it will do) or one product, by the page it is added from. */
+export function AddItemToListPanel({
+  kind,
+  target,
   onClose,
 }: {
-  ingredient: { id: string; name: string };
+  kind: ItemKind;
+  target: { id: string; name: string };
   onClose: () => void;
 }) {
   const kitchen = useCurrentKitchen();
@@ -54,7 +57,7 @@ export function AddIngredientToListPanel({
   const [deferrable, setDeferrable] = useState(false);
   const [minQuality, setMinQuality] = useState("");
   const [invalid, setInvalid] = useState<string | null>(null);
-  const formId = `add-${ingredient.id}-to-list`;
+  const formId = `add-${target.id}-to-list`;
   const name = kitchen.current?.name ?? "kitchen";
 
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
@@ -69,19 +72,19 @@ export function AddIngredientToListPanel({
     add.mutate(
       {
         home_base_id: kitchen.currentId,
-        kind: "ingredient",
-        ingredient_id: ingredient.id,
+        kind,
+        ...(kind === "ingredient" ? { ingredient_id: target.id } : { product_id: target.id }),
         amounts: amountsInput(amounts),
         deferrable,
         ...(minQuality ? { min_quality: Number(minQuality) } : {}),
-        added_from: "ingredient",
+        added_from: kind === "ingredient" ? "ingredient" : "manual",
       },
       {
         onSuccess: () => {
           onClose();
           notice.show({
             tone: "success",
-            message: `Added ${ingredient.name} to the ${name} list.`,
+            message: `Added ${target.name} to the ${name} list.`,
             action: { label: "Open list", to: "/plan/list" },
             focusAction: true,
           });
@@ -92,7 +95,7 @@ export function AddIngredientToListPanel({
 
   return (
     <Card>
-      <h2 className={`${sectionHeading} mb-3`}>Add {ingredient.name} to the list</h2>
+      <h2 className={`${sectionHeading} mb-3`}>Add {target.name} to the list</h2>
       <form
         id={formId}
         onSubmit={onSubmit}
@@ -109,7 +112,7 @@ export function AddIngredientToListPanel({
         />
         <ItemFlags
           idPrefix={formId}
-          kind="ingredient"
+          kind={kind}
           deferrable={deferrable}
           minQuality={minQuality}
           onDeferrable={setDeferrable}
@@ -169,9 +172,9 @@ export function AddRecipeToListPanel({
           onClose();
           notice.show({
             tone: "success",
-            message: `${fromRecipeSentence(out, recipe.title).replace(/\.$/, "")} to the ${name} list.`,
+            message: fromRecipeSentence(out, recipe.title, name),
             action:
-              out.skipped.length > 0
+              unmappedLines(out) > 0
                 ? { label: "Resolve them", to: "/cook/recipes/resolve" }
                 : { label: "Open list", to: "/plan/list" },
             focusAction: true,

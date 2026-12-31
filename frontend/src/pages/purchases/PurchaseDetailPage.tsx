@@ -31,6 +31,7 @@ import {
 } from "../../components/purchases/RemovePurchase";
 import { RereadLines } from "../../components/purchases/RereadLines";
 import { ReviewPurchase } from "../../components/purchases/ReviewPurchase";
+import { SameReceiptWarning } from "../../components/purchases/SameReceiptWarning";
 import {
   Alert,
   alertTones,
@@ -149,6 +150,7 @@ export function PurchaseDetailPage() {
             </Link>
           </div>
         </PageHeader>
+        <SameReceiptWarning key={p.id} purchaseId={p.id} />
         <ReviewPurchase purchase={p} />
         <RemovePurchase purchase={p} onRemoved={onRemoved} />
       </>
@@ -416,11 +418,13 @@ function LineRow({
       </td>
       <td className="py-2 pr-3">
         <span className="flex flex-wrap gap-1">
-          {line.flags.map((f) => (
-            <Badge key={f} tone="warn">
-              {f.replaceAll("_", " ")}
-            </Badge>
-          ))}
+          {line.flags
+            .filter((f) => f !== "left_waiting")
+            .map((f) => (
+              <Badge key={f} tone="warn">
+                {f.replaceAll("_", " ")}
+              </Badge>
+            ))}
         </span>
       </td>
       <td className="py-2">

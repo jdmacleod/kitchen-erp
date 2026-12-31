@@ -176,7 +176,10 @@ layer; storage stays metric.
 **From a recipe.** `POST /plan/list/items/from-recipe {home_base_id, recipe_id,
 scale}` adds the recipe's non-negligible lines, scaled. A pinned line adds a
 product item for the pinned product; any other resolved line adds an ingredient
-item with `added_from = recipe`. Quantities aggregate with `convert` in the
+item with `added_from = recipe`, and an alternative its note names joins the
+item's note with the scaled amount it may replace, "or fern milk for 0.5 cup",
+since the item may hold other lines' amounts; one written with its own amount
+says how many times it is needed, "or 1 tsp dried fern ×2" (#434; `07`, 3D). Quantities aggregate with `convert` in the
 ingredient's context: a quantity that converts merges into the one canonical
 amount row of an existing item for the same ingredient; a `ConversionFailure`
 keeps the quantity as its own (amount, unit) row, as `06` settled, unless its
@@ -189,6 +192,26 @@ to the resolve page. A second add of a recipe that still has unchecked items on
 the open list changes nothing and says so (`already_on_list`), unless the call
 sends `replace: true`, which removes that recipe's unchecked items first and
 adds the lines again at the new scale (package 1, 2026-10-12).
+
+**Recipes a recipe refers to (amendment, 2026-12-30, #604).** A reference line
+(`@./basics/simple-syrup{1%fl oz}`; `07`, 3B) adds the ingredients of the recipe
+it names, and of any that recipe refers to, at the share of a batch the line
+uses: the share costing takes (`07`, 3D), a range at its high. A whole batch is
+never assumed. The items belong to the recipe that was added, so Replace takes
+them too, and each recipe's own pins apply to its own lines. When the share
+can't be worked out, nothing is added for that line and `skipped` says why:
+`no_recipe`, `recipe_unreadable`, `cycle`, `no_quantity`, `no_yield`,
+`bad_yield` or `yield_unit`. The Notice names each such recipe with its reason;
+"Resolve them" shows only for unmapped lines.
+
+**Things you make, written by name (amendment, 2026-12-30, #606).** A line on an
+ingredient whose "made by" recipe is set (`07`, 3D, route b) adds that recipe's
+ingredients the same way, when the household has no active product of the
+ingredient or of a kind of it. With such a product, or a pin on the line, the
+ingredient is listed as before, because it may be bought. The ingredient's
+density and measures may convert the share. When the share can't be worked out,
+or the recipes lead back to one being followed, the ingredient is listed by name
+and nothing is reported as skipped.
 
 **The switcher and the tag.** The sidebar footer in `components/Nav.tsx` gains
 the current kitchen above the user line, a neutral chip with a menu of the
@@ -306,7 +329,11 @@ can fill is `unsourceable`. Packs round up through `_pack_canonical_qty` and
 size, cost is quantity times unit price with `packs` null; a price older than
 `stale_after_days` is used and marked `price_stale`. An item with no amount
 buys one pack; with neither an amount nor a pack size it is `cant_convert`
-(Phase 4 build, 2026-10-13). As built, the query runs
+(Phase 4 build, 2026-10-13). At a store where none of the ingredient's own
+products can fill the item, its kinds' products can: a bourbon, for whiskey
+(`07`, 3D; #525, 2026-12-29). A store that has one of its own never offers a
+kind instead, however cheap, though the planner still weighs that store against
+others where only a kind is sold. As built, the query runs
 over `offer_applicable` with the committed-purchase restriction and
 `DISTINCT ON (product_id, applies_to_location_id)`, not over `ingredient_offer`,
 which is the latest row per (product, location) without that restriction

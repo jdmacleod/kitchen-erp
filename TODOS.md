@@ -17,18 +17,6 @@ source is named so it can be traced back.
 **Priority:** P3
 **Depends on:** Phase 6 approval, or a decision to do it in the web app first
 
-### Flag a second photo of the same receipt
-
-**What:** After a receipt is read, flag it in review when a committed or draft purchase at the same location has the same date and total ("possible duplicate"), with Remove one step away.
-
-**Why:** Byte-identical re-uploads are already caught by the upload's sha256 lookup, but a second photo of the same paper receipt is read again, and committing both would double-count every price.
-
-**Context:** Deferred from #74 by the eng review on 2026-09-28 (D2). The exact-file case is handled in `services/ingest.py` (the sha256 lookup before writing). Removing a purchase (#74) is the manual fix until this exists. The match rule must tolerate two real trips on one day at one store, so it should flag, not block.
-
-**Effort:** M (human) / S (CC)
-**Priority:** P3
-**Depends on:** #74 (Remove purchase)
-
 ### Read long receipts in overlapping slices
 
 **What:** Slice tall receipt images into overlapping bands, read each with the vision model, and drop duplicate rows only inside the overlap bands.
@@ -76,18 +64,6 @@ Design: `docs/designs/vision-receipt-reading.md`.
 
 ## Receipts
 
-### Offer to remember a barcode printed in a receipt line
-
-**What:** When an identified receipt line carries a valid GTIN and the chosen product has no `gtin` identifier, offer "Remember barcode" beside the code offer, and prefill the barcode in naming mode and "Create product" from the line.
-
-**Why:** Some tills print the product barcode inside each item's text. `receipt_codes.read` finds it, but the offer covers only vendor-positioned codes, so the barcode is read and then dropped, and the next receipt or shelf scan with that barcode finds nothing.
-
-**Context:** Issue #456. Deferred by the open-issues review (2026-11-17): seen on one first receipt from one vendor. Needs a ruling on whether a GTIN read from receipt text is ever recorded without a click; spec 04 2K and criterion 72 say nothing is, and the proposal keeps that. Start from `code_offers` (`LineCodes.offer`) in `services/resolution.py` and the 2I naming path. A GTIN another product holds stays `409 identifier_taken`.
-
-**Effort:** S (human) / S (CC)
-**Priority:** P3
-**Depends on:** A second vendor whose till prints barcodes in line text, and the ruling
-
 ### Longer item codes for weighed items at counters that share one
 
 **What:** Let a vendor's `rw_layout` take a longer item code, or mark the counters whose items share a code.
@@ -116,21 +92,17 @@ Design: `docs/designs/vision-receipt-reading.md`.
 
 ## Ingredients
 
-### Ingredient hierarchy and substitution
+### Deeper ingredient hierarchy
 
-**What:** Add parent ingredients (cheese → parmesan → Parmigiano-Reggiano) and decide whether a product satisfies an ingredient through its parents.
+**What:** More than one level of kinds (cheese → parmesan → Parmigiano-Reggiano).
 
-**Why:** Recipes name ingredients at different levels ("cheese", "parmesan"), and substitution and cost rollups want the chain.
+**Why:** Recipes name ingredients at different levels, and one level covers only two of them.
 
-**Context:** Deferred by the ingredient-vocabulary CEO review on 2026-09-30 (board card VC6). Doc 12 rule 6 proposed it, but satisfying through parents changes what price comparison (`ingredient_offer`) and costing mean. Sub-phase 1G ships flat ingredients, and a `parent_id` can be added later without reshaping anything. The Phase 3 review (2026-10-09) kept ingredients flat for costing: a product fulfils a recipe line only when its ingredient, after `merged_into`, is the line's. Issue #525 (2026-11-16) brought the first recipe case: a generic spirit line lost its only price once its bottles were filed under a style. The open-issues review (2026-11-17) kept `parent_id` deferred: the measured harm was one line, which a pin covers, and the cleanup check that offers to move a product to a more specific standard entry ships on its own. When this is built, parent fulfilment must cover `ingredient_offer` (Compare and the trip planner) as well as costing, and `recipe_cost_triggers` must carry a child's price change to recipes with a parent line.
+**Context:** One level shipped on 2026-12-29 (#525; `docs/spec/07`, "Lines costed from a kind of the ingredient"): `ingredient.parent_id`, with a line priced by its own products first and then its kinds'. A second level would need a rule for which level comes first, and a recursive read in `recipe_cost_lines` and `recipe_cost_triggers`. Tidy the catalog's `product_move` check stays: it files a bottle under its kind, which a line naming the kind needs, and the link then keeps the general line priced.
 
-When it lands, retire Tidy the catalog's `product_move` check (`services/cleanup_moves.py`, `catalog/specificity.py`, Wave 2), which stands in for it by moving products to the more specific ingredient.
-
-A second measured case came on 2026-11-19 (#525 comment): one accepted product move emptied a generic ingredient and left its lines unpriced, which no pin can cover. The Depends-on below is met; the wave that builds `parent_id` is still to be planned.
-
-**Effort:** L (human) / M (CC)
-**Priority:** P2
-**Depends on:** Met 2026-11-19 (#525): a second measured recipe line that a pin can't cover
+**Effort:** M (human) / S (CC)
+**Priority:** P3
+**Depends on:** A recipe line that two levels would price and one can't
 
 ### USDA attribute names and FoodOn identifiers for the usda tier
 
@@ -157,18 +129,6 @@ A second measured case came on 2026-11-19 (#525 comment): one accepted product m
 **Effort:** S (human) / S (CC)
 **Priority:** P3
 **Depends on:** A recipe reference to a recipe counted in pieces
-
-### Shopping lists expand recipe references
-
-**What:** Adding a cocktail to a list also adds its syrup's ingredients, scaled by the share of a batch it uses.
-
-**Why:** A recipe reference is skipped as "make <title>" today (#526), so the sugar for the syrup isn't on the list.
-
-**Context:** `shopping_lists.add_recipe` skips `recipe` lines with reason `recipe`. Expansion needs the same scaling as costing (`recipe_cost_sources`), a choice between a whole batch and the share, and a guard against cycles (the link graph has one).
-
-**Effort:** M (human) / S (CC)
-**Priority:** P3
-**Depends on:** Phase 4 shopping-list work picking it up
 
 ### Route (b) opt-out and whole-batch charging
 
@@ -205,30 +165,6 @@ A second measured case came on 2026-11-19 (#525 comment): one accepted product m
 **Effort:** M (human) / S (CC)
 **Priority:** P3
 **Depends on:** A design for ingredient-level photos and their attribution
-
-### A cost report by folder or tag
-
-**What:** `kerp recipes cost-report`: the priced, posted and unpriced line counts of every recipe, by folder or tag, in a stable text format.
-
-**Why:** Re-measuring costing after a change (Wave 2's cocktail set: `lines_priced + lines_posted` up, nothing priced lost) took a one-off script.
-
-**Context:** Proposed as E3 in the Wave 2 (Costing A) review on 2026-11-18 and deferred as outside its blast radius: the recipes list's completeness filter and one SQL count cover the re-measure, and a read-only scratch script did it for Wave 2.
-
-**Effort:** S (human) / S (CC)
-**Priority:** P3
-**Depends on:** Nothing
-
-### "Bottles to price" in Needs you
-
-**What:** An inbox row naming the products whose posted prices cost the most recipe lines, so a person knows which bottles to price next.
-
-**Why:** Once posted prices are a recipe's last resort (#523), each recipe's cost table names its posted lines, but nothing says which one receipt or shelf price would firm up the most recipes.
-
-**Context:** Proposed as V10 in the Wave 2 (Costing A) review on 2026-11-18 and deferred as outside its blast radius. The data is in place: `recipe_cost_line.status = 'posted'` with its product.
-
-**Effort:** S (human) / S (CC)
-**Priority:** P3
-**Depends on:** Wave 2 (#523) deployed
 
 ## Plan
 

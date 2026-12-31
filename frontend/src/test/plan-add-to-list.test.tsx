@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import type { CostBasis } from "../api/recipeCosts";
-import { flour, flourId, flourProduct, units } from "./catalog-fixtures";
+import { flour, flourId, flourProduct, flourProductId, units } from "./catalog-fixtures";
 import {
   adminUser,
   jsonResponse,
@@ -113,6 +113,57 @@ describe("Add to list on the ingredient hub (UI-8.4)", () => {
   });
 });
 
+describe("Add to list on the product page (UI-8.4)", () => {
+  const mountProduct = (routes: Record<string, RouteHandler> = {}) => {
+    const calls = mockApi({
+      ...planRoutes,
+      [`GET /products/${flourProductId}`]: () => jsonResponse(200, flourProduct),
+      ...routes,
+    });
+    renderApp(`/catalog/products/${flourProductId}`);
+    return calls;
+  };
+
+  it("adds that product, with no minimum quality to ask, and confirms through the Notice", async () => {
+    const user = userEvent.setup();
+    const calls = mountProduct({
+      "POST /plan/list/items": () => jsonResponse(201, chickpeas),
+    });
+    const main = await screen.findByRole("main");
+    await user.click(await within(main).findByRole("button", { name: "Add to list" }));
+    const panel = within(main).getByRole("form", { name: "Add to list" });
+    expect(panel).toHaveTextContent("Adding to the Kitchen: Harbour flat list.");
+    expect(within(panel).queryByLabelText("Minimum quality")).not.toBeInTheDocument();
+    await user.click(within(panel).getByRole("button", { name: "Add" }));
+
+    const post = await waitFor(() => {
+      const found = calls.find((c) => c.method === "POST" && c.path === "/plan/list/items");
+      expect(found).toBeDefined();
+      return found;
+    });
+    expect(post?.body).toEqual({
+      home_base_id: kitchenId,
+      kind: "product",
+      product_id: flourProductId,
+      amounts: [],
+      deferrable: false,
+      added_from: "manual",
+    });
+    const notice = await screen.findByTestId("notice");
+    expect(notice).toHaveTextContent(/Added .*All-Purpose Flour to the Harbour flat list\./);
+    expect(within(notice).getByRole("link", { name: "Open list" })).toHaveFocus();
+  });
+
+  it("is not offered for an inactive product", async () => {
+    mountProduct({
+      [`GET /products/${flourProductId}`]: () =>
+        jsonResponse(200, { ...flourProduct, active: false }),
+    });
+    await screen.findByRole("button", { name: /Activate|More actions/ });
+    expect(screen.queryByRole("button", { name: "Add to list" })).not.toBeInTheDocument();
+  });
+});
+
 describe("Add to list on the recipe page (UI-8.4, UI-8.5)", () => {
   it("adds the recipe at the typed scale and reports added, merged and skipped counts", async () => {
     const user = userEvent.setup();
@@ -122,7 +173,14 @@ describe("Add to list on the recipe page (UI-8.4, UI-8.5)", () => {
           list: list(),
           added: 3,
           merged: 1,
-          skipped: [],
+          skipped: [
+            {
+              raw_name: "marsh-syrup",
+              reason: "recipe",
+              recipe_title: "Marsh syrup",
+              problem: "no_yield",
+            },
+          ],
           already_on_list: false,
           existing_items: 0,
         }),
@@ -149,7 +207,8 @@ describe("Add to list on the recipe page (UI-8.4, UI-8.5)", () => {
     });
     const notice = await screen.findByTestId("notice");
     expect(notice).toHaveTextContent(
-      "Added 3 items from Barley moon stew. 1 merged into an item already on the list to the Harbour flat list.",
+      "Added 3 items from Barley moon stew to the Harbour flat list. 1 merged into an item already on the list. " +
+        "Nothing was added for Marsh syrup: its recipe doesn't say how much it makes.",
     );
     expect(within(notice).getByRole("link", { name: "Open list" })).toHaveAttribute(
       "href",

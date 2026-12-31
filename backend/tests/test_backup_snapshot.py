@@ -82,3 +82,15 @@ async def test_a_missing_file_the_database_refers_to_fails_the_backup(
             await backup(db, files / "out")
 
     assert not (files / "out" / "manifest.json").exists()
+
+
+async def test_a_file_tidied_away_during_the_copy(files: Path, admin_client, monkeypatch):
+    """The photo jobs delete an old file once its new path is committed. One that no
+    row refers to is skipped; one the snapshot refers to fails the backup."""
+    root = files / "receipts"
+    kept, gone = root / "kept.png", root / "stale.png"
+    kept.write_bytes(b"one")
+    copied = backup_service._copy_tree([kept, gone], [kept], root, files / "out")
+    assert [entry["path"] for entry in copied] == ["kept.png"]
+    with pytest.raises(VerifyFailed, match=r"missing: stale\.png"):
+        backup_service._copy_tree([kept], [gone], root, files / "out")

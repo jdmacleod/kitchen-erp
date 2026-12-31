@@ -268,7 +268,7 @@ A Cooklang recipe reference, `@./basics/simple-syrup{1%fl oz}` (the spec's
 written and whose name is the path's base name (#526, rulings S1–S4,
 2026-11-17). The braceless form stays text. Its row has resolution `recipe` and
 no ingredient, so it never waits in the resolve queue, the vocabulary report
-leaves it out, and a shopping list skips it as made at home. After each scan
+leaves it out, and a shopping list adds the ingredients of the recipe it names (`17`, 4A). After each scan
 every reference is linked by path: the target is the written path relative to
 the referring file's directory, normalized, with `.cook` added, matched against
 a recipe that isn't missing. A path that leaves the recipes root names nothing.
@@ -303,12 +303,23 @@ and costing never see it. The recipe body carries it as a `reference` item
 pointing at its section and step, and the recipe page links its name there.
 A reference whose target doesn't come before it is a `ParseError` at the
 reference. So is a malformed `(…)`. `kerp recipes lint` suggests the `@&` form
-in two cases:
+in three cases:
 
 - an ingredient line names an earlier section;
 - an ingredient line repeats an earlier ingredient in a measure that doesn't
   convert and differs from the first one's (`@noodles{1%portion}` after
-  `@noodles{1%lb}`).
+  `@noodles{1%lb}`);
+- an ingredient line with no amount repeats one whose first line has an amount
+  (`@onion{}` after `@onion{1}`), which otherwise reads "Not costed". This one
+  is advice: a bare name can be meant, so `--strict` does not fail on it, and
+  names in `RECIPES_NEGLIGIBLE_NAMES` never get it (#434).
+
+An alias, `@lantern cider|cider{1%cup}`, is the ingredient "lantern cider" shown
+as "cider" in the step; the cost table and matching keep the ingredient's name.
+The recipe body carries the alias, and on each ingredient the hints lint prints
+(`written`, `why` and the `suggestion` to write), so the page shows them at the
+step they are about (#434). Recipes indexed before this keep their stored body
+until `kerp recipes rescan --reparse`.
 
 The library is validated against the Cooklang canonical test suite, vendored
 with its licence, and with property tests: parsing a rendered recipe reproduces
@@ -365,10 +376,21 @@ ingredient has it and offers "Use {ingredient}" or choosing again, so the
 collision is a choice rather than a silent overwrite. Confirming a name that an
 alias already resolves bumps `confirmed_count` and `last_seen_at` on that alias.
 
-**Hierarchy stays flat (Phase 3 review, 2026-10-09).** Ingredients have no
-parent in Phase 3. A product fulfils a line when `product.ingredient_id`, after
-following `merged_into`, is the line's ingredient; nothing is satisfied
-through a parent. TODOS.md keeps the hierarchy item.
+**Moving a name (#524, ruling of 2026-11-17).** A settled name can move to
+another ingredient without a merge. `GET /api/v1/recipes/resolve/move` says what
+would move (the lines, their recipes, the name's plurals and any pins) and
+`POST` to the same path moves it: the spelling goes to the chosen or newly created
+ingredient, every line with the name follows, a pin whose product isn't of the new
+ingredient is removed, and the recipes are recomputed, in one transaction. An
+ingredient's own name is refused (`own_name`), a name that is another
+ingredient's own moves only there (`alias_taken`), and a name that has moved since
+the person looked is refused (`name_moved`).
+
+**Hierarchy (Phase 3 review, 2026-10-09; amended 2026-12-29, #525).** A product
+fulfils a line when `product.ingredient_id`, after following `merged_into`, is the
+line's ingredient or a kind of it: a bourbon fulfils a line that says whiskey, and
+a whiskey never fulfils one that says bourbon. Phase 3 first shipped flat; "Lines
+costed from a kind of the ingredient" (3D) has the rule.
 
 **Merges repoint recipe rows (Phase 3 review, 2026-10-09).** A product merge
 repoints `recipe_pin.product_id` and `recipe_cost_line.product_id` to the
@@ -398,6 +420,8 @@ bridges keep theirs; there is no separate review-queue endpoint or page.
     with their recipes; one decision applies to all of them and writes one
     alias through `add_spelling`, and a name another ingredient has is refused
     with `alias_taken` rather than moved.
+15b. Moving a settled name shows its lines and recipes before it writes, then
+    takes every line with that name, in every recipe, to the new ingredient.
 15a. A name marked as not an ingredient is recorded in `recipe_name_ignore`,
     leaves the queue, and is not counted as unmapped on any recipe.
 16. Negligible lines are excluded from the queue and from completeness counts.
@@ -440,6 +464,10 @@ client that wants counted figures only reads `consumed_cost`, `basket_cost`
 and `per_serving`; the posted fields are separate. Costing runs in two passes:
 real prices first, then one posted query for the ingredients of the lines left
 unpriced.
+
+`GET /recipes/posted-prices` (#612) lists the products whose posted prices the
+current `latest` costs use, with the recipes using each, most recipes first, so a
+person can see which one receipt or shelf price would firm up the most.
 
 An unpriced line says why when a price is in sight: another product has a
 posted price (a pinned line, "Only {product} has a posted price; change the pin
@@ -489,6 +517,95 @@ Every trigger recomputes, with the recipes it reaches, every recipe that costs
 from one of them, transitively and children first. `COSTING_VERSION` 2 marks
 this.
 
+### Lines costed from a kind of the ingredient
+
+An ingredient can be a kind of another (#525, rulings of 2026-12-29):
+`ingredient.parent_id`, set by `PUT` and cleared by `DELETE
+/api/v1/ingredients/{id}/parent`. There is one level: an ingredient with a parent
+can't have kinds (`parent_is_kind`, `has_kinds`), and nothing is its own parent
+(`parent_itself`). Both have the same canonical unit (`parent_unit`); if one's unit
+changes later the link stays and prices nothing until the units agree again.
+
+- **Its own first, then its kinds.** A line takes the ingredient's own real price
+  (receipt or shelf) when it has any. With none, it takes its kinds' real prices,
+  then its own posted price, then its kinds' posted prices. Within each step the
+  page's basis picks among them all, whichever kind they are of, and "this week's
+  offers" follows the same order: a real price of its own comes before a kind's offer.
+- **Upwards only.** A line that names the kind never takes the parent's price or
+  another kind's.
+- What a line falls back to (a recipe that makes the ingredient, what it is made
+  from, an alternative) is tried only when neither it nor a kind has a price; those
+  sources are priced by this rule too.
+- A pin may name a product of a kind, and `GET /products` with `ingredient_id` and
+  `include_kinds` lists what can be pinned.
+- The line's `kind_used` names the kind that priced it.
+- A price change on a kind recomputes the recipes with a line on its parent, and so
+  does setting, changing or clearing the link.
+- An ingredient merge moves the loser's kinds to the survivor, or to the survivor's
+  parent when it is a kind itself; the survivor takes the loser's parent when it has
+  neither a parent nor kinds.
+
+Nothing is linked without a person: Tidy the catalog offers the pairs the standard
+list names (`03`, 1G). No `COSTING_VERSION` change marks this, since nothing has a
+parent until one is set. The trip planner and Compare follow the same rule at each
+store (`17`, 4B, Offers; `04`).
+
+### Lines costed from what the ingredient is made from
+
+A household buys limes and its recipes measure lime juice (#524, ruling of
+2026-11-17). The juice keeps its own ingredient and says what one of the fruit
+gives: `made_from_ingredient_id`, `made_from_qty` and `made_from_unit` on
+`ingredient` (1 lime gives 30 ml), a household estimate until
+`made_from_confirmed`. `PUT` and `DELETE /api/v1/ingredients/{id}/made-from` set
+and clear it. An amount that doesn't convert to the juice's canonical unit is
+refused (`made_from_unit`), as is an ingredient made from itself.
+
+A line on the juice left unpriced, with no real, posted or offer price and no
+recipe that makes it, costs from the fruit. Its canonical quantity over the yield
+is a count of the fruit (`app/units/derive.py`, which is passed the yield and stays
+pure), costed as that many of the fruit would be: a real or offer price, then a
+posted one, through the fruit's own weight for one when
+it is priced by weight. The basket buys whole ones, then whole packs of them, also when
+the fruit is sold loose with no pack size. The line shows the fruit's quantity and price, its
+`bridge_kind` is `made_from`, and it counts in `unconfirmed_share` until the yield
+and every bridge under it are confirmed. A pinned line keeps its product, a line
+that can't be converted keeps its failure, and the yield is one step: what the
+fruit is itself made from is never followed. An alternative in a note is tried
+only after this.
+
+A change to the fruit's prices, measures or density recomputes the recipes with a
+line on the juice. Merging the fruit into another ingredient carries what is made
+from it. Merging the juice carries its yield when the survivor has none and the yield
+converts to the survivor's unit; one that doesn't is dropped, and the merge and its
+preview name it (`made_from_dropped`). No `COSTING_VERSION` change marks this, since nothing is made from
+anything until a person says so.
+
+### Lines costed from an alternative
+
+A note that starts with "or" names alternatives: `@lantern cream{1/4%cup}(or
+fern milk)`, more of them parted by another "or", and any other remark set off
+by a semicolon ("chopped; or fern milk"). The file stays valid Cooklang (#434,
+ruling of 2026-11-17). The line is costed at its main ingredient. An alternative
+prices it only when the main one has no price at all: no real, posted or offer
+price, no recipe that makes it and nothing it is made from that has a price. A
+main ingredient that has a price but can't be converted keeps its failure, since
+the fix is the conversion; a pinned line keeps its product; and a line with no
+ingredient stays unmapped.
+
+An alternative's name is matched exactly, as a line's name is, and one that
+matches nothing is ignored, not queued. It takes the line's own quantity, with its
+own density, measures and yield; one written with its own amount ("or 1 tsp dried
+fern") is never costed, because the line's amount isn't its amount. The first
+written with a real price wins, then the first with a posted price, which marks
+the line `posted`. The cost line's `alternative` names it, and the line still
+resolves to its main ingredient everywhere else.
+
+Alternatives are read from the note at each costing and stored nowhere. A
+recompute that reaches the recipes with a line of an ingredient also reaches those
+that name it as an alternative, and settling a recipe name recomputes every recipe
+with an alternative; a spelling added on an ingredient's own page counts at the
+next such change. `COSTING_VERSION` 3 marks this.
+
 Costing is household-wide: every qualifying price counts, whichever kitchen's
 vendors recorded it (Phase 3 review, 2026-10-09, settling UI review T8 of
 2026-09-25). Phase 4 adds a per-kitchen filter with the kitchen switcher; until
@@ -501,8 +618,14 @@ reported as `unknown_measure`: the fix is the weight of one piece, not the
 product's pack size (amended 2026-11-04). An unconvertible line whose ingredient
 has a preferred USDA reference carries the one USDA offer that would convert it
 (`usda_offer`), taken through the USDA review's write path with
-`mark_reviewed: false`. Yield
-applies by the heuristic in `05`: count and named-measure quantities are
+`mark_reviewed: false`. USDA weighs a cup by how the food was cut ("cup,
+shredded", "cup, diced"). A line that says how, in its name or its note, is
+offered that measure, and once the ingredient holds it converts by it, ahead of
+its density; the line's word has to fit exactly one such measure, or nothing is
+chosen (#434). "Not shredded" rules that measure out, offered or held. An
+alternative in the note is measured by its own words, not the main ingredient's. A
+cup line that says nothing is offered a density, or the only cup there is, counting
+those the ingredient holds already. Yield applies by the heuristic in `05`: count and named-measure quantities are
 as-purchased; mass and volume quantities are edible portion and are grossed up
 by dividing by `yield_pct`; `yield_mode` overrides per line. `yield_pct` has
 been on `ingredient` since 1G; 3D gives it a field on the ingredient form that
@@ -543,9 +666,19 @@ lines back into unpriced ones and adds `lines_posted` to `lines_unpriced`, so
 every kept snapshot still adds up; after a downgrade, run `kerp
 recompute-costs` if the older figures are wanted at once.
 
-Deploy runbook for a costing change: run the read-only measuring script (ids
-and counts only) for a before dump, `make up`, then the script again, and post
-counts only on the issues.
+`kerp recipes cost-report [--by folder|tag|recipe]` (#610) counts the lines of
+the recipes by status, from the stored `latest` snapshots of their current
+content; it reads only. A recipe counts in every folder above it, as the list's
+folder filter does, or in each of its tags, and once in the total. Recipes with
+no cost for their current content are counted apart (`uncosted`). Missing files
+are left out, and a line below says how many. Costs from an earlier costing
+version are in the counts, and a line below says how many. The text holds no time and keeps its columns and order, so two runs
+compare with `diff`.
+
+Deploy runbook for a costing change: save `kerp recipes cost-report --by
+recipe`, `make up`, then run it again and compare: `priced + posted` should
+rise and no recipe should lose a priced line. Post only the total row on the
+issues; the other rows name the household's recipes.
 
 ### Acceptance criteria
 
@@ -578,6 +711,16 @@ counts only on the issues.
     the referrer incomplete; a cycle is `cycle` even with snapshots stored; a
     price change on the source's ingredient recomputes the source, then the
     referrer (#526).
+27c. A juice line with no price of its own costs from the fruit through the yield,
+    unconfirmed until the yield is; a price of the juice, posted included, wins;
+    the fruit's price change recomputes the juice's recipes (#524).
+27d. A cup of a shredded ingredient with no density is offered USDA's "cup,
+    shredded", not its "cup, diced"; with both held, each line converts by the
+    one it names, and a line that names neither stays unconverted (#434).
+27e. A line on a general ingredient with no real price of its own costs from its
+    kinds' real prices under the page's basis; a real price of its own wins, cheaper
+    or not; a line on the kind never takes the parent's price; a kind's price change
+    recomputes the parent's recipes (#525).
 
 ## 3E — Recipe screens
 
@@ -662,14 +805,13 @@ VS2 and VC6 entries carry that review's rulings.
   something reads FoodOn. The usda tier searches Foundation and SR Legacy
   foods only, as `kerp ingredients usda-candidates` does (Phase 3 build,
   2026-10-10).
-- **Hierarchy (VC6; Phase 3 review, 2026-10-09).** Deferred past Phase 3.
-  Ingredients stay flat; a product fulfils a line only when its ingredient,
-  after `merged_into`, is the line's ingredient. Parent ingredients (cheese →
-  parmesan → Parmigiano-Reggiano), and satisfying through parents, keep their
-  TODOS.md item and are decided when something needs them.
-- **Density choice (VS5).** Choosing one USDA density per ingredient, and
-  keeping portion descriptors such as "chopped" or "packed" so a recipe note
-  selects the matching conversion, waits for recipes that need it.
+- **Hierarchy (VC6; Phase 3 review, 2026-10-09).** Deferred past Phase 3, then
+  built in one level on 2026-12-29 (#525): "Lines costed from a kind of the
+  ingredient". Deeper chains (cheese → parmesan → Parmigiano-Reggiano) keep their
+  TODOS.md item.
+- **Density choice (VS5).** Choosing one USDA density per ingredient waits for
+  recipes that need it. A recipe's own word selecting the matching measure is
+  built (#434, 3D).
 - **Lint.** `kerp recipes lint [--strict]` reports ingredient names that are
   neither a name nor a spelling and suggests one; it is advisory unless
   `--strict`. An optional pre-commit hook for `cooklang-recipes` is documented,

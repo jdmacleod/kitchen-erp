@@ -13,6 +13,7 @@ is a person's job.
 A fourth command, ``rescan``, runs one scan of the configured mount now, as
 ``POST /api/v1/recipes/rescan`` does, for the operator who has just run
 ``make seed-examples`` and does not want to wait for the worker (package 10).
+A fifth, ``cost-report``, reads the stored costs and changes nothing (issue 610).
 """
 
 from __future__ import annotations
@@ -22,6 +23,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import typer
+
+from app.schemas.recipe_facets import GroupBy
 
 if TYPE_CHECKING:
     from app.services.recipe_vocabulary import CookFile
@@ -141,17 +144,24 @@ def lint(path: Path | None = PATH_OPTION, strict: bool = STRICT_OPTION) -> None:
 
 def _reference_hints(files: list[CookFile]) -> int:
     """Print each ingredient line that reads as an `@&` reference (issue 367), or
-    that names no ingredient before a `|`."""
+    that names no ingredient before a `|`. A bare repeat (issue 434) is printed as
+    advice but not counted: it may be meant, so `--strict` never fails on it."""
     from app.recipes.cooklang import Recipe
-    from app.recipes.cooklang.hints import alias_hints, reference_hints
+    from app.recipes.cooklang.hints import alias_hints, reference_hints, repeat_hints
+    from app.services.recipe_lookup import never_costed
 
+    skip = never_costed()
     count = 0
     for f in files:
         if not isinstance(f.parsed, Recipe):
             continue
-        for tag, found in (("refer", reference_hints), ("alias", alias_hints)):
-            for hint in found(f.parsed):
-                count += 1
+        for tag, found in (
+            ("refer", reference_hints(f.parsed)),
+            ("alias", alias_hints(f.parsed)),
+            ("repeat", repeat_hints(f.parsed, skip)),
+        ):
+            for hint in found:
+                count += tag != "repeat"
                 typer.echo(
                     f"{tag:<8} {f.rel}:{hint.line}  @{hint.written} {hint.why}: "
                     f"write {hint.suggestion}"
@@ -231,3 +241,28 @@ def rescan(reparse: bool = REPARSE_OPTION) -> None:
     for ref in out.missing_refs:
         where = ref.target or "outside the recipes directory"
         typer.echo(f"no recipe  {ref.referrer_path}: @{ref.ref_path} names {where}")
+
+
+BY_OPTION = typer.Option(
+    GroupBy.folder,
+    "--by",
+    help="One row for each folder (sub-folders included), each tag, or each recipe.",
+)
+
+
+@recipes_cli.command("cost-report")
+def cost_report_command(by: GroupBy = BY_OPTION) -> None:
+    """Count the priced, posted and unpriced lines of the recipes. Reads only.
+
+    The output is stable: save it before and after a change and compare with diff.
+    """
+    from app.core.db import dispose_engine, get_sessionmaker
+    from app.services import recipe_cost_report
+
+    async def _run():
+        async with get_sessionmaker()() as db:
+            report = await recipe_cost_report.cost_report(db, by)
+        await dispose_engine()
+        return report
+
+    typer.echo(recipe_cost_report.text(asyncio.run(_run())))

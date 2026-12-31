@@ -352,6 +352,7 @@ ingredients:
     perishability: fresh
     keep: {room: null, fridge: 5, freezer: null}
     unit: g
+    parent: spinach
     fdc: 1999632
   - key: bacon
     name: "bacon"
@@ -420,6 +421,14 @@ ingredients:
     keep: {room: 2, fridge: 2, freezer: 30}
     unit: g
     fdc: 173944
+  - key: banana-pepper
+    name: "banana pepper"
+    category: produce
+    perishability: fresh
+    keep: {room: null, fridge: 7, freezer: 180}
+    unit: g
+    fdc: 169394
+    note: "Fresh; pepperoncini are a jarred pickle."
   - key: barbecue-sauce
     name: "barbecue sauce"
     category: pantry
@@ -666,6 +675,14 @@ ingredients:
     unit: g
     fdc: 170390
     spellings: ["pak choi"]
+  - key: bolillo-rolls
+    name: "bolillo rolls"
+    category: bakery
+    perishability: fresh
+    keep: {room: 2, fridge: null, freezer: 90}
+    unit: each
+    spellings: ["bolillos"]
+    note: "USDA has no plain record for it; add a reference in review if one fits."
   - key: bologna
     name: "bologna"
     category: meat
@@ -704,6 +721,7 @@ ingredients:
     perishability: shelf_stable
     keep: {room: 365, fridge: null, freezer: null}
     unit: ml
+    parent: whiskey
     spellings: ["bourbon whiskey"]
     note: "USDA's one whiskey record is whiskey's, and no two entries share a reference."
   - key: brandy
@@ -720,6 +738,14 @@ ingredients:
     unit: g
     fdc: 171622
     spellings: ["brats"]
+  - key: brazil-nuts
+    name: "Brazil nuts"
+    proper_noun: true
+    category: pantry
+    perishability: shelf_months
+    keep: {room: 90, fridge: 270, freezer: 365}
+    unit: g
+    fdc: 170569
   - key: bread-flour
     name: "bread flour"
     category: pantry
@@ -772,6 +798,14 @@ ingredients:
     unit: g
     fdc: 170381
     spellings: ["rapini", "broccoli raab"]
+  - key: brown-mustard-seed
+    name: "brown mustard seed"
+    category: spices
+    perishability: shelf_stable
+    keep: {room: 730, fridge: null, freezer: null}
+    unit: g
+    spellings: ["black mustard seed"]
+    note: "Hotter than yellow mustard seed, which is its own entry. Black mustard seed is used the same way."
   - key: brown-rice
     name: "brown rice"
     category: pantry
@@ -1508,6 +1542,7 @@ ingredients:
     perishability: shelf_stable
     keep: {room: 365, fridge: null, freezer: null}
     unit: ml
+    parent: brandy
     note: "USDA has no plain record for it; brandy has no reference either."
   - key: cola
     name: "cola"
@@ -1761,8 +1796,17 @@ ingredients:
     perishability: fresh
     keep: {room: null, fridge: 2, freezer: 300}
     unit: g
+    parent: mushroom
     fdc: 168434
     spellings: ["cremini", "crimini mushrooms", "baby bella mushrooms"]
+  - key: crisp-rice-cereal
+    name: "crisp rice cereal"
+    category: pantry
+    perishability: shelf_months
+    keep: {room: 180, fridge: null, freezer: null}
+    unit: g
+    spellings: ["crispy rice cereal", "puffed rice cereal"]
+    note: "USDA's crisp rice records are branded cereals; add a reference in review if one fits."
   - key: crispbread
     name: "crispbread"
     category: pantry
@@ -1858,6 +1902,7 @@ ingredients:
     perishability: shelf_stable
     keep: {room: 365, fridge: null, freezer: null}
     unit: ml
+    parent: rum
     spellings: ["aged rum", "gold rum", "jamaican rum"]
     note: "USDA's one rum record is rum's, and no two entries share a reference."
   - key: dark-soy-sauce
@@ -1931,6 +1976,14 @@ ingredients:
     keep: {room: 365, fridge: null, freezer: null}
     unit: g
     fdc: 168558
+  - key: dill-seed
+    name: "dill seed"
+    category: spices
+    perishability: shelf_stable
+    keep: {room: 730, fridge: null, freezer: null}
+    unit: g
+    fdc: 170925
+    note: "Not dried dill, which is the leaf."
   - key: dinner-rolls
     name: "dinner rolls"
     category: bakery
@@ -2305,6 +2358,7 @@ ingredients:
     perishability: shelf_months
     keep: {room: 180, fridge: null, freezer: null}
     unit: ml
+    parent: olive-oil
     fdc: 748608
     spellings: ["evoo"]
   - key: falernum
@@ -2377,6 +2431,7 @@ ingredients:
     perishability: refrigerated
     keep: {room: 30, fridge: 7, freezer: null}
     unit: g
+    parent: potato
     spellings: ["fingerlings"]
     note: "USDA has no plain record for it; add a reference in review if one fits."
   - key: fish-balls
@@ -2470,6 +2525,15 @@ ingredients:
     unit: g
     fdc: 172675
     spellings: ["baguette", "sourdough bread"]
+  - key: fresh-coconut
+    name: "fresh coconut"
+    category: produce
+    perishability: refrigerated
+    keep: {room: null, fridge: 7, freezer: 180}
+    unit: g
+    fdc: 170169
+    spellings: ["grated coconut", "frozen grated coconut"]
+    note: "The raw flesh, fresh or frozen. Shredded coconut is the dried entry."
   - key: fresh-dill
     name: "fresh dill"
     category: produce
@@ -2818,6 +2882,13 @@ ingredients:
     unit: ml
     spellings: ["light treacle"]
     note: "USDA has no plain record for it; add a reference in review if one fits."
+  - key: goose-fat
+    name: "goose fat"
+    category: pantry
+    perishability: refrigerated
+    keep: {room: null, fridge: 180, freezer: 365}
+    unit: g
+    fdc: 173572
   - key: gouda
     name: "gouda"
     category: dairy
@@ -2985,6 +3056,14 @@ ingredients:
     unit: g
     spellings: ["dried green peppercorns"]
     note: "USDA has no plain record for it; add a reference in review if one fits."
+  - key: green-tomato
+    name: "green tomato"
+    category: produce
+    perishability: fresh
+    keep: {room: 7, fridge: 14, freezer: 60}
+    unit: g
+    fdc: 170456
+    note: "An unripe tomato, not tomatillo."
   - key: grenadine
     name: "grenadine"
     category: pantry
@@ -3207,6 +3286,13 @@ ingredients:
     keep: {room: null, fridge: 3, freezer: 120}
     unit: g
     note: "USDA has no plain record for it; add a reference in review if one fits."
+  - key: hard-cider
+    name: "hard cider"
+    category: beverages
+    perishability: shelf_stable
+    keep: {room: 180, fridge: null, freezer: null}
+    unit: ml
+    note: "Alcoholic; apple cider is the soft drink. USDA has no plain record for it; add a reference in review if one fits."
   - key: harissa
     name: "harissa"
     category: pantry
@@ -3390,6 +3476,7 @@ ingredients:
     perishability: shelf_stable
     keep: {room: 365, fridge: null, freezer: null}
     unit: ml
+    parent: whiskey
     spellings: ["peated scotch", "islay whisky"]
     note: "USDA's one whiskey record is whiskey's, and no two entries share a reference."
   - key: italian-bread
@@ -3439,6 +3526,14 @@ ingredients:
     unit: g
     fdc: 169641
     spellings: ["preserves"]
+  - key: jelly
+    name: "jelly"
+    category: pantry
+    perishability: shelf_stable
+    keep: {room: 365, fridge: null, freezer: null}
+    unit: g
+    fdc: 169642
+    note: "The flavour is a recipe note, as on jam."
   - key: jicama
     name: "jicama"
     category: produce
@@ -3740,6 +3835,13 @@ ingredients:
     keep: {room: null, fridge: 3, freezer: 90}
     unit: ml
     fdc: 168156
+  - key: limoncello
+    name: "limoncello"
+    category: beverages
+    perishability: shelf_stable
+    keep: {room: 365, fridge: null, freezer: null}
+    unit: ml
+    note: "USDA has no plain record for it; add a reference in review if one fits."
   - key: liverwurst
     name: "liverwurst"
     category: meat
@@ -3748,6 +3850,13 @@ ingredients:
     unit: g
     fdc: 173870
     spellings: ["braunschweiger", "liver sausage"]
+  - key: lo-mein-noodles
+    name: "lo mein noodles"
+    category: pantry
+    perishability: refrigerated
+    keep: {room: null, fridge: 7, freezer: 60}
+    unit: g
+    note: "Fresh wheat and egg noodles. USDA has no plain record for it; add a reference in review if one fits."
   - key: lobster
     name: "lobster"
     category: seafood
@@ -4090,6 +4199,14 @@ ingredients:
     unit: g
     spellings: ["neufchatel cheese"]
     note: "USDA has no plain record for it; add a reference in review if one fits."
+  - key: new-potatoes
+    name: "new potatoes"
+    category: produce
+    perishability: refrigerated
+    keep: {room: 14, fridge: 7, freezer: null}
+    unit: g
+    parent: potato
+    note: "USDA has no plain record for it; add a reference in review if one fits."
   - key: non-diastatic-malt-powder
     name: "non-diastatic malt powder"
     category: pantry
@@ -4215,6 +4332,7 @@ ingredients:
     perishability: shelf_stable
     keep: {room: 365, fridge: null, freezer: null}
     unit: ml
+    parent: orange-liqueur
     spellings: ["dry curaçao", "curaçao", "curaçao orange liqueur"]
     note: "USDA has no plain record for it; add a reference in review if one fits."
   - key: orange-extract
@@ -4265,6 +4383,7 @@ ingredients:
     perishability: shelf_stable
     keep: {room: 365, fridge: null, freezer: null}
     unit: ml
+    parent: rum
     spellings: ["151 rum"]
     note: "USDA's one rum record is rum's, and no two entries share a reference."
   - key: oxtail
@@ -4288,6 +4407,7 @@ ingredients:
     perishability: fresh
     keep: {room: null, fridge: 2, freezer: 300}
     unit: g
+    parent: mushroom
     fdc: 168580
   - key: oyster-sauce
     name: "oyster sauce"
@@ -4519,6 +4639,14 @@ ingredients:
     keep: {room: 365, fridge: null, freezer: null}
     unit: ml
     note: "USDA records only vanilla extract."
+  - key: pepperoncini
+    name: "pepperoncini"
+    category: pantry
+    perishability: shelf_stable
+    keep: {room: 365, fridge: null, freezer: null}
+    unit: g
+    spellings: ["pickled pepperoncini"]
+    note: "Sold in jars. USDA has no plain record for it; add a reference in review if one fits."
   - key: pepperoni
     name: "pepperoni"
     category: meat
@@ -4800,6 +4928,7 @@ ingredients:
     perishability: fresh
     keep: {room: null, fridge: 2, freezer: 300}
     unit: g
+    parent: mushroom
     fdc: 169255
     spellings: ["portobello", "portabella mushrooms"]
   - key: potato
@@ -4889,6 +5018,7 @@ ingredients:
     perishability: shelf_stable
     keep: {room: 365, fridge: 3, freezer: null}
     unit: ml
+    parent: sparkling-wine
     spellings: ["prosecco sparkling wine"]
     note: "USDA has no plain record for it; add a reference in review if one fits."
   - key: provolone
@@ -5060,6 +5190,7 @@ ingredients:
     perishability: refrigerated
     keep: {room: null, fridge: 7, freezer: 300}
     unit: g
+    parent: cabbage
     fdc: 169977
     spellings: ["purple cabbage"]
   - key: red-chili
@@ -5083,6 +5214,7 @@ ingredients:
     perishability: refrigerated
     keep: {room: 14, fridge: 60, freezer: 300}
     unit: g
+    parent: onion
     fdc: 790577
     spellings: ["purple onion"]
   - key: red-pepper-flakes
@@ -5099,6 +5231,7 @@ ingredients:
     perishability: refrigerated
     keep: {room: 30, fridge: 7, freezer: null}
     unit: g
+    parent: potato
     fdc: 2346402
   - key: red-wine
     name: "red wine"
@@ -5143,6 +5276,7 @@ ingredients:
     perishability: shelf_stable
     keep: {room: 365, fridge: null, freezer: null}
     unit: ml
+    parent: rum
     spellings: ["agricole rum"]
     note: "USDA's one rum record is rum's, and no two entries share a reference."
   - key: ribeye-steak
@@ -5269,6 +5403,7 @@ ingredients:
     perishability: refrigerated
     keep: {room: 30, fridge: 7, freezer: null}
     unit: g
+    parent: potato
     fdc: 2346401
     spellings: ["idaho potato", "baking potato"]
   - key: rutabaga
@@ -5300,6 +5435,7 @@ ingredients:
     perishability: shelf_stable
     keep: {room: 365, fridge: null, freezer: null}
     unit: ml
+    parent: whiskey
     spellings: ["rye whisky"]
     note: "USDA's one whiskey record is whiskey's, and no two entries share a reference."
   - key: safflower-oil
@@ -5428,6 +5564,7 @@ ingredients:
     perishability: refrigerated
     keep: {room: null, fridge: 7, freezer: 300}
     unit: g
+    parent: cabbage
     fdc: 170388
   - key: sazon-seasoning
     name: "sazón seasoning"
@@ -5452,6 +5589,15 @@ ingredients:
     keep: {room: null, fridge: 3, freezer: 90}
     unit: g
     fdc: 174220
+  - key: scotch-bonnet
+    name: "Scotch bonnet"
+    proper_noun: true
+    category: produce
+    perishability: fresh
+    keep: {room: null, fridge: 4, freezer: 180}
+    unit: g
+    spellings: ["Scotch bonnet pepper", "Scotch bonnet chile"]
+    note: "USDA has no plain record for it; add a reference in review if one fits."
   - key: scotch-whisky
     name: "Scotch whisky"
     proper_noun: true
@@ -5459,6 +5605,7 @@ ingredients:
     perishability: shelf_stable
     keep: {room: 365, fridge: null, freezer: null}
     unit: ml
+    parent: whiskey
     spellings: ["scotch", "blended scotch", "scotch whiskey"]
     note: "USDA's one whiskey record is whiskey's, and no two entries share a reference."
   - key: sea-bass
@@ -5575,6 +5722,7 @@ ingredients:
     perishability: fresh
     keep: {room: null, fridge: 2, freezer: 300}
     unit: g
+    parent: mushroom
     fdc: 169242
     spellings: ["shiitake"]
   - key: shishito-peppers
@@ -5917,6 +6065,13 @@ ingredients:
     unit: g
     spellings: ["ground sumac"]
     note: "USDA has no plain record for it; add a reference in review if one fits."
+  - key: sumac-berries
+    name: "sumac berries"
+    category: spices
+    perishability: shelf_stable
+    keep: {room: 730, fridge: null, freezer: null}
+    unit: g
+    note: "Whole dried berries, steeped; sumac is the ground spice."
   - key: summer-sausage
     name: "summer sausage"
     category: meat
@@ -6432,6 +6587,14 @@ ingredients:
     unit: ml
     spellings: ["veal broth"]
     note: "USDA has no plain record for it; add a reference in review if one fits."
+  - key: vegetable-broth
+    name: "vegetable broth"
+    category: pantry
+    perishability: shelf_stable
+    keep: {room: 365, fridge: null, freezer: null}
+    unit: ml
+    fdc: 171583
+    spellings: ["vegetable stock"]
   - key: vegetable-oil
     name: "vegetable oil"
     category: pantry
@@ -6535,6 +6698,7 @@ ingredients:
     perishability: refrigerated
     keep: {room: 14, fridge: 60, freezer: 300}
     unit: g
+    parent: onion
     fdc: 1104962
   - key: white-pepper
     name: "white pepper"
@@ -6667,12 +6831,21 @@ ingredients:
     unit: g
     fdc: 172234
     spellings: ["prepared mustard"]
+  - key: yellow-mustard-seed
+    name: "yellow mustard seed"
+    category: spices
+    perishability: shelf_stable
+    keep: {room: 730, fridge: null, freezer: null}
+    unit: g
+    spellings: ["mustard seed", "white mustard seed"]
+    note: "USDA's record is the ground form's, and no two entries share a reference."
   - key: yellow-onion
     name: "yellow onion"
     category: produce
     perishability: refrigerated
     keep: {room: 14, fridge: 60, freezer: 300}
     unit: g
+    parent: onion
     fdc: 790646
   - key: yellow-squash
     name: "yellow squash"

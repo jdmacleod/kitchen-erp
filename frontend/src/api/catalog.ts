@@ -437,7 +437,7 @@ function invalidateIngredient(client: QueryClient, id: string) {
   void client.invalidateQueries({ queryKey: [...catalogKeys.ingredients, "search"] });
 }
 
-function invalidateProduct(client: QueryClient, id: string) {
+export function invalidateProduct(client: QueryClient, id: string) {
   void client.invalidateQueries({ queryKey: catalogKeys.product(id) });
   void client.invalidateQueries({ queryKey: [...catalogKeys.products, "list"] });
   void client.invalidateQueries({ queryKey: [...catalogKeys.products, "search"] });
@@ -650,6 +650,7 @@ export function useUsdaSuggestions(name: string, limit = 5) {
 export function useProducts(
   options: {
     ingredientId?: string;
+    includeKinds?: boolean; // the products of the ingredient's kinds too (issue 525)
     includeInactive?: boolean;
     q?: string;
     /** A category key, or "none" for products whose ingredient has no category. */
@@ -671,16 +672,18 @@ export function useProducts(
   const category = options.category ?? undefined;
   // qs() drops false, so the flag goes as the string "true" or not at all.
   const noPhotoParam = noPhoto ? "true" : undefined;
+  const kindsParam = options.includeKinds ? "true" : undefined;
   return useInfiniteQuery({
     queryKey: [
       ...catalogKeys.productList(ingredientId, includeInactive),
       q ?? "",
       category ?? "",
       noPhoto,
+      kindsParam,
     ],
     queryFn: ({ pageParam }) =>
       api<Page<ProductListItem>>(
-        `/products${qs({ ingredient_id: ingredientId, include_inactive: includeInactive, q, category, no_photo: noPhotoParam, limit, cursor: pageParam })}`,
+        `/products${qs({ ingredient_id: ingredientId, include_kinds: kindsParam, include_inactive: includeInactive, q, category, no_photo: noPhotoParam, limit, cursor: pageParam })}`,
       ),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.next_cursor ?? undefined,

@@ -138,7 +138,7 @@ Failing names what differed, and exits non-zero:
 ```
 drill of 2026-12-27: FAIL
   purchase: manifest says 137, restored has 136
-  migration revision: backup is at 0071, this build's head is 0072
+  migration revision: backup is at 0076, this build's head is 0077
     (a restore would need a migration first)
 ```
 
@@ -164,13 +164,14 @@ private retailer adapters.
 ## When something is wrong
 
 Settings → System carries the state, and the inbox grows a "Backups" row when a
-person needs to act. The row clears when a backup succeeds.
+person needs to act, saying what to do for the way the last run failed. The row
+clears when a backup succeeds.
 
 | Code | What happened | What to do |
 |---|---|---|
 | `ok` | The backup was written and verified | Nothing |
 | `target_missing` | <a id="target_missing"></a>The marker file was not on the mounted target: the drive is unplugged, or something else is mounted in its place | Plug the drive in, then `make up` (or `docker compose --profile backup up -d --force-recreate backup`) |
-| `insufficient_space` | <a id="insufficient_space"></a>Less free space than the next backup needs | Free space on the drive, or lower `BACKUP_KEEP` and run `make backup-now` |
+| `insufficient_space` | <a id="insufficient_space"></a>Less free space than the next backup needs | Free space on the drive, or lower `BACKUP_KEEP` in `.env` and run `make up` so the nightly run uses it too; then `make backup-now` |
 | `dump_failed` | <a id="dump_failed"></a>`pg_dump` exited non-zero | Check `docker compose logs backup`; usually the database was unreachable. Wait for the next night or run `make backup-now` |
 | `verify_failed` | <a id="verify_failed"></a>The backup did not match its own manifest (the directory was kept as `<date>.bad`), or a receipt or photo the database refers to is missing | Run `make backup-now`. If it says files the database refers to are missing, look for them under `data/`; otherwise, if it fails again, suspect the drive |
 | `drill_failed` | <a id="drill_failed"></a>A restore drill found a difference | Read the drill's output: it names each table, file and revision that differed |

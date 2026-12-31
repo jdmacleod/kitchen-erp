@@ -4,12 +4,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./client";
 import type { NamingCandidate } from "./naming";
-import {
-  invalidateObservations,
-  invalidatePurchases,
-  purchaseKeys,
-  type CodeOffer,
-} from "./purchases";
+import { invalidateObservations } from "./observations";
+import { invalidatePurchases, purchaseKeys, type CodeOffer } from "./purchases";
 import type { SupplyCategory } from "./supplies";
 
 export interface ToIdentifyLine {
@@ -30,6 +26,8 @@ export interface ToIdentifyGroup {
   lines: ToIdentifyLine[];
   /** The item code these lines carry where the vendor prints codes (2K). */
   code?: CodeOffer | null;
+  /** The barcode these lines print that no product holds yet (issue 456). */
+  barcode?: string | null;
   /** The name and brand the wording suggests, as bulk naming would (2I). */
   suggested_name?: string | null;
   suggested_brand?: string | null;
@@ -39,6 +37,18 @@ export interface ToIdentifyGroup {
   elsewhere?: ToIdentifyElsewhere[];
   /** A page clipped for these lines, waiting for review: accepting it identifies them. */
   waiting_proposal?: { id: string; title: string | null } | null;
+}
+
+/** A barcode to ask about once lines are identified as a product without one (issue 456). */
+export interface BarcodeOffer {
+  purchase_id: string;
+  line_id: string;
+  barcode: string;
+}
+
+export interface ToIdentifyApplied {
+  applied: number;
+  barcode_offer?: BarcodeOffer | null;
 }
 
 export interface ToIdentifyElsewhere {
@@ -65,7 +75,7 @@ export function useApplyToIdentify() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (input: ToIdentifyApplyInput) =>
-      api<{ applied: number }>("/to-identify/apply", { method: "POST", body: input }),
+      api<ToIdentifyApplied>("/to-identify/apply", { method: "POST", body: input }),
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: purchaseKeys.toIdentify });
       // "all": this applies a product to lines in purchases this hook never

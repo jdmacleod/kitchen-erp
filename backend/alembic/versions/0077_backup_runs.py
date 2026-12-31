@@ -19,8 +19,8 @@ Downgrade drops the trigger and the table. The rows are a record of past runs,
 not a derivation, so nothing rebuilds them; the check reports "no backup yet"
 until the next run, which is the truth after a downgrade.
 
-Revision ID: 0072
-Revises: 0071
+Revision ID: 0077
+Revises: 0076
 Create Date: 2026-12-27
 """
 
@@ -31,8 +31,8 @@ from sqlalchemy.dialects.postgresql import JSONB, UUID
 
 from alembic import op
 
-revision = "0072"
-down_revision = "0071"
+revision = "0077"
+down_revision = "0076"
 branch_labels = None
 depends_on = None
 

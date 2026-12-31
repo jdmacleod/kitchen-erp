@@ -31,6 +31,7 @@ from app.models import Ingredient
 from app.recipes.cooklang import IngredientRef, parse
 from app.services import recipe_vocabulary as vocab
 from app.services.catalog import IngredientIndex
+from app.services.recipe_lookup import never_costed
 from app.services.recipe_resolution import Context, load_context
 from app.services.spellings import add_spelling
 from tests.catalog_helpers import make_ingredient
@@ -438,3 +439,26 @@ def test_lint_suggests_a_reference_for_a_section_or_a_repeat_by_portion(
     ) in out
     assert "refer    noodles.cook:8  @glaze names section 2: write @&(=2)glaze{…}" in out
     assert "2 references" in out
+
+
+def test_lint_advises_on_a_bare_repeat_without_failing_strict(
+    catalog: Context, tmp_path: Path
+) -> None:
+    """Issue 434: a bare name can be meant, so it never blocks a commit."""
+    (tmp_path / "eggs.cook").write_text(
+        "Crack @eggs{2} with @salt{1%pinch}.\n\nServe the @eggs{} with @salt{}.\n", encoding="utf-8"
+    )
+    code, out = run("lint", "--path", str(tmp_path), "--strict")
+    assert code == 0, out
+    assert (
+        "repeat   eggs.cook:3  @eggs repeats the ingredient from line 1 "
+        "without an amount: write @&eggs{}"
+    ) in out
+    assert "@salt" not in out  # never costed, so it needs no amount
+    assert "Every name in 1 file is a name or a spelling." in out
+
+
+def test_a_negligible_name_is_matched_as_costing_matches_it() -> None:
+    settings = get_settings().model_copy(update={"recipes_negligible_names": ["crème fraîche"]})
+    skip = never_costed(settings)
+    assert skip("creme fraiche") and skip("Crème Fraîche") and not skip("cream")

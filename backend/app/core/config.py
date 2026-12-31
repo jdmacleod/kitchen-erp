@@ -10,6 +10,7 @@ from typing import Literal
 from pydantic import ValidationInfo, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from app.catalog import cpi_areas
 from app.services import travel_tables
 
 # Build identity sentinels. An image built without the args genuinely does not
@@ -122,6 +123,10 @@ class Settings(BaseSettings):
     # gives way to the next. Each is a third party that receives the pin.
     overpass_urls: str = "https://overpass-api.de/api/interpreter"
     enable_nominatim: bool = False
+    # The Consumer Price Index beside the price changes (20, 2Y-2). When on, the US
+    # figures are asked of BLS, and CPI_AREA's, a code from app.catalog.cpi_areas.
+    enable_cpi: bool = False
+    cpi_area: str = ""
 
     tiles_path: str = "/data/tiles"
     receipts_path: str = "/data/receipts"
@@ -215,6 +220,11 @@ class Settings(BaseSettings):
         if not value.is_finite() or value <= 0:
             raise ValueError(f"{info.field_name} must be a positive number")
         return value
+
+    @field_validator("cpi_area")
+    @classmethod
+    def _cpi_area(cls, value: str) -> str:
+        return cpi_areas.check(value)  # raises ValueError naming the valid codes
 
     @field_validator("plan_estimate_speed_bands")
     @classmethod

@@ -14,7 +14,7 @@ Main content is left-aligned beside the sidebar with 44–56px padding. List pag
 
 ## Home (Home: unified inbox · Home: first run · Home: inbox loading, empty, error)
 
-- **Header:** a time-of-day greeting without a name ("Good afternoon") and a one-line summary, "3 things need you" or "Nothing needs you" (G12). Its Capture button is secondary: the sidebar's Capture, or the phone tab bar's, is the one primary action (issue 247).
+- **Header:** a time-of-day greeting without a name ("Good afternoon") and a one-line summary, "3 things need you" or "Nothing needs you" (G12), then how many items wait on the current kitchen's list, as a link to it: "2 things need you · 3 on the list" (amended 2026-12-29, #555). An empty list adds nothing. Its Capture button is secondary: the sidebar's Capture, or the phone tab bar's, is the one primary action (issue 247).
 - **Reading line:** when receipts, product pages or product photos are being read, one line sits above Needs you: "Reading 2 receipts and 1 product page…". It turns squash, "This is taking longer than usual · Check System", when reading has stalled (G1, D21, PD7).
 - **Layout:** two columns, roughly 1.65 : 1.
 - **Left, Needs you:** one card of inbox rows, receipts first, then products and prices, then the catalog's backlog, oldest first within each (`09`; amended 2026-11-12). The footer reads "Anything the system can't finish on its own lands here, receipts first, and leaves once it's done."
@@ -22,7 +22,7 @@ Main content is left-aligned beside the sidebar with 44–56px padding. List pag
   - Kind badges are neutral pills, except "Couldn't read" in the tomato tint (G5) and "Careful look" in squash (#121).
   - Aggregate rows carry their size in the title (G6).
   - A footer line explains what the inbox is.
-- **Right column:** Recent purchases, with the "{kitchen} list" panel above it once Plan is built (Phase 4 review, 2026-10-12, L5; laid out under Plan below). The panel is desktop only. Once 2X is built, a "This week's offers" card sits between them (`18`, UI-9.1): the current kitchen's linked offers grouped by store, one line each with the price as printed and its dates, hidden when there are none.
+- **Right column:** Recent purchases, with the "{kitchen} list" panel above it once Plan is built (Phase 4 review, 2026-10-12, L5; laid out under Plan below). The panel is desktop only. Once 2X is built, a "This week's offers" card sits between them (`18`, UI-9.1): the current kitchen's linked offers grouped by store, one line each with the price as printed and its dates, hidden when there are none. Each line ends in "Add to list", which adds that product with no amount and turns into "On the list" in place; a product already waiting there reads "On the list" from the start (amended 2026-12-29, #555).
 - **States:**
   - Loading: skeleton rows, with the badge hidden.
   - Empty: "Nothing needs you", a sentence of context, and a link to Capture.
@@ -173,6 +173,8 @@ Behaviour is in 04, 2H; this is what the screens say. The server's `removal` pre
 - A failed read with no purchase shows a tomato secondary "Remove" on its row. It confirms inline: "Remove this receipt? Its photo is deleted.", with Remove and Keep it.
 - Removed receipts don't appear. Uploading one again shows the Notice "This receipt was removed before; it's being read again."
 
+**A receipt already read (#602).** Above a purchase in review that matches another (04, 2H), a squash alert reads "This may be a receipt you already have." with "Another purchase has the same store, date and total. Committing both counts its prices twice." It lists each match as a link by its date and time, with its status and "Not the same receipt" (secondary), which hides that pair for good. "Remove this one…" (secondary) moves to the Remove purchase button at the page's foot, where removal is confirmed as usual. Commit stays as it is. When the check fails, a line says "Couldn't check whether this receipt was already read."
+
 **Price records.** A voided price from a purchase shows "Voided: {reason}" and a link, "Open the purchase". The removal reasons are fixed text ("purchase removed", "line removed") and are not typed, by design.
 
 **Phone (below 1024px).**
@@ -180,6 +182,53 @@ Behaviour is in 04, 2H; this is what the screens say. The server's `removal` pre
 - The section starts with a divider and an h2, "Remove this purchase".
 - Its bottom padding is at least the sticky Commit bar plus the tab bar, so it scrolls fully clear.
 - Its buttons are full-width at 44px and stacked, with "Keep it" below "Remove purchase", nearest the thumb.
+
+## Shop: price changes (2Y, `20`)
+
+Approved 2026-12-29; built in 2Y-1. Route `/shop/price-changes`, after Shelf prices in the sidebar and under More on phones. The figures and their limits are defined in `20`.
+
+- **Header:** "Price changes", with the line "What you bought again in the last 12
+  months, compared with the time before." There is no primary action.
+- **Summary:** "120 bought again: 38 cost more, 57 about the same, 25 cost less."
+  Each count filters the list below. Then "You paid $21 more than at last time's
+  prices (+1.9%)."
+- **Store line,** when any purchase was at another store: "$18 of that at the same
+  store, $3 from buying somewhere else." A cheaper store is a real saving, but it
+  isn't a price that fell, so the two are never blended silently (`20`, R2).
+- **What moved most:** the movers, by dollars. Each row has the product, both
+  dates, both unit prices, the effect, and "on sale" beside a sale price, because
+  a sale ending is not a price rise. The row opens the product's price history.
+- **Prices to check:** hidden when empty. "3 prices more than doubled or halved.
+  They're left out of the totals. If one is a mistake, correct the purchase."
+  Each row links to both purchases, where a wrong quantity or unit can be
+  corrected. A price that is right stays listed and left out (`20`, R3).
+- **Everything else:** the full list, with the group and store filters.
+- **Footnote:** the coverage and what was left out: "Covers 62% of grocery
+  spending in this period. Left out: 4 that couldn't be compared, 11 last bought
+  over two years ago, 2 alcohol."
+
+**Thin data.** With 1 to 29 counted purchases, the page shows the counts and the
+list, and in place of the total and the store line: "Totals appear after 30 repeat
+purchases. You have 12." When things were bought again but none could be counted:
+"Nothing to total yet", with Prices to check, the list and the footnote still
+shown, so the reasons can be seen and mistakes corrected. "Nothing bought again
+in the last 12 months." is only for no repeat purchases at all; By quarter, which looks
+back further, can still follow it. A failed request is an error, never an empty state.
+
+**Colour.** More and less are both neutral, with a sign and a word. Squash marks
+Prices to check; olive marks a sale price; blue is only for links and controls.
+
+**By quarter** (2Y-3), after What moved most: one bar for each of the last eight
+calendar quarters, split top to bottom into cost more, about the same and cost less,
+in three neutral shades with a legend. A part of 12% or more carries its percentage.
+Under each bar are the number of purchases and the quarter, with "so far" on the
+current one. "Show the numbers" opens the same figures as a table.
+
+**The CPI** (2Y-2), under the summary when it is on: a card headed "The Consumer Price
+Index, for context" with the yardstick, the published figures, then their source, the
+day they were retrieved and the BLS statement, as described in `20`. "About these
+figures" opens the known differences and what BLS is told. Before the first fetch the
+card says the figures haven't been fetched yet; when the CPI is off there is no card.
 
 ## Cook: recipes (Cook: recipes · Recipe page · Resolve recipe names)
 
@@ -190,6 +239,7 @@ Written at the Phase 3 review (2026-10-09) for `07`, 3E. Recipes are files in a 
 - **Header:** "Recipes", with the description "What each dish costs from the price book, and how much of that figure is known." Primary "Rescan recipes": while it runs the button reads "Rescanning…", and the Notice afterwards reads "Rescanned: 2 recipes changed." or "Rescanned. Nothing changed."
 - **Names waiting:** while recipe names are unresolved, a line above the list reads "14 recipe names to resolve · Resolve", linking to the resolve page, as the Ingredients list does for skipped rows (DV14).
 - **Controls:** a search field matching title and path; a status segmented control, All, Can't read, Missing, with counts; and a completeness control, All, Complete, Incomplete. Both are kept in the URL (`?status=`, `?completeness=`), and `/cook/costing` redirects to `?completeness=incomplete`.
+- **Posted prices** (#612): when recipes in the list use a posted price, a line above the controls reads "9 recipes here use a posted price · Prices worth recording". It counts the recipes shown, so a filter changes it.
 - **Folder and tags** (#469): under the controls, a trail of the folder being shown ("All folders / mains / pasta") followed by a chip for each folder one level below; and a chip for each tag the recipes use, most used first, the first twelve and then "All {n} tags". Each chip carries its number of recipes. Choosing several tags lists the recipes carrying all of them. A chosen tag is dark neutral, never blue, and always shown. Both are kept in the URL (`?folder=`, repeated `?tag=`), and a row is left out when the recipes have no folders or no tags. When they can't be loaded a line says so with Try again, and the list still works.
 - **Table:** Recipe (the title in weight 600 over its path in a neutral caption, with its badges), Servings, Cost (consumed cost, "$12.40" or "$12.40–13.10" for a range, with per serving beneath; both read "at least $12.40" while any counted line has no cost), Basket (likewise), Known ("8 of 10 lines priced", negligible lines left out; squash words when fewer than all), and Indexed (relative time). Rows are ordered by title.
   - Badges always carry words: "Uncommitted" (neutral) for a dirty file, "Can't read" (tomato) for a parse error, "Missing" (squash) for a file no longer there.
@@ -199,19 +249,22 @@ Written at the Phase 3 review (2026-10-09) for `07`, 3E. Recipes are files in a 
   - Filtered-empty: "No recipes match 'soup' that can't be read · Clear filters". Tags and folder read "tagged quick and vegetarian in mains".
   - Error: a tomato alert "Couldn't load recipes" with Try again; never the empty state.
 
+**Prices worth recording** (`/cook/recipes/posted-prices`, #612). One row for each product whose posted price a recipe's cost rests on, most recipes first, then most lines, then by name: the product, its ingredient, the posted price with its store and date ("stale" when old), "3 lines in 2 recipes" with the first three recipes linked and "and 4 more", and "Log shelf price", which opens the shelf price with that product chosen and returns here. A receipt does as well as a shelf price. A recipe that uses the product only through another recipe is not counted. Empty: "No recipe rests on a posted price". Errors read as everywhere, with Try again.
+
 **Recipe page** (`/cook/recipes/:id`).
 
 - **Breadcrumb:** Cook / Recipes.
 - **Header:** the title, with its badges; a meta line of the path in monospace, servings as written, and when it was indexed. Primary "Rescan recipes". A missing recipe adds a tomato-text secondary "Remove recipe".
 - **Layout:** two columns at 1024px and wider, the rendered recipe on the left and the cost table on the right, roughly 1 : 1.4; the cost table takes the wider column because it is the thing you came for.
-- **Rendered recipe:** the front matter as a meta block (tags, source, and any other key as "key: value"; the title and servings are in the header and not repeated, and a web address in a value is a link named by its site), sections as h2, and the steps numbered, with ingredient references in weight 600 and their quantity, cookware and timers in neutral, and an ingredient's note in parentheses after it. A `>` note sits between the steps as a neutral aside with a left rule, unnumbered, and the steps keep counting across it. A quantity stored from a fraction is shown as one ("1/3 cup", not "0.333… cup"); a decimal the cook wrote stays a decimal (amended 2026-11-04). It is never editable; the words say where to edit: "Edit this recipe in its file; it updates here on the next scan."
+- **Rendered recipe:** the front matter as a meta block (tags, source, and any other key as "key: value"; the title and servings are in the header and not repeated, and a web address in a value is a link named by its site), sections as h2, and the steps numbered, with ingredient references in weight 600 and their quantity, cookware and timers in neutral, and an ingredient's note in parentheses after it. An ingredient with an alias shows the alias. A line that `kerp recipes lint` has a hint for gets it in small neutral text under its step: "@onion repeats the ingredient from line 2 without an amount. In the file, write @&onion{}." (#434). A `>` note sits between the steps as a neutral aside with a left rule, unnumbered, and the steps keep counting across it. A quantity stored from a fraction is shown as one ("1/3 cup", not "0.333… cup"); a decimal the cook wrote stays a decimal (amended 2026-11-04). It is never editable; the words say where to edit: "Edit this recipe in its file; it updates here on the next scan."
 - **Cost table:**
   - A basis segmented control, Latest, Average (90 days) and Cheapest, kept in the URL (`?basis=`); Latest is the default. Switching changes every figure and the price each line used; a basis without a snapshot computes one, with "Costing…" on the totals until it answers.
   - A totals strip: Consumed, Basket, Per serving, Known ("8 of 10 lines priced"), and "12% rests on unconfirmed bridges" in squash when the share is above zero. Known leaves negligible lines out of both numbers (07, criterion 16). While any counted line has no cost, each figure is a floor and carries "at least" in squash above it. One neutral sentence counts the lines costed with no yield: "Yield assumed 100% on 14 lines: no trim or cooking loss is counted for them." (amended 2026-11-04). A provisional snapshot shows a neutral "Provisional" badge with the words "The file has uncommitted changes."
-  - Columns: Line (the ingredient text as written, in monospace, like a receipt's), Ingredient (the resolved ingredient as a link, or the 1G ingredient picker labelled "Choose an ingredient"), Quantity (the converted quantity per the unit-display rule, "1.5 lb", with "as purchased" or "edible" when the line's mode is set; a missing yield is counted once in the totals strip rather than captioned on each row), Price used (the unit price per lb, oz, fl oz or each, then the product, vendor and date in a caption; "stale" in squash when older than the stale window), and Cost (the line's consumed cost, with "2 packs · $9.98" beneath for the basket).
+  - Columns: Line (the ingredient text as written, in monospace, like a receipt's), Ingredient (the resolved ingredient as a link, or the 1G ingredient picker labelled "Choose an ingredient"), Quantity (the converted quantity per the unit-display rule, "1.5 lb", with "as purchased" or "edible" when the line's mode is set; a missing yield is counted once in the totals strip rather than captioned on each row), Price used (the unit price per lb, oz, fl oz or each, then the product, vendor and date in a caption; "stale" in squash when older than the stale window; a line priced from an alternative in its note adds "Priced as fern milk: lantern cream has no price.", issue 434, and one costed from the fruit adds "Costed from lime: 1 lime gives 30 ml, an estimate to confirm", linking to the ingredient, issue 524), and Cost (the line's consumed cost, with "2 packs · $9.98" beneath for the basket).
   - Row states, each in words: an unmapped line reads "Needs an ingredient" and its Cost is "—"; an unpriced line reads "No price yet · Log a shelf price", or "Only a posted price, not counted · Log a shelf price" when a product of its ingredient (or its pinned product) has a posted price, which never costs a line (07, criterion 27a; amended 2026-11-15); an unconvertible line reads "Can't convert yet · add density", linking to the bridge editor (G8), or names the measure it lacks ("add a “clove” measure", or "add the weight of one" for a bare count); a negligible line reads "Not costed" in neutral. When the ingredient has a preferred USDA reference whose portions would convert the line, the line also shows "USDA: 1 tsp = 2.3 g" with a secondary "Use it" button: it stores that density or measure through the USDA review on Needs a bridge (source usda), but unconfirmed, since only the one value was looked at, leaves the ingredient's other offers on that review, and the Notice says what was added and that it stays unconfirmed until checked (amended 2026-11-04).
   - **Changing an ingredient** in the picker writes a spelling for every recipe using that name. The row and the totals update without a reload and the Notice reads "Resolved 'minced garlic' as garlic in 3 recipes." A name another ingredient already has shows at the row: "'scallion' is already a spelling of green onion. Use green onion · Choose another"; nothing is written until one is pressed.
   - **Pins:** a quiet "Pin product…" on a resolved line opens a product typeahead that offers only products of the line's ingredient; a pinned line shows the product with "Pinned · Unpin". A refused pin shows its reason at the row.
+  - **Moving a name:** a quiet "Resolve to another ingredient…" under it opens a panel across the row: "‘lemon juice’ means lemon. Moving it changes 34 lines in 9 recipes: …", up to five titles and "and 4 more", any plurals and pins it affects, then the ingredient picker "Move it to". Nothing moves until "Move to lemon juice" is pressed; the Notice reads "Moved 'lemon juice' to lemon juice: 34 lines in 9 recipes." and focus returns to the row's button. An ingredient's own name can't move, and the panel says so (issue 524).
   - **Keyboard:** every picker is a combobox; Enter chooses; after a choice focus moves to the next line that needs one, so a recipe can be resolved and pinned top to bottom. The shortcuts are listed under the table, as on receipt review.
 - **Cost history:** under the table, the committed snapshots for the current basis as a line chart by date, series from the chart palette, with provisional points drawn hollow and labelled "provisional". It hides with fewer than two points (D22).
 - **States:**
@@ -261,7 +314,7 @@ Written at the Phase 4 review (2026-10-12) for `17`. Plan is the household's wee
 
 - **Header:** "{Kitchen} list" as the h1 (the kitchen tag is the title itself here), the description "What this kitchen needs next. Anyone can add, claim and check." and the primary action "Add item", which puts focus in the inline add row rather than opening a drawer, since adding is the page's whole work. Secondary: "Add from recipe" (a drawer) and "Start a fresh list".
 - **Inline add:** a row at the top of the unchecked group: the 1G ingredient picker labelled "What do you need?"; the picker matches ingredients only, and "Use product…" switches it to the product typeahead (name, brand and barcode), which adds a product item (package 4, 2026-10-12); an optional amount and unit (the unit select offers the ingredient's dimension first); "Add". Enter adds and keeps focus in the picker, so a list can be typed through. Chips under the picker: "Deferrable" and "Minimum quality" (stars; ingredient items only), both off by default; a note field opens from "Add a note".
-- **Items, in two groups:** "To get ({n})" then "Checked ({n})", divided lines, never cards. A row shows: a 28px check circle at the left with a 44px hit area; the name (the ingredient, or the product with its pack in a caption; the brief carries no brand (package 4, 2026-10-12)); the amounts as written, each (amount, unit) pair in its own figure ("2 lb · 1 bunch"), shown per lb, oz or fl oz as the unit-display rule says, never summed across units that do not convert; a "deferrable" caption and the minimum quality as walnut stars when set; "from recipe" as a caption linking to the recipe on recipe items (the item carries `recipe_id` only (package 4, 2026-10-12)); a claim chip; and the note. Unchecked items are oldest first; checked items newest first, with who checked them and when in a caption, and "Uncheck".
+- **Items, in two groups:** "To get ({n})" then "Checked ({n})", divided lines, never cards. A row shows: a 28px check circle at the left with a 44px hit area; the name (the ingredient, or the product with its pack in a caption; the brief carries no brand (package 4, 2026-10-12)); the amounts as written, each (amount, unit) pair in its own figure ("2 lb · 1 bunch"), shown per lb, oz or fl oz as the unit-display rule says, never summed across units that do not convert; a "deferrable" caption and the minimum quality as walnut stars when set; "from recipe" as a caption linking to the recipe on recipe items (the item carries `recipe_id` only (package 4, 2026-10-12)); a claim chip; and the note, where an item from a recipe names the alternatives its line allows and for how much, "or fern milk for 0.5 cup" (issue 434). Unchecked items are oldest first; checked items newest first, with who checked them and when in a caption, and "Uncheck".
   - **Claim chip:** a neutral pill, "{name} is getting it", on a claimed row; "I'll get it" is a quiet secondary action on an unclaimed row, and the claimant sees "Unclaim". Anyone may check a claimed item; the check clears the chip (L2).
   - **Check:** the circle ticks, the row moves to the Checked group, and a polite live region says "Checked {item}. {n} to get." The page refetches every 15 seconds while visible, so two phones see each other's checks; a mutation that answers `409 stale_item` puts the server's row in place and says "Updated by someone else; showing the latest." (the 409 carries the row, not the editor (package 4, 2026-10-12)).
   - **Edit:** a row's name opens an inline editor for amounts, note, deferrable and minimum quality, with Save and Cancel; Delete (tomato text) asks inline for an item that was claimed by someone else.
@@ -271,7 +324,7 @@ Written at the Phase 4 review (2026-10-12) for `17`. Plan is the household's wee
 
 **Home list panel** (4A; desktop only, L5). In Home's right column above Recent purchases, a card headed "{Kitchen} list" with the unchecked count in its title ("{Kitchen} list · 7 to get"): the five oldest unchecked items with their amounts and claim chips, a one-field inline add (the ingredient picker and Add; Enter adds), and "Open list" as the card's one action. A kitchen with nothing to get reads "Nothing on the list" with the add field. The panel is not on the phone Home.
 
-**"Add to list" on an ingredient and a recipe** (4A). The ingredient hub's header gains "Add to list" as a secondary action (no longer dormant): it opens a small inline panel under the header with amount, unit and "Deferrable", and "Add" confirms through the Notice "Added {ingredient} to the {kitchen} list · Open list". The recipe page's header gains "Add to list" with the same panel plus the Scale field; the Notice reports the counts afterwards, as the drawer does (package 4, 2026-10-12). Both name the current kitchen in the panel, so a person at the wrong kitchen sees it before adding.
+**"Add to list" on an ingredient, a product and a recipe** (4A; the product page added 2026-12-29, #555: a secondary action, for an active product, opening the same panel as an ingredient without the minimum quality, and adding that product). The ingredient hub's header gains "Add to list" as a secondary action (no longer dormant): it opens a small inline panel under the header with amount, unit and "Deferrable", and "Add" confirms through the Notice "Added {ingredient} to the {kitchen} list · Open list". The recipe page's header gains "Add to list" with the same panel plus the Scale field; the Notice reports the counts afterwards, as the drawer does (package 4, 2026-10-12). Both name the current kitchen in the panel, so a person at the wrong kitchen sees it before adding.
 
 **Trips** (`/plan/trips`; 4B).
 
@@ -313,6 +366,8 @@ The most important detail page; search results and inbox items land here most of
   - Sorted by unit price.
   - Prices that can't be compared yet sort last. They show the pack price and "Can't compare yet · add density", which links to the bridge editor (G8).
   - A link to Compare prices.
+- **Made from** (issue 524; right column, under "Made by recipe", shown with Cook): "Say what it's made from" opens a small form in place: the ingredient, "1 lime gives" with an amount and a unit, and Save. Set, it reads "lime · 1 lime gives 30 ml" with a squash "estimate" badge until Confirm, then Change and Remove. The Notice says how many recipes were recomputed.
+- **A kind of** (issue 525; right column, under "Made from", shown with Cook): "Say what it's a kind of" opens an ingredient picker in place. Set, it links the parent, says when recipes naming the parent use this ingredient's prices, and offers Change and Remove. An ingredient that has kinds lists them under "Kinds of whiskey" instead, with no button, since there is one level.
 - **Right column:** Products as pill links, then the "Used in" recipes card once Cook is built (Phase 3 review, 2026-10-09; laid out under Cook above). With no recipe using the ingredient the card is omitted, not shown empty.
 - **Empty:** "No prices yet" with Log shelf price.
 - **Merge and link (#211):** the header's secondary actions are "Merge into…", "Link to standard name" (only while the ingredient isn't linked) and Deactivate or Activate; below 1024px they share one "More actions" sheet, as on the product page. Edit details and Log shelf price stay in the header.
@@ -380,6 +435,8 @@ Sub-phase 1G (`03`) adds the ingredient picker's spellings and standard names, a
 **Setting packs on Needs a bridge (#186).**
 
 - Above the table, a count line: "71 products · 64 need a pack size". It drops as packs are set.
+- Products worth doing come first, most used first, each saying why: "in 4 recipes · bought on 6 days in the last year" (04, #592). The rest follow under "Others (123)" with "In no recipe, and bought on one day or none in the last year. Home doesn't count these." With none worth doing, the first group reads "Nothing left that a recipe uses or that you buy often."
+- **On a receipt's review (#592)**, the current line whose product has no pack, is priced by count, and whose ingredient is measured in g or ml offers "Add the pack size" (ghost). It opens the same editor in place, "Pack saved." replaces it, and prices are worked out again as on this page. It is never asked for and never blocks a commit.
 - The "Prices waiting" column counts the product's prices that can't compare yet; when some of its other prices already do, it reads "3 of 12" (`price_count` on `GET /api/v1/price-book/needs-bridge`; amended 2026-11-12).
 - A row missing a pack offers "Set the pack" (secondary). It opens an editor in a full-width row under the line, with Pack quantity, Pack unit and, for a mass or volume unit, "Pieces (optional)". Save pack is primary; Cancel and Escape close it.
 - Saving uses the ordinary product update, which re-prices the product. The Notice says "Saved the pack for Bread Flour.", and the editor for the next product waiting on a pack opens with focus on its quantity, so a batch can be worked through from the keyboard.
@@ -557,6 +614,7 @@ A small window, about 420×560, with no app chrome. h1 "Save this product".
   - A row shows the field, the proposed value as the app shows it elsewhere (hours in words, pricing in words, an OSM link as "node 123"), what it replaces, the source's domain opening in a new tab (`rel="noopener noreferrer"`), and the tool's evidence as plain text under "Why". The tool's confidence is stored, not shown. Buttons: Accept and Reject, named with field and place ("Accept phone for Elm St").
   - A row whose field changed since it was proposed reads "Changed since proposed", then "Was {old} · Now {current} · Proposed {new}", with "Keep mine" as the main button and "Replace with proposed" beside it. "Accept all for {vendor}" skips such rows ("Changed rows are left for you.").
   - A decided row leaves; focus moves to the next row, and a polite live region says what happened. After a vendor's last row, the next vendor opens. Closing the drawer shows a Notice such as "10 accepted, 2 kept yours, 1 rejected."
+- **Posted prices waiting (04, 2N; #591):** `/catalog/products/posted-prices` lists one row per product and vendor in two groups. "Worth a look" comes first: each row gives its reasons in words ("More than 1.5 times the last price") and has its own Record, off until a store is chosen, and Reject. "Ordinary changes" are recorded together by the page's one primary action, "Record 52 prices", which counts prices, not rows; each row can still be rejected. Every row shows the last recorded price and its date, each change with the date it was seen, and a "Record at" store. Afterwards a Notice reads "Recorded 52 prices. 3 are worth a look.", names anything left out with its reason, and focus moves to the list. The empty state reads "No posted prices waiting".
 - **Posted prices (#264):** a vendor's page has a "Posted prices" card with "Check posted prices online", On or Off (`fetch_policy` `server_fetch` or `capture_only`), and the hint "The lookup helper reads this store's product pages for price changes. Some stores only work through Save to Kitchen ERP; leave this off for them." A vendor set to `none` reads "Pages from this store aren't saved or checked." While checks are paused, a squash line reads "Posted prices haven't been reachable since {date}; checking again {date}." with a secondary "Check now"; after it, "Asked the lookup helper for {n} pages."
 - **Location card (1F):** the card stays compact.
   - Its "Prices here" section gives the last visit and "Spend: $41.20 over 2 visits in 30 days"; when part of that went on kitchen supplies (04, 2T), a line under it reads "Kitchen supplies: $7.60 of it". There is no kitchen supply page or nav item.
@@ -684,7 +742,8 @@ These phone screens are also the design brief for the Phase 6 native capture app
 - categories: an ingredient without one, or one that looks misfiled;
 - ingredient names;
 - product names that repeat the brand or the pack;
-- brands and kinds.
+- brands and kinds;
+- an ingredient that is a kind of a broader one, to link, one at a time (issue 525).
 
 Each row shows the subject (linked), before → after, and why, with **Accept** and **Skip**. A group shows 25 rows at a time, with "Show more" and **Accept these N** for the rows on screen. A category row has a picker prefilled with the guess (#370); a category nothing could guess has no Accept until one is chosen. Accepting calls the existing services: ingredient update, merge, preferred USDA reference, product update. Nothing changes on loading the page. A skip is stored by key (`cleanup_skip`, migration 0056). The key carries what the suggestion proposes, so a skip lasts until the data changes.
 

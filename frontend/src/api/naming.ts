@@ -3,7 +3,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { IngredientCreateInput, IngredientMatch } from "./catalog";
 import { api } from "./client";
-import { invalidateObservations, invalidatePurchases, purchaseKeys } from "./purchases";
+import { invalidateObservations } from "./observations";
+import { invalidatePurchases, purchaseKeys } from "./purchases";
 
 /** A printed word shown as another in the suggested name (issue 384). */
 export interface NameChange {
@@ -37,6 +38,8 @@ export interface NamingRow {
   ingredient: IngredientMatch | null;
   pack_qty: string | null;
   pack_unit: string | null;
+  /** The barcode the group's lines print that no product holds yet (issue 456). */
+  barcode?: string | null;
   /** The model's suggestion, once asked for (N2, N3). */
   model: {
     status: "asking" | "done" | "failed";
@@ -58,6 +61,7 @@ export type NameProductRow = {
   brand?: string;
   pack_qty?: string;
   pack_unit?: string;
+  barcode?: string;
   /** Create it even though a product of the same name and ingredient exists (issue 179). */
   allow_duplicate?: boolean;
   /** Learned expansions the person undid, offered less from now on (issue 384). */

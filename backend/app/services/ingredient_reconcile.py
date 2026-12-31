@@ -46,7 +46,7 @@ from app.models.catalog import (
 )
 from app.models.purchases import PriceNorm, PriceObservation
 from app.models.recipes import RecipeIngredient
-from app.services import pricebook
+from app.services import ingredient_parent, made_from, pricebook, recipe_cost_triggers
 from app.services.catalog import apply_standard_entry
 from app.services.spellings import add_generated_spellings, add_spelling
 
@@ -362,6 +362,9 @@ class MergePreview:
     # Both made by a recipe, different ones (#526): the survivor's stays and
     # this one, the loser's, is dropped.
     made_by_dropped_recipe_id: uuid.UUID | None = None
+    # What the loser was made from (#524), when its yield can't be converted to the
+    # survivor's unit and so is dropped.
+    made_from_dropped: str | None = None
 
 
 async def _failing(db: AsyncSession, ingredient_ids: list[uuid.UUID]) -> int:
@@ -497,7 +500,11 @@ async def _merge_in_session(  # noqa: C901, PLR0915
         await add_generated_spellings(db, survivor)
     # 5. The recipe that makes it carries over when the survivor has none (#526);
     #    when both name one and they differ, the survivor's stays and it is said.
+    #    What is made from the loser is made from the survivor (#524).
     dropped = _carry_made_by(survivor, loser)
+    yield_dropped = await made_from.carry(db, survivor, loser)
+    # What was a kind of the loser is a kind of the survivor (#525).
+    former_parents = await ingredient_parent.carry(db, survivor, loser)
     # 6. The loser leaves.
     loser.active = False
     loser.merged_into = survivor.id
@@ -510,6 +517,9 @@ async def _merge_in_session(  # noqa: C901, PLR0915
     await pricebook.recompute_for_ingredient(
         db, survivor_id, canonical_unit_changed=True, commit=False
     )
+    for parent_id in former_parents:
+        # The loser's prices may have priced its parent's lines.
+        await recipe_cost_triggers.after_ingredient_bridge_changed(db, parent_id)
     after = await _failing(db, [survivor_id])
     return MergePreview(
         survivor_id=survivor_id,
@@ -521,6 +531,7 @@ async def _merge_in_session(  # noqa: C901, PLR0915
         prices_needing_bridge=max(after - before, 0),
         measures=offered,
         made_by_dropped_recipe_id=dropped,
+        made_from_dropped=yield_dropped,
     )
 
 

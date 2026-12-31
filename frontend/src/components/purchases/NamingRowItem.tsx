@@ -129,7 +129,35 @@ export function NamingRowItem({
   );
 }
 
-/** What happens to the row: an existing product it uses, one it may be, or why it can't go. */
+/** The barcode the lines print, saved with the new product only when ticked (issue 456). */
+function SaveBarcode({
+  barcode,
+  checked,
+  disabled,
+  onChange,
+}: {
+  barcode: string;
+  checked: boolean;
+  disabled: boolean;
+  onChange: (save: boolean) => void;
+}) {
+  return (
+    <label className="mt-2 inline-flex min-h-11 items-center gap-2 text-sm lg:min-h-10">
+      <input
+        type="checkbox"
+        checked={checked}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.checked)}
+        className={`size-5 shrink-0 ${focusRing}`}
+      />
+      <span>
+        Save barcode <span className="font-mono">{barcode}</span> from the receipt with this product
+      </span>
+    </label>
+  );
+}
+
+/** What happens to the row: the barcode saved with it, an existing product it uses, one it may be, or why it can't go. */
 function RowOutcome({
   id,
   row,
@@ -149,6 +177,14 @@ function RowOutcome({
 }) {
   return (
     <>
+      {row.barcode && !value.use ? (
+        <SaveBarcode
+          barcode={row.barcode}
+          checked={value.barcode !== null}
+          disabled={busy}
+          onChange={(saveBarcode) => onChange({ saveBarcode })}
+        />
+      ) : null}
       {value.use ? (
         <div className="mt-2 flex flex-wrap items-center gap-2 text-sm" data-testid={`${id}-use`}>
           <span>

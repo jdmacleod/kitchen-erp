@@ -23,6 +23,7 @@ import { StoreBrandBadge } from "../../components/catalog/StoreBrandBadge";
 import { CategoryChip } from "../../components/CategoryChip";
 import { MoreActionsDialog, type MoreAction } from "../../components/MoreActionsDialog";
 import { useNotice } from "../../components/Notice";
+import { AddItemToListPanel } from "../../components/plan/AddToListPanel";
 import { PriceRecords } from "../../components/pricebook/PriceRecords";
 import { ProductPrices } from "../../components/pricebook/ProductPrices";
 import {
@@ -35,6 +36,7 @@ import {
   sectionHeading,
 } from "../../components/ui";
 import { formatDateTime } from "../../lib/format";
+import { usePlanBuilt } from "../../lib/kitchen";
 import { attributesToSend, sameAttributes } from "../../lib/productAttributes";
 import { LG_QUERY, useMediaQuery } from "../../lib/useMediaQuery";
 import { usePageTitle } from "../../lib/usePageTitle";
@@ -87,6 +89,8 @@ function ProductDetail({ product }: { product: Product }) {
   const notice = useNotice();
   const [merging, setMerging] = useState(false);
   const [more, setMore] = useState(false);
+  const plan = usePlanBuilt();
+  const [addingToList, setAddingToList] = useState(false);
   // Below 1024px the secondary actions share one "More actions" sheet (design D15).
   const wide = useMediaQuery(LG_QUERY);
   const merged = Boolean(product.merged_into);
@@ -105,9 +109,18 @@ function ProductDetail({ product }: { product: Product }) {
   return (
     <>
       <PageHeader title={productTitle(product)}>
-        {actions.length === 0 ? null : wide ? (
-          <div className="flex flex-wrap gap-2">
-            {actions.map((a) => (
+        <div className="flex flex-wrap gap-2">
+          {plan && !merged && product.active ? (
+            <Button
+              variant="secondary"
+              aria-expanded={addingToList}
+              onClick={() => setAddingToList((open) => !open)}
+            >
+              Add to list
+            </Button>
+          ) : null}
+          {actions.length === 0 ? null : wide ? (
+            actions.map((a) => (
               <Button
                 key={a.label}
                 variant={a.variant ?? "secondary"}
@@ -116,13 +129,13 @@ function ProductDetail({ product }: { product: Product }) {
               >
                 {a.label}
               </Button>
-            ))}
-          </div>
-        ) : (
-          <Button variant="secondary" onClick={() => setMore(true)} aria-haspopup="dialog">
-            More actions
-          </Button>
-        )}
+            ))
+          ) : (
+            <Button variant="secondary" onClick={() => setMore(true)} aria-haspopup="dialog">
+              More actions
+            </Button>
+          )}
+        </div>
       </PageHeader>
       {more ? (
         <MoreActionsDialog
@@ -138,6 +151,13 @@ function ProductDetail({ product }: { product: Product }) {
       ) : null}
       <div className="flex flex-col gap-6">
         {product.merged_into ? <MergedInto survivorId={product.merged_into} /> : null}
+        {addingToList ? (
+          <AddItemToListPanel
+            kind="product"
+            target={{ id: product.id, name: productTitle(product) }}
+            onClose={() => setAddingToList(false)}
+          />
+        ) : null}
         {merging ? (
           <ProductMergePanel
             product={product}

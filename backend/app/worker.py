@@ -30,6 +30,7 @@ from app.models import IngestJob
 from app.schemas.recipes import ScanOut
 from app.services import (
     catalog_cleanup,
+    cpi,
     flyer_offers,
     flyers,
     lookups,
@@ -39,6 +40,7 @@ from app.services import (
     reread,
     resolution,
     row_boxes,
+    waiting_lines,
 )
 
 log = get_logger(__name__)
@@ -163,6 +165,39 @@ async def _queue_flyer_runs(sessionmaker: async_sessionmaker[AsyncSession]) -> N
         log.error("flyer queue error", extra=loop_error_fields(exc))
 
 
+async def _match_learned_wording(sessionmaker: async_sessionmaker[AsyncSession]) -> None:
+    """Resolve waiting lines whose wording is already learned: after a migration re-keys
+    wording, and any other way one is missed (#589)."""
+    try:
+        async with sessionmaker() as db:
+            matched = await waiting_lines.match_wording(db)
+        if matched:
+            log.info("waiting lines matched", extra={"count": matched})
+    except Exception as exc:
+        log.error("waiting lines error", extra=loop_error_fields(exc))
+
+
+async def _fetch_cpi(sessionmaker: async_sessionmaker[AsyncSession]) -> None:
+    """The monthly CPI figures, asked for at most once a day while one is missing (20, 2Y-2)."""
+    try:
+        async with sessionmaker() as db:
+            stored = await cpi.fetch_if_due(db)
+        if stored is not None:
+            log.info("cpi fetched", extra={"count": stored})
+    except cpi.CpiError as exc:
+        log.warning("cpi not fetched", extra={"reason": str(exc)})
+    except Exception as exc:
+        log.error("cpi error", extra=loop_error_fields(exc))
+
+
+async def _hourly(sessionmaker: async_sessionmaker[AsyncSession]) -> None:
+    await _queue_listing_refreshes(sessionmaker)
+    # ...and each enabled source's weekly circular, once no receipt is being read (18, 2U).
+    await _queue_flyer_runs(sessionmaker)
+    await _match_learned_wording(sessionmaker)
+    await _fetch_cpi(sessionmaker)
+
+
 async def _keep_cleanup_guesses(sessionmaker: async_sessionmaker[AsyncSession]) -> None:
     """Look through the catalog as the page would, which keeps any guess not yet kept."""
     try:
@@ -214,9 +249,7 @@ async def run(poll_seconds: float = 5.0) -> None:  # noqa: C901
         # Idle: at most hourly, queue listings due a refresh for the products helper.
         if loop.time() - last_refresh >= LISTING_REFRESH_CHECK_SECONDS:
             last_refresh = loop.time()
-            await _queue_listing_refreshes(sessionmaker)
-            # ...and each enabled source's weekly circular, once no receipt is being read (18, 2U).
-            await _queue_flyer_runs(sessionmaker)
+            await _hourly(sessionmaker)
         # Idle: every RECIPES_SCAN_SECONDS, bring the recipe index up to date with
         # the mount (07, 3A). A missing mount makes the scan a no-op.
         scan_seconds = get_settings().recipes_scan_seconds

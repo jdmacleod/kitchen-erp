@@ -12,6 +12,7 @@ from pydantic import Field, model_validator
 
 from app.schemas.base import ApiModel, DecimalStr
 from app.schemas.catalog import IngredientCreate, IngredientSummary
+from app.schemas.made_from import MadeFromOut
 from app.schemas.recipe_sources import MakesOut, MakesUnitCost, RecipeLink
 
 RecipeStatus = Literal["ok", "parse_error", "missing"]
@@ -94,6 +95,15 @@ class BodyNote(ApiModel):
     v: str
 
 
+class BodyHint(ApiModel):
+    """What `kerp recipes lint` says about an ingredient as written, and what to
+    write instead; ``{…}`` in ``suggestion`` stands for the amount already there."""
+
+    written: str
+    why: str
+    suggestion: str
+
+
 class BodyIngredient(ApiModel):
     """An ingredient reference; ``seq`` is its ``recipe_ingredient`` row, from 1."""
 
@@ -107,6 +117,9 @@ class BodyIngredient(ApiModel):
     # to when one is at that path (filled in when the recipe is read).
     ref_path: str | None = None
     recipe_id: uuid.UUID | None = None
+    # `@name|shown{}`: the name the step shows; the ingredient stays ``name``.
+    alias: str | None = None
+    hints: list[BodyHint] = []  # noqa: RUF012
 
 
 class BodyReference(ApiModel):
@@ -488,6 +501,15 @@ class CostLineOut(ApiModel):
     packs_high: DecimalStr | None
     usda_offer: UsdaLineOffer | None = None
     hint: CostLineHint | None = None
+    # The alternative in the line's note that priced it, by name, when the line's own
+    # ingredient has no price (#434); quantity and price are then the alternative's.
+    alternative: str | None = None
+    # Costed from what its ingredient is made from (#524, ``bridge_kind`` made_from):
+    # quantity and price are then of that ingredient, in pieces of it.
+    made_from: MadeFromOut | None = None
+    # The kind of the line's ingredient whose product priced it, by name, when no
+    # product of its own could (#525): bourbon, for a line that says whiskey.
+    kind_used: str | None = None
     # Costed from a recipe (#526): which, whether it is incomplete, and the basis
     # it was costed under when not the table's ("latest" for a kitchen or offers).
     source_recipe: RecipeLink | None = None

@@ -6,6 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { cmp, formatMoney } from "../lib/decimal";
 import { qs } from "./catalog";
 import { api } from "./client";
+import type { MadeFrom } from "./madeFrom";
 import { recipeKeys, type RecipeIngredient } from "./recipes";
 import type { MakesOut, MakesUnitCost, RecipeLink } from "./recipeSources";
 
@@ -105,6 +106,12 @@ export interface CostLine {
   usda_offer?: UsdaLineOffer | null;
   /** Why an unpriced line has no price though one is in sight. */
   hint?: CostLineHint | null;
+  /** The alternative in the note that priced the line, when its ingredient has no price (issue 434). */
+  alternative?: string | null;
+  /** The kind of its ingredient that priced the line, when it has no price of its own (issue 525). */
+  kind_used?: string | null;
+  /** Costed from what its ingredient is made from: quantity and price are that one's (issue 524). */
+  made_from?: MadeFrom | null;
   /** Costed from a recipe (issue 526): which, whether it is incomplete, and under which basis. */
   source_recipe?: RecipeLink | null;
   source_partial?: boolean;

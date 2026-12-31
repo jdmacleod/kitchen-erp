@@ -39,6 +39,7 @@ from app.schemas.purchases import (
     PurchaseList,
     PurchaseOut,
     RecomputeOut,
+    RememberBarcodeOut,
     RememberCodeIn,
     RememberCodeOut,
     RememberStoreCodeIn,
@@ -50,6 +51,7 @@ from app.schemas.purchases import (
 )
 from app.services import (
     catalog,
+    line_barcodes,
     new_products,
     pricebook,
     pricebook_views,
@@ -247,6 +249,9 @@ async def needs_bridge(_: CurrentUser, db: DbSession) -> NeedsBridgeList:
             status=r["status"],
             observation_count=r["observation_count"],
             price_count=r["price_count"],
+            recipe_count=r["recipe_count"],
+            bought_days=r["bought_days"],
+            worth_doing=r["worth_doing"],
             latest_observed_at=r["latest_observed_at"],
             switch_to_ml=r["status"] == "no_density"
             and r["ingredient_id"] in liquids
@@ -280,6 +285,7 @@ async def purchase_out(
     """
     live = await purchases.live_observations(db, purchase)
     offers = await resolution.code_offers(db, purchase) if detail else {}
+    barcodes = await line_barcodes.for_purchase(db, purchase) if detail else {}
     if names is None:
         names = await purchases.resolver_names(db, [purchase])
     recorded = await purchases.recorded_lines(db, purchase.lines) if detail else None
@@ -298,6 +304,7 @@ async def purchase_out(
                     "pack_qty": line.product.pack_qty,
                     "pack_unit": line.product.pack_unit,
                     "category": line.product.ingredient.category,
+                    "canonical_unit": line.product.ingredient.canonical_unit,
                 }
                 if line.product is not None
                 else None
@@ -322,6 +329,8 @@ async def purchase_out(
             suggestions=line.suggestions or [],
             recorded=None if recorded is None else line.id in recorded,
             code_offer=offers.get(line.id),  # type: ignore[arg-type]
+            barcode=barcodes[line.id].barcode if line.id in barcodes else None,
+            barcode_offered=line.id in barcodes and barcodes[line.id].offered,
             stored_in=line.stored_in,  # type: ignore[arg-type]
             best_by=line.best_by,
             best_by_source=line.best_by_source,  # type: ignore[arg-type]
@@ -582,15 +591,17 @@ async def resolve_line(
         supply_category=payload.supply_category,
         accepted_kind=payload.accepted_kind,
     )
+    # Queued lines with the wording just learned resolve with it; a draft's wait for
+    # its commit, so an answer changed during review never reaches them (#589).
+    also = 0
+    if purchase.status == "committed":
+        also = await waiting_lines.match_wording(db, user, committed=purchase)
     # Other queued lines with the new product's barcode resolve with it.
-    if (
-        payload.product is not None
-        and payload.product.barcode
-        and product_id is not None
-        and await waiting_lines.match_waiting(db, user, product_id)
-    ):
-        purchase = await purchases.get_purchase(db, purchase_id)
-    return await purchase_out(db, purchase)
+    if payload.product is not None and payload.product.barcode and product_id is not None:
+        await waiting_lines.match_waiting(db, user, product_id)
+    out = await purchase_out(db, await purchases.get_purchase(db, purchase_id))
+    out.also_matched = also
+    return out
 
 
 @router.post("/purchases/{purchase_id}/lines/{line_id}/re-resolve", response_model=PurchaseOut)
@@ -602,7 +613,13 @@ async def re_resolve_line(
 
 @router.post("/purchases/{purchase_id}/commit", response_model=PurchaseOut)
 async def commit_purchase(purchase_id: uuid.UUID, user: CurrentUser, db: DbSession) -> PurchaseOut:
-    return await purchase_out(db, await resolution.commit_purchase(db, user, purchase_id))
+    """Commit, then resolve the queued lines, this purchase's included, that read as
+    wording now learned (``also_matched``, #589)."""
+    purchase = await resolution.commit_purchase(db, user, purchase_id)
+    also = await waiting_lines.match_wording(db, user, committed=purchase)
+    out = await purchase_out(db, await purchases.get_purchase(db, purchase_id))
+    out.also_matched = also
+    return out
 
 
 @router.post("/purchases/{purchase_id}/reopen", response_model=PurchaseOut)
@@ -749,3 +766,15 @@ async def remember_line_code(
     held: list[dict] = []
     await waiting_lines.match_waiting(db, user, product_id, held)
     return RememberCodeOut(scheme=scheme, value=value, product_id=product_id, held=held)  # type: ignore[arg-type]
+
+
+@router.post(
+    "/purchases/{purchase_id}/lines/{line_id}/remember-barcode", response_model=RememberBarcodeOut
+)
+async def remember_line_barcode(
+    purchase_id: uuid.UUID, line_id: uuid.UUID, user: CurrentUser, db: DbSession
+) -> RememberBarcodeOut:
+    """Remember the barcode the line prints for its product, at every store (04, 2K)."""
+    product_id, barcode = await line_barcodes.remember(db, purchase_id, line_id)
+    await waiting_lines.match_waiting(db, user, product_id)
+    return RememberBarcodeOut(barcode=barcode, product_id=product_id)

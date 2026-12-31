@@ -38,7 +38,8 @@ function itemAbove(line: PurchaseLine, itemLines: PurchaseLine[]): PurchaseLine 
 export function shownFlags(line: PurchaseLine, itemLines: PurchaseLine[]): string[] {
   const above = itemAbove(line, itemLines);
   const plain = line.parent_line_id !== null && above?.id === line.parent_line_id;
-  return line.flags.filter((f) => !(f === "parent_inferred" && plain));
+  // "left_waiting" only tells the matcher to leave the line for a person (issue 589).
+  return line.flags.filter((f) => f !== "left_waiting" && !(f === "parent_inferred" && plain));
 }
 
 /**
@@ -190,6 +191,7 @@ export const PRICE_FLAGS = [
   "saving_in_price_by_total",
   "deposit_rate_row",
   "deposit_total",
+  "department_heading",
 ];
 
 /** A line whose amount, or whether it is a line at all, is in doubt: shown first on a receipt held for a careful look. */
@@ -242,6 +244,8 @@ const FLAG_LABELS: Record<string, string> = {
   // A deposit's rate row, or the line totalling the deposits, read as more deposit.
   deposit_rate_row: "the deposit's rate, already counted",
   deposit_total: "the deposits' total, already counted",
+  // Issue 455: a one-word row with no amount of its own, such as "PRODUCE".
+  department_heading: "a department heading?",
   // A count or weight printed beneath the item that the reader left out.
   qty_from_text: "quantity from below",
   // Issue 121: the amount is printed nowhere in the scan's text.

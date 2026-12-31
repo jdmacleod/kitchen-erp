@@ -15,7 +15,7 @@ TABLES = (
     "ingest_stage_result",
     "product_stage_result",
     "lookup_answer",
-    # One row per finished nightly backup or restore drill (0072): the record of
+    # One row per finished nightly backup or restore drill (0077): the record of
     # what was backed up must not be editable by the thing doing the backing up.
     "backup_run",
     # Append-only but for purging its page text on decision (criterion 78): the
@@ -111,7 +111,7 @@ async def test_owner_is_stopped_by_trigger(owner_conn: asyncpg.Connection):
 async def test_backup_runs_cannot_be_rewritten_even_by_the_owner(
     owner_conn: asyncpg.Connection,
 ):
-    """0072: the trigger is the second line of defence behind the revoked grants.
+    """0077: the trigger is the second line of defence behind the revoked grants.
 
     A backup's own record is the thing a person reads to decide whether the
     household still has its receipts. Nothing gets to revise it after the fact,
@@ -139,7 +139,7 @@ async def test_backup_runs_cannot_be_rewritten_even_by_the_owner(
 async def test_a_backup_run_cannot_disagree_with_itself(
     owner_conn: asyncpg.Connection, status: str, code: str
 ):
-    """A row claiming success with a failure code, or the reverse, is refused (0072).
+    """A row claiming success with a failure code, or the reverse, is refused (0077).
 
     The health check and the inbox row key on `code`; letting the two drift apart
     would let a failed night read as a successful one.

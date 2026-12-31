@@ -116,3 +116,30 @@ describe("Home's list panel (UI-8.9)", () => {
     expect(calls.some((c) => c.path.startsWith("/plan/") || c.path === "/me/settings")).toBe(false);
   });
 });
+
+describe("the list's count in Home's description line (UI-8.21)", () => {
+  it("follows the inbox text with a link to the list", async () => {
+    mount({ "GET /plan/list": () => jsonResponse(200, list({ unchecked: [chickpeas] })) });
+    const link = await screen.findByRole("link", { name: "1 on the list" });
+    expect(link).toHaveAttribute("href", "/plan/list");
+    await waitFor(() =>
+      expect(link.parentElement).toHaveTextContent("Nothing needs you · 1 on the list"),
+    );
+  });
+
+  it("stands alone while the inbox has no answer", async () => {
+    mount({
+      "GET /inbox": () => jsonResponse(500, { error: { code: "internal", message: "Oops." } }),
+      "GET /plan/list": () => jsonResponse(200, list({ unchecked: six })),
+    });
+    const link = await screen.findByRole("link", { name: "6 on the list" });
+    expect(link.parentElement).toHaveTextContent(/^6 on the list$/);
+  });
+
+  it("says nothing about an empty list", async () => {
+    mount({ "GET /plan/list": () => jsonResponse(200, list({ unchecked: [] })) });
+    await screen.findByText("Nothing needs you", { selector: "span" });
+    await screen.findByText("Nothing on the list.");
+    expect(screen.queryByRole("link", { name: /on the list/ })).not.toBeInTheDocument();
+  });
+});

@@ -15,6 +15,8 @@ from app.catalog.identifiers import Symbology as BarcodeSymbology
 from app.catalog.keep import Place as StoragePlace
 from app.catalog.perishability import Perishability
 from app.schemas.base import ApiModel, DecimalStr
+from app.schemas.ingredient_parent import RelatedIngredient
+from app.schemas.made_from import MadeFromOut
 from app.schemas.product_photos import PhotoSummary
 from app.schemas.recipe_sources import LinkWarning, MadeByRecipeOut, RecipeLink
 from app.units import is_volume
@@ -197,6 +199,11 @@ class IngredientOut(Categorized):
     # titled like it to offer when none is linked and no product price exists.
     made_by_recipe: MadeByRecipeOut | None = None
     recipe_match: RecipeLink | None = None
+    # What one of another ingredient gives of it, on the detail read (#524).
+    made_from: MadeFromOut | None = None
+    # What it is a kind of, and the kinds of it, on the detail read (#525).
+    parent: RelatedIngredient | None = None
+    kinds: list[RelatedIngredient] = []  # noqa: RUF012
     # A PATCH that set or cleared the link: recipes recomputed, those that
     # couldn't be, and what the link means (a cycle).
     recomputed: int | None = None

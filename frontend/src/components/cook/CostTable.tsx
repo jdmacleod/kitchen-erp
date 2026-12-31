@@ -27,9 +27,11 @@ import { Badge } from "../catalog/fields";
 import { useNotice } from "../Notice";
 import { formatUnitPrice } from "../pricebook/PriceAge";
 import { Alert, Button, focusRing, tapTarget } from "../ui";
+import { MoveName } from "./MoveName";
 import { DecisionPicker, useNameDecision } from "./NameDecision";
 import { PinPicker } from "./PinPicker";
 import { hintText, PostedBadge, postedFigure, postedHeader } from "./posted";
+import { PricedFrom } from "./PricedFrom";
 import {
   fromRecipe,
   RecipeRefCell,
@@ -320,6 +322,8 @@ interface RowProps {
 
 function CostRow({ line, staleAfterDays, recipeId, recipePath, pin, focusNext }: RowProps) {
   const ingredient = line.line;
+  const [moving, setMoving] = useState(false);
+  const mover = useRef<HTMLButtonElement>(null);
   return (
     <div
       role="row"
@@ -343,14 +347,25 @@ function CostRow({ line, staleAfterDays, recipeId, recipePath, pin, focusNext }:
               {ingredient.ingredient_name}
             </Link>
             {line.status !== "negligible" ? (
-              <PinControls
-                line={line}
-                recipeId={recipeId}
-                pin={pin}
-                ingredientId={ingredient.ingredient_id}
-                ingredientName={ingredient.ingredient_name}
-                focusNext={focusNext}
-              />
+              <>
+                <PinControls
+                  line={line}
+                  recipeId={recipeId}
+                  pin={pin}
+                  ingredientId={ingredient.ingredient_id}
+                  ingredientName={ingredient.ingredient_name}
+                  focusNext={focusNext}
+                />
+                <Button
+                  ref={mover}
+                  variant="ghost"
+                  className={`min-h-11 lg:min-h-8 self-start px-2 text-left text-xs ${muted}`}
+                  aria-expanded={moving}
+                  onClick={() => setMoving((open) => !open)}
+                >
+                  Resolve to another ingredient…
+                </Button>
+              </>
             ) : null}
           </>
         ) : ingredient.resolution === "recipe" ? (
@@ -371,6 +386,20 @@ function CostRow({ line, staleAfterDays, recipeId, recipePath, pin, focusNext }:
       <PriceCell line={line} staleAfterDays={staleAfterDays} recipePath={recipePath} />
       {/* Cost: consumed, with the basket beneath. */}
       <CostCell line={line} />
+      {moving && ingredient.ingredient_id ? (
+        <div role="cell" aria-colspan={5} className="pt-2 lg:col-span-5">
+          <MoveName
+            id={`move-${ingredient.id}`}
+            nameNorm={ingredient.name_norm}
+            rawName={ingredient.raw_name}
+            ingredientId={ingredient.ingredient_id}
+            onClose={() => {
+              setMoving(false);
+              mover.current?.focus();
+            }}
+          />
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -488,6 +517,7 @@ function PriceCell({
               .filter(Boolean)
               .join(" · ")}
           </span>
+          <PricedFrom line={line} />
         </>
       ) : (
         <RowWords line={line} />

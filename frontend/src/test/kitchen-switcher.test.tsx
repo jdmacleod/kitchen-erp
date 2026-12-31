@@ -302,6 +302,50 @@ describe("the kitchen switcher (UI-2.4, UI-2.5)", () => {
   });
 });
 
+describe("the kitchen switcher while a switch is in flight (UI-2.5)", () => {
+  it("keeps the chip focused while the switch is still in flight", async () => {
+    // A browser blurs an element that becomes disabled, so marking the chip
+    // disabled for the length of the PUT threw away the focus close() had just
+    // restored to it. Holding the PUT open makes that window permanent instead
+    // of a race, which is how it escaped this suite: the assertion above passed
+    // whenever the mutation happened to settle before React committed.
+    const settings = settingsApi();
+    const { calls } = mount({
+      ...settings.routes,
+      "PUT /me/settings": () => new Promise<Response>(() => undefined),
+    });
+    await screen.findByRole("heading", { name: "System" });
+    const user = userEvent.setup();
+
+    const chip = await within(sidebar()).findByRole("button", { name: "Kitchen: Harbour flat" });
+    chip.focus();
+    await user.keyboard("{Enter}");
+    await screen.findByRole("menu", { name: "Switch kitchen" });
+    await user.keyboard("{ArrowDown}");
+    await user.keyboard("{Enter}");
+
+    await waitFor(() => expect(puts(calls)).toHaveLength(1));
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    // Still named for the old kitchen: the setting has not come back yet.
+    const after = within(sidebar()).getByRole("button", { name: /^Kitchen:/ });
+    expect(after).toHaveFocus();
+    expect(after).toHaveAttribute("aria-disabled", "true");
+
+    // aria-disabled blocks nothing by itself, unlike disabled: the guards in the
+    // handlers are the whole of the refusal, so press the chip every way it can
+    // be pressed and check that none of them reopens the menu or sends a second
+    // write. Without this, dropping either guard leaves the test green.
+    await user.click(after);
+    await user.keyboard("{Enter}");
+    await user.keyboard("[Space]");
+    await user.keyboard("{ArrowDown}");
+    await user.keyboard("{ArrowUp}");
+
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    expect(puts(calls)).toHaveLength(1);
+  });
+});
+
 describe("the phone tab bar and More sheet (UI-8.10, UI-4.9)", () => {
   it("names the second tab List with plan, Purchases without", () => {
     expect(secondTab(undefined)).toMatchObject({ to: "/shop/purchases", label: "Purchases" });

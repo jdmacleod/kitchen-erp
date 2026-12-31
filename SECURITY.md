@@ -93,6 +93,16 @@ text.
 | CI stray-file check | Fails if any data-shaped suffix is tracked outside `frontend/public/`. |
 | CI re-inclusion check | Fails if `.gitignore` gains a `!` rule without a matching check. |
 
+### Email addresses GitHub adds
+
+GitHub can add a `Co-authored-by:` line with your email address when it squash-merges
+a pull request, and no hook here sees that message before it lands. Turn on "Keep my
+email addresses private" in GitHub's email settings, so it writes a `noreply` address.
+
+Four Dependabot merges from before that carry the owner's address. The history scan
+accepts the address on that line of those four commits only, listed by full hash in
+`tools/scan_pii.py` (`COAUTHOR_EMAIL_COMMITS`). Any other commit still fails the scan.
+
 ## The denylist in public CI
 
 The denylist is the scanner's strongest rule and the only one that knows anything

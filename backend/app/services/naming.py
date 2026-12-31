@@ -18,6 +18,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.catalog import sameness, standard
+from app.catalog.identifiers import lookup_keys
 from app.core.config import get_settings
 from app.core.errors import ApiError
 from app.core.logging import get_logger
@@ -31,6 +32,7 @@ from app.services import (
     brands,
     catalog,
     identify_queue,
+    line_barcodes,
     line_words,
     naming_candidates,
     naming_words,
@@ -118,7 +120,8 @@ async def naming_rows(db: AsyncSession, groups: list[dict] | None = None) -> lis
     rows: list[dict] = []
     if groups is None:
         groups = await identify_queue.to_identify(db)
-    for group in groups:
+    barcodes = await line_barcodes.for_groups(db, groups)
+    for group, barcode in zip(groups, barcodes, strict=True):
         norm = group["raw_text_norm"] or ""
         pack, rest = read_pack(norm.split())
         found = await catalog.ingredients_in_text(db, norm, limit=1, index=index) if norm else []
@@ -136,6 +139,7 @@ async def naming_rows(db: AsyncSession, groups: list[dict] | None = None) -> lis
                 "ingredient": found[0] if found else None,
                 "pack_qty": pack.qty if pack else None,
                 "pack_unit": pack.unit if pack else None,
+                "barcode": barcode,
                 "model": asked.get((group["vendor_id"], norm)),
                 "latest_at": group["lines"][0]["purchased_at"] if group["lines"] else None,
                 # Every field from a sure source: the name's words all read (learned
@@ -383,6 +387,14 @@ def _brand(text: str | None) -> str | None:
     return (text or "").strip() or None
 
 
+def _barcode_key(row: NameProductRow) -> str | None:
+    """The barcode a row creates its product with, in the form it is stored."""
+    if row.product_id is not None or not row.barcode:
+        return None
+    keys = lookup_keys(row.barcode)
+    return keys[0][1] if keys else None
+
+
 async def name_product(
     db: AsyncSession, user: AppUser, row: NameProductRow
 ) -> tuple[uuid.UUID, int]:
@@ -418,6 +430,7 @@ async def name_product(
             ingredient=ingredient,
             pack_qty=row.pack_qty,
             pack_unit=row.pack_unit,
+            barcode=(row.barcode or "").strip() or None,
             allow_duplicate=row.allow_duplicate,
         )
         # The same product under another ingredient is offered too (#348).
@@ -442,7 +455,12 @@ async def name_product(
 async def name_products(db: AsyncSession, user: AppUser, rows: list[NameProductRow]) -> list[dict]:
     """Each confirmed row on its own: one that fails reports why, and the rest go on."""
     results: list[dict] = []
-    for row in rows:
+    # Two groups that print one barcode are one product: the second row uses the product
+    # the first just made, instead of failing as ``barcode_taken``.
+    made: dict[str, uuid.UUID] = {}
+    for given in rows:
+        code = _barcode_key(given)
+        row = given.model_copy(update={"product_id": made[code]}) if code in made else given
         base = {"vendor_id": row.vendor_id, "raw_text_norm": row.raw_text_norm}
         try:
             product_id, applied = await name_product(db, user, row)
@@ -458,5 +476,7 @@ async def name_products(db: AsyncSession, user: AppUser, rows: list[NameProductR
                 )
             results.append({**base, "product_id": None, "applied": 0, "error": error})
             continue
+        if code is not None:
+            made[code] = product_id
         results.append({**base, "product_id": product_id, "applied": applied, "error": None})
     return results

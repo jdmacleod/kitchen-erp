@@ -1,9 +1,16 @@
-import { useState } from "react";
+import { useId, useRef, useState } from "react";
 import { Link } from "react-router";
-import { errorMessage, isApiError } from "../../api/client";
+import { errorMessage } from "../../api/client";
 import { useLocations } from "../../api/geo";
-import { useDecidePriceChange, usePriceChanges, type PriceChange } from "../../api/proposals";
+import {
+  useDecidePriceChanges,
+  usePriceChangeRows,
+  type PriceChangeReason,
+  type PriceChangeRow,
+  type PriceChangesDecided,
+} from "../../api/proposals";
 import { Badge } from "../../components/catalog/fields";
+import { useNotice } from "../../components/Notice";
 import {
   Alert,
   Button,
@@ -12,134 +19,245 @@ import {
   PageHeader,
   focusRing,
   secondaryLinkClass,
+  sectionHeading,
 } from "../../components/ui";
 import { moneyForQty } from "../../lib/decimal";
 import { formatDateTime } from "../../lib/format";
 import { usePageTitle } from "../../lib/usePageTitle";
 
 const muted = "text-neutral-600 dark:text-neutral-400";
+const rowLink = `inline-flex min-h-11 items-center rounded-sm underline lg:min-h-0 ${focusRing}`;
+
+const REASONS: Record<PriceChangeReason, string> = {
+  much_higher: "More than 1.5 times the last price",
+  much_lower: "Less than two thirds of the last price",
+  different_unit: "Priced in a different unit than before",
+  no_earlier_price: "No earlier price to compare with",
+  no_store: "No store known: choose one",
+};
+
+const prices = (n: number) => `${n} ${n === 1 ? "price" : "prices"}`;
+const keyOf = (r: PriceChangeRow) => `${r.product_id} ${r.vendor_id}`;
+const nameOf = (r: PriceChangeRow) =>
+  r.product_brand ? `${r.product_brand} ${r.product_name}` : r.product_name;
+
+/** What a decision did: the count, then each one left out, by name and reason. */
+function outcome(verb: string, { decided, skipped }: PriceChangesDecided, look: number): string {
+  const said = [`${verb} ${prices(decided)}.`];
+  if (skipped.length > 0) {
+    const why = skipped.map((s) => `${s.product_name ?? "one no longer waiting"}: ${s.message}`);
+    said.push(`${skipped.length} left out. ${why.join(" ")}`);
+  }
+  if (look > 0) said.push(`${look} ${look === 1 ? "is" : "are"} worth a look.`);
+  return said.join(" ");
+}
 
 /**
- * Posted prices the lookup helper saw change (04, 2N; PR2): one inbox row leads
- * here, and nothing is recorded until a person accepts a row.
+ * Posted prices the lookup helper saw change (04, 2N; PR2, issue 591): the ordinary
+ * ones recorded in one step, and each one worth a look decided by itself. Nothing is
+ * recorded until a person says so.
  */
 export function PostedPricesPage() {
   usePageTitle("Posted prices");
-  const changes = usePriceChanges();
-  const items = changes.data?.items ?? [];
+  const changes = usePriceChangeRows();
+  const decide = useDecidePriceChanges();
+  const notice = useNotice();
+  const heading = useRef<HTMLDivElement>(null);
+  // The stores a person chose, by row; the suggested one stands for the rest.
+  const [stores, setStores] = useState<Record<string, string | undefined>>({});
+  const rows = changes.data?.items ?? [];
+  const ordinary = rows.filter((r) => r.reasons.length === 0);
+  const look = rows.filter((r) => r.reasons.length > 0);
+  const count = ordinary.reduce((n, r) => n + r.changes.length, 0);
+  const storeOf = (r: PriceChangeRow) => stores[keyOf(r)] ?? r.vendor_location_id ?? "";
+
+  const run = (action: "record" | "reject", chosen: PriceChangeRow[], left: number) =>
+    decide.mutate(
+      {
+        action,
+        changes: chosen.flatMap((r) =>
+          r.changes.map((c) => ({ id: c.id, vendor_location_id: storeOf(r) || null })),
+        ),
+      },
+      {
+        onSuccess: (done) => {
+          notice.show({
+            tone: done.skipped.length > 0 ? "info" : "success",
+            message: outcome(action === "record" ? "Recorded" : "Rejected", done, left),
+          });
+          // The button pressed may be gone with its row.
+          heading.current?.focus();
+        },
+      },
+    );
+
+  const list = (label: string, shown: PriceChangeRow[]) => (
+    <ul aria-label={label} className="flex flex-col gap-3">
+      {shown.map((r) => (
+        <li key={keyOf(r)}>
+          <Card>
+            <Row
+              row={r}
+              store={storeOf(r)}
+              busy={decide.isPending}
+              onStore={(id) => setStores((s) => ({ ...s, [keyOf(r)]: id }))}
+              onDecide={(action) => run(action, [r], look.filter((other) => other !== r).length)}
+            />
+          </Card>
+        </li>
+      ))}
+    </ul>
+  );
+
   return (
     <>
       <PageHeader
         title="Posted prices"
-        description="Prices the lookup helper saw change on store pages. Accept the ones to record; posted prices are not counted in cheapest."
-      />
-      {changes.isPending ? (
-        <p role="status" className={`text-sm ${muted}`}>
-          Loading…
-        </p>
-      ) : changes.isError ? (
-        <Alert tone="error">{errorMessage(changes.error)}</Alert>
-      ) : items.length === 0 ? (
-        <EmptyState
-          title="No posted prices waiting"
-          action={
-            <Link to="/" className={secondaryLinkClass}>
-              Back to Home
-            </Link>
-          }
-        >
-          Changed prices from the lookup helper appear here until you decide on them.
-        </EmptyState>
-      ) : (
-        <ul aria-label="Posted prices" className="flex flex-col gap-3">
-          {items.map((c) => (
-            <li key={c.id}>
-              <Card>
-                <ChangeRow change={c} />
-              </Card>
-            </li>
-          ))}
-        </ul>
-      )}
+        description="Prices the lookup helper saw change on store pages. Nothing is recorded until you say so, and posted prices are not counted in cheapest."
+      >
+        {count > 0 ? (
+          <Button disabled={decide.isPending} onClick={() => run("record", ordinary, look.length)}>
+            {decide.isPending ? "Working…" : `Record ${prices(count)}`}
+          </Button>
+        ) : null}
+      </PageHeader>
+      <div ref={heading} tabIndex={-1} className="flex flex-col gap-6 outline-none">
+        {decide.isError ? <Alert tone="error">{errorMessage(decide.error)}</Alert> : null}
+        {changes.isPending ? (
+          <p role="status" className={`text-sm ${muted}`}>
+            Loading…
+          </p>
+        ) : changes.isError ? (
+          <Alert tone="error">{errorMessage(changes.error)}</Alert>
+        ) : rows.length === 0 ? (
+          <EmptyState
+            title="No posted prices waiting"
+            action={
+              <Link to="/" className={secondaryLinkClass}>
+                Back to Home
+              </Link>
+            }
+          >
+            Changed prices from the lookup helper appear here until you decide on them.
+          </EmptyState>
+        ) : null}
+        {look.length > 0 ? (
+          <section className="flex flex-col gap-3">
+            <h2 className={sectionHeading}>Worth a look</h2>
+            {list("Worth a look", look)}
+          </section>
+        ) : null}
+        {ordinary.length > 0 ? (
+          <section className="flex flex-col gap-3">
+            <h2 className={sectionHeading}>Ordinary changes</h2>
+            {list("Ordinary changes", ordinary)}
+          </section>
+        ) : null}
+      </div>
     </>
   );
 }
 
-function ChangeRow({ change }: { change: PriceChange }) {
-  const decide = useDecidePriceChange();
-  const [store, setStore] = useState("");
-  const needsStore = isApiError(decide.error) && decide.error.code === "location_required";
-  const locations = useLocations({ vendor_id: change.vendor_id }, needsStore);
+function Row({
+  row,
+  store,
+  busy,
+  onStore,
+  onDecide,
+}: {
+  row: PriceChangeRow;
+  store: string;
+  busy: boolean;
+  onStore: (id: string) => void;
+  onDecide: (action: "record" | "reject") => void;
+}) {
+  const id = useId();
+  const locations = useLocations({});
+  const here = (locations.data ?? []).filter((l) => l.vendor.id === row.vendor_id);
+  const name = nameOf(row);
   return (
     <div className="flex flex-col gap-2 text-sm">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <Link
-          to={`/catalog/products/${change.product_id}`}
-          className={`rounded-sm font-medium underline ${focusRing}`}
-        >
-          {change.product_brand
-            ? `${change.product_brand} ${change.product_name}`
-            : change.product_name}
+        <Link to={`/catalog/products/${row.product_id}`} className={`font-medium ${rowLink}`}>
+          {name}
         </Link>
-        <span className="tabular-nums">
-          {moneyForQty(change.amount, change.qty, change.unit)}{" "}
-          {change.is_promo ? <Badge tone="good">on sale</Badge> : null}
-          {change.was_amount && change.was_qty && change.was_unit ? (
-            <span className={`block text-right text-xs ${muted}`}>
-              was {moneyForQty(change.was_amount, change.was_qty, change.was_unit)}
-            </span>
-          ) : null}
+        <span className={`tabular-nums ${muted}`}>
+          {row.was_amount && row.was_qty && row.was_unit && row.was_at ? (
+            <>
+              last recorded {moneyForQty(row.was_amount, row.was_qty, row.was_unit)},{" "}
+              <time dateTime={row.was_at}>{formatDateTime(row.was_at)}</time>
+            </>
+          ) : (
+            "none recorded yet"
+          )}
         </span>
       </div>
+      {row.reasons.length > 0 ? (
+        <p className="font-medium text-amber-800 dark:text-amber-300">
+          {row.reasons.map((r) => REASONS[r]).join(". ")}.
+        </p>
+      ) : null}
+      <ul aria-label={`Prices seen for ${name}`} className="flex flex-col gap-1">
+        {row.changes.map((c) => (
+          <li key={c.id} className="tabular-nums">
+            {moneyForQty(c.amount, c.qty, c.unit)}{" "}
+            {c.is_promo ? <Badge tone="good">on sale</Badge> : null}{" "}
+            <span className={muted}>
+              seen <time dateTime={c.seen_at}>{formatDateTime(c.seen_at)}</time>
+            </span>
+          </li>
+        ))}
+      </ul>
       <p className={muted}>
-        {change.vendor_name} · seen{" "}
-        <time dateTime={change.seen_at}>{formatDateTime(change.seen_at)}</time> ·{" "}
+        {row.vendor_name} ·{" "}
         <a
-          href={change.canonical_url}
+          href={row.canonical_url}
           target="_blank"
           rel="noopener noreferrer"
-          className={`rounded-sm text-blue-700 underline dark:text-blue-300 ${focusRing}`}
+          className={`text-blue-700 dark:text-blue-300 ${rowLink}`}
         >
           store page
         </a>
       </p>
-      {needsStore ? (
-        <label className="flex flex-col gap-1">
-          At which {change.vendor_name} store?
+      <div className="flex flex-wrap items-end gap-2">
+        <label htmlFor={id} className="flex flex-col gap-1">
+          Record at
           <select
-            value={store}
-            onChange={(e) => setStore(e.target.value)}
+            id={id}
+            aria-label={`Store to record ${name} at`}
+            value={here.some((l) => l.id === store) ? store : ""}
+            onChange={(e) => onStore(e.target.value)}
             className={`min-h-11 rounded-md border border-neutral-300 bg-white px-2 lg:min-h-9 dark:border-neutral-700 dark:bg-neutral-900 ${focusRing}`}
           >
-            <option value="">Choose a store</option>
-            {(locations.data ?? []).map((l) => (
+            <option value="" disabled>
+              {locations.isPending ? "Loading…" : "Choose a store"}
+            </option>
+            {here.map((l) => (
               <option key={l.id} value={l.id}>
                 {l.name}
               </option>
             ))}
           </select>
         </label>
-      ) : decide.isError ? (
-        <Alert tone="error">{errorMessage(decide.error)}</Alert>
-      ) : null}
-      <span className="flex flex-wrap gap-2">
+        {row.reasons.length > 0 ? (
+          <Button
+            variant="secondary"
+            aria-label={`Record ${name}`}
+            disabled={busy || !store}
+            onClick={() => onDecide("record")}
+          >
+            Record
+          </Button>
+        ) : null}
         <Button
           variant="secondary"
-          disabled={decide.isPending || (needsStore && !store)}
-          onClick={() =>
-            decide.mutate({ id: change.id, accept: true, vendor_location_id: store || undefined })
-          }
-        >
-          Accept
-        </Button>
-        <Button
-          variant="secondary"
-          disabled={decide.isPending}
-          onClick={() => decide.mutate({ id: change.id, accept: false })}
+          aria-label={`Reject ${name}`}
+          disabled={busy}
+          onClick={() => onDecide("reject")}
         >
           Reject
         </Button>
-      </span>
+      </div>
     </div>
   );
 }

@@ -70,7 +70,9 @@ _CTX = Context(prec=28, rounding=ROUND_HALF_EVEN)
 
 FailureCode = Literal["no_density", "unknown_measure", "no_pack", "no_qty", "no_bunch_weight"]
 BUNCH = "bunch"  # the unit, and the label of the measure that weighs one
-BridgeKind = Literal["none", "density", "density_override", "measure", "pack", "pack_count"]
+BridgeKind = Literal[
+    "none", "density", "density_override", "measure", "pack", "pack_count", "made_from"
+]
 
 
 @dataclass(frozen=True, slots=True)

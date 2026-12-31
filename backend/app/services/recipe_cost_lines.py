@@ -13,16 +13,19 @@ from datetime import datetime, timedelta
 from decimal import ROUND_HALF_EVEN, Decimal
 from typing import Literal
 
-from sqlalchemy import text
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.models import Ingredient, Product, RecipeIngredient
+from app.recipes.said_measure import ruled_out, said_measure
 from app.services.packs import CTX as _CTX
 from app.services.packs import basket as _basket
 from app.services.packs import money as _money
 from app.services.packs import pack_canonical_qty as _pack_canonical_qty
 from app.services.units import build_context
-from app.units import ConversionContext, ConversionFailure, convert
+from app.units import CanonicalQty, ConversionContext, ConversionFailure, convert
+from app.units.convert import qualified_measures
 
 Basis = Literal["latest", "average", "cheapest", "offers"]
 # The bases a snapshot is kept under. "offers" (this week's, 18 X2) is a per-kitchen
@@ -45,16 +48,19 @@ _SIX = Decimal("0.000001")
 # 4A, ruling L3): a chain price still counts at the kitchen's branch of the chain.
 # The posted pass (#523, P1) reads offer_applicable_all for listing prices only,
 # under the same scoping; both views report a merged product under its survivor.
+# A product of a kind of an ingredient asked for comes too (#525).
 _QUALIFYING_SQL = """
     SELECT DISTINCT ON (oa.observation_id)
            oa.observation_id, oa.product_id, p.ingredient_id, oa.observed_at,
-           oa.norm_unit_price, oa.norm_unit
+           oa.norm_unit_price, oa.norm_unit, i.parent_id
     FROM {view} oa
     JOIN product p ON p.id = oa.product_id AND p.active
+    JOIN ingredient i ON i.id = p.ingredient_id
     JOIN vendor_location vl ON vl.id = oa.applies_to_location_id
     LEFT JOIN purchase_line pl ON pl.id = oa.purchase_line_id
     LEFT JOIN purchase pu ON pu.id = pl.purchase_id
-    WHERE p.ingredient_id = ANY(CAST(:ids AS uuid[]))
+    WHERE (p.ingredient_id = ANY(CAST(:ids AS uuid[]))
+           OR i.parent_id = ANY(CAST(:ids AS uuid[])))
       AND oa.norm_unit_price IS NOT NULL
       AND (oa.purchase_line_id IS NULL OR pu.status = 'committed')
       AND (CAST(:min_quality AS integer) IS NULL
@@ -78,6 +84,8 @@ class QualifyingPrice:
     observed_at: datetime
     norm_unit_price: Decimal
     norm_unit: str
+    # Of a kind of the ingredient, not of it (#525): bourbon's, for whiskey.
+    of_kind: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -93,6 +101,7 @@ class OfferPrice:
     # One of the offer in the canonical unit: the basket buys these, not the catalog
     # pack; None for a price by weight.
     pack_qty: Decimal | None = None
+    of_kind: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -112,7 +121,8 @@ async def qualifying_prices(
     posted: bool = False,
 ) -> dict[uuid.UUID, list[QualifyingPrice]]:
     """The prices that qualify for the ingredients, by ingredient: real ones, or
-    with ``posted`` the posted (listing) prices alone, under the same scoping."""
+    with ``posted`` the posted (listing) prices alone, under the same scoping. The
+    prices of its kinds' products are listed with its own, marked ``of_kind``."""
     out: dict[uuid.UUID, list[QualifyingPrice]] = {}
     if not ingredient_ids:
         return out
@@ -133,7 +143,10 @@ async def qualifying_prices(
             norm_unit_price=Decimal(str(r["norm_unit_price"])),
             norm_unit=r["norm_unit"],
         )
-        out.setdefault(price.ingredient_id, []).append(price)
+        if price.ingredient_id in ingredient_ids:
+            out.setdefault(price.ingredient_id, []).append(price)
+        if r["parent_id"] in ingredient_ids:
+            out.setdefault(r["parent_id"], []).append(replace(price, of_kind=True))
     return out
 
 
@@ -217,6 +230,22 @@ def from_unit_of(line: RecipeIngredient) -> str:
     return "each"
 
 
+def convert_line(
+    qty: Decimal, line: RecipeIngredient, context: ConversionContext, words: str | None = None
+) -> CanonicalQty | ConversionFailure:
+    """``qty`` of the line's unit, or of the qualified measure its words name: "cup,
+    shredded" for a cup of something shredded, and never for "not shredded" (#434).
+    ``words`` are what the note says of an alternative, in place of the line's own."""
+    unit = from_unit_of(line)
+    said = (line.raw_name, line.note) if words is None else (words, None)
+    labels = [m.label for m in qualified_measures(unit, context.measures)]
+    barred = {label for label in labels if ruled_out(label, *said)}
+    if barred:
+        kept = tuple(m for m in context.measures if m.label not in barred)
+        context = replace(context, measures=kept)
+    return convert(qty, said_measure(labels, *said) or unit, context)
+
+
 def _line_failure(failure: ConversionFailure, pin_product_id: uuid.UUID | None) -> str:
     """The failure as the line should name it. An unpinned line never counts in packs
     (its pack was set aside above), so "no pack" there means no weight for one piece:
@@ -251,10 +280,12 @@ async def cost_line(
     now: datetime,
     offers: list[OfferPrice] | None = None,
     posted: list[QualifyingPrice] | None = None,
+    words: str | None = None,
 ) -> LineCost:
     """The line's cost. ``posted`` are the posted prices of its ingredient, the last
     resort (#523, P1–P3): the latest one, whatever the basis, prices a line that
-    nothing else does, of the pinned product only when there is a pin."""
+    nothing else does, of the pinned product only when there is a pin. ``words`` are
+    the note's own for ``ingredient`` when it is an alternative the note names."""
     out = LineCost(recipe_ingredient_id=line.id, status="negligible")
     if line.negligible or line.resolution == "ignored" or line.qty is None:
         return out
@@ -264,7 +295,7 @@ async def cost_line(
     out.canonical_unit = ingredient.canonical_unit
 
     candidates = _usable(prices, ingredient.canonical_unit, pin_product_id)
-    offer = _best_offer(offers, ingredient.canonical_unit, pin_product_id)
+    offer = _best_offer(offers, ingredient.canonical_unit, pin_product_id, candidates)
     # An offer prices the line in place of any price-book price (the "offers" basis).
     chosen = (
         None
@@ -293,14 +324,14 @@ async def cost_line(
         context = replace(context, product=replace(context.product, pack=None))
 
     from_unit = from_unit_of(line)
-    low = convert(line.qty, from_unit, context)
+    low = convert_line(line.qty, line, context, words)
     if isinstance(low, ConversionFailure):
         out.status = "unconvertible"
         out.failure_code = _line_failure(low, pin_product_id)
         return out
     high = None
     if line.qty_kind == "range" and line.qty_high is not None:
-        high = convert(line.qty_high, from_unit, context)
+        high = convert_line(line.qty_high, line, context, words)
         if isinstance(high, ConversionFailure):
             out.status = "unconvertible"
             out.failure_code = _line_failure(high, pin_product_id)
@@ -326,34 +357,59 @@ async def cost_line(
     out.observation_id = chosen.observation.observation_id if chosen else None
     price = offer.unit_price if offer else chosen.norm_unit_price  # type: ignore[union-attr]
     assert product is not None  # noqa: S101
-    pack_qty = offer.pack_qty if offer else _pack_canonical_qty(product, context)
+    pack_qty = offer.pack_qty if offer else await _pack_of(db, product, ingredient, context)
     _price_line(out, price, pack_qty, qty_low, qty_high)
     return out
+
+
+async def _pack_of(
+    db: AsyncSession, product: Product, ingredient: Ingredient, context: ConversionContext
+) -> Decimal | None:
+    """The product's pack in the canonical unit, by its own ingredient's density and
+    measures as its price was normalized: a kind's can differ from the line's (#525)."""
+    if product.ingredient_id != ingredient.id:
+        own = await db.execute(
+            select(Ingredient)
+            .options(selectinload(Ingredient.measures))
+            .where(Ingredient.id == product.ingredient_id)
+        )
+        context = await build_context(db, own.scalar_one(), product)
+    return _pack_canonical_qty(product, context)
 
 
 def _usable(
     prices: list[QualifyingPrice], canonical_unit: str, pin_product_id: uuid.UUID | None
 ) -> list[QualifyingPrice]:
-    """The prices a line can take: in its canonical unit, of the pinned product if any."""
-    return [
+    """The prices a line can take: in its canonical unit, of the pinned product if any;
+    its ingredient's own when there is one, else those of its kinds (#525)."""
+    found = [
         p
         for p in prices
         if p.norm_unit == canonical_unit
         and (pin_product_id is None or p.product_id == pin_product_id)
     ]
+    return [p for p in found if not p.of_kind] or found
 
 
 def _best_offer(
-    offers: list[OfferPrice] | None, canonical_unit: str, pin_product_id: uuid.UUID | None
+    offers: list[OfferPrice] | None,
+    canonical_unit: str,
+    pin_product_id: uuid.UUID | None,
+    prices: list[QualifyingPrice],
 ) -> OfferPrice | None:
     """This week's cheapest offer the line can take (X2): of the pinned product when
-    there is a pin, in the ingredient's canonical unit."""
+    there is a pin, in the ingredient's canonical unit; one of its own before a kind's,
+    and a price of its own (``prices``) before a kind's offer (#525)."""
     usable = [
         o
         for o in offers or ()
         if o.unit == canonical_unit and (pin_product_id is None or o.product_id == pin_product_id)
     ]
-    return min(usable, key=lambda o: (o.unit_price, str(o.offer_id))) if usable else None
+    if any(not p.of_kind for p in prices):
+        usable = [o for o in usable if not o.of_kind]
+    if not usable:
+        return None
+    return min(usable, key=lambda o: (o.of_kind, o.unit_price, str(o.offer_id)))
 
 
 def _price_line(

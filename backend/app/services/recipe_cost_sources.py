@@ -57,7 +57,7 @@ from app.models import Ingredient, Recipe, RecipeCostSnapshot, RecipeIngredient
 from app.recipes import refs
 from app.services.packs import CTX as _CTX
 from app.services.packs import money as _money
-from app.services.recipe_cost_lines import LineCost, _usable, from_unit_of
+from app.services.recipe_cost_lines import LineCost, _usable, convert_line
 from app.services.units import build_context, load_units
 from app.units import ConversionFailure, convert, convert_between
 
@@ -330,7 +330,7 @@ class Scaled:
     qty_high: Decimal | None
 
 
-async def _scale(
+async def share_of_batch(
     db: AsyncSession,
     line: RecipeIngredient,
     source: Recipe,
@@ -358,7 +358,7 @@ async def _scale(
         return makes.code
     found: list[Decimal] = []
     for q in quantities:
-        converted = convert(q, from_unit_of(line), context)
+        converted = convert_line(q, line, context)
         if isinstance(converted, ConversionFailure):
             return converted.code
         found.append(converted.qty)
@@ -413,7 +413,7 @@ async def cost_from_recipe(
         out.status = "unconvertible"
         out.failure_code = "bad_yield" if source.makes_text else "no_yield"
         return
-    scaled = await _scale(db, line, source, ingredient)
+    scaled = await share_of_batch(db, line, source, ingredient)
     if isinstance(scaled, str):
         out.status, out.failure_code = "unconvertible", scaled
         return

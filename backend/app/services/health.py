@@ -232,14 +232,25 @@ async def check_lookup_helper(db: AsyncSession) -> Check:
 BACKUP_LATE = timedelta(hours=36)
 BACKUP_OVERDUE = timedelta(days=7)
 
-_BACKUP_REASONS = {
-    "target_missing": "backup drive not mounted: see docs/operations.md",
+BACKUP_REASONS = {
+    "target_missing": "backup drive not mounted",
     "insufficient_space": "not enough space on the backup drive",
     "dump_failed": "the database dump failed",
     "verify_failed": "the backup did not verify",
     "drill_failed": "the restore drill failed",
     "unexpected": "the backup run stopped unexpectedly",
 }
+
+
+def _backup_degraded(reason: str, detail: dict[str, Any], tail: str) -> Check:
+    """The check in amber. ``detail.reason`` is the reason alone, for the inbox row,
+    which says what to do itself and has no use for the drill or a pointer here."""
+    see = ": see docs/operations.md" if reason == BACKUP_REASONS["target_missing"] else ""
+    return Check(
+        status="degraded",
+        detail={**detail, "reason": reason},
+        summary=f"{reason}{see}{tail}",
+    )
 
 
 def _gb(num_bytes: int) -> str:
@@ -348,20 +359,20 @@ async def check_backup(db: AsyncSession) -> Check:
     if newest_ok is None or now - newest_ok.finished_at > BACKUP_OVERDUE:
         # "No ok run in the last 7 days" includes never having run at all.
         if newest_ok is None and latest is None:
-            return Check(status="degraded", detail=detail, summary=f"no backup yet{tail}")
+            return _backup_degraded("no backup yet", detail, tail)
         days = (now - newest_ok.finished_at).days if newest_ok else None
         said = f"no backup for {days} days" if days is not None else "no backup yet"
-        return Check(status="degraded", detail=detail, summary=f"{said}{tail}")
+        return _backup_degraded(said, detail, tail)
 
     if latest is not None and latest.status == "failed":
-        reason = _BACKUP_REASONS.get(latest.code, "the backup run failed")
-        return Check(status="degraded", detail=detail, summary=f"{reason}{tail}")
+        reason = BACKUP_REASONS.get(latest.code, "the backup run failed")
+        return _backup_degraded(reason, detail, tail)
 
     size = f", {_gb(newest_ok.bytes)}" if newest_ok.bytes else ""
-    summary = f"last backup {_ago(newest_ok.finished_at, now)}{size}{tail}"
+    summary = f"last backup {_ago(newest_ok.finished_at, now)}{size}"
     if now - newest_ok.finished_at > BACKUP_LATE:
-        return Check(status="degraded", detail=detail, summary=summary)
-    return Check(status="ok", detail=detail, summary=summary)
+        return _backup_degraded(summary, detail, tail)
+    return Check(status="ok", detail=detail, summary=f"{summary}{tail}")
 
 
 async def check_disk(db: AsyncSession) -> Check:
