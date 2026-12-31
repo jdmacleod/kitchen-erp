@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 from collections import Counter
+from types import SimpleNamespace
 
 import pytest
 
-from tests import parts
+from tests import conftest, parts
 
 
 def test_every_file_is_in_exactly_one_part_and_the_parts_are_even():
@@ -27,3 +28,14 @@ def test_a_part_that_is_not_one_is_refused(value: str):
     with pytest.raises(ValueError, match="like 2/4"):
         parts.read(value)
     assert parts.read("2/4") == (2, 4)
+
+
+def test_an_empty_part_stops_the_run_and_only_leaving_it_out_runs_everything():
+    def select(value: str | None) -> list[str]:
+        items = ["a test"]
+        conftest.pytest_collection_modifyitems(SimpleNamespace(getoption=lambda _: value), items)
+        return items
+
+    with pytest.raises(pytest.UsageError, match="like 2/4"):
+        select("")  # `--part "$PART"` with PART unset
+    assert select(None) == ["a test"]

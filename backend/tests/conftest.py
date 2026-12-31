@@ -179,10 +179,11 @@ def pytest_addoption(parser: pytest.Parser) -> None:
 
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
     """``--part 2/4`` keeps the second of four parts, by file (``tests/parts.py``)."""
-    if not config.getoption("part"):
+    wanted = config.getoption("part")
+    if wanted is None:  # an empty value is a mistake, and refused below
         return
     try:
-        part, of = parts.read(config.getoption("part"))
+        part, of = parts.read(wanted)
     except ValueError as exc:
         raise pytest.UsageError(str(exc)) from None
     files = parts.assign(Counter(item.path.as_posix() for item in items), of)
