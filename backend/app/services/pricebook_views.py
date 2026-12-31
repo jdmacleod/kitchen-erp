@@ -70,6 +70,26 @@ def _view(name: str, include_posted: bool) -> str:
     return f"{name}_all" if include_posted else name
 
 
+def _offers_of(view: str, products: str) -> str:
+    """``view``, narrowed to the products that the subquery ``products`` selects.
+
+    The offer views keep the latest price per product and place with ``DISTINCT ON``, and a
+    join can't narrow that: every price ever recorded would be read and sorted first, once
+    per product in the worst plans (issue 621). A condition on ``product_id`` itself does
+    reach the prices, and as an array the subquery runs once.
+    """
+    return f"(SELECT * FROM {view} WHERE product_id = ANY(ARRAY({products})))"  # noqa: S608
+
+
+_PRODUCTS_OF_ONE = "SELECT id FROM product WHERE active AND ingredient_id = CAST(:iid AS uuid)"
+
+# An ingredient's own products and its kinds' (#525).
+_PRODUCTS_OF_MANY = """
+    SELECT p.id FROM product p JOIN ingredient i ON i.id = p.ingredient_id
+    WHERE p.active AND (i.id = ANY(CAST(:ids AS uuid[])) OR i.parent_id = ANY(CAST(:ids AS uuid[])))
+"""
+
+
 async def product_history(
     db: AsyncSession, product_id: uuid.UUID, *, include_posted: bool = False
 ) -> dict[str, Any]:
@@ -230,7 +250,7 @@ async def ingredient_offers(
                        AS age_days,
                    (CAST(:now AS timestamptz) - ol.observed_at)
                        > make_interval(days => {_STALE_SQL}) AS stale
-            FROM {view} ol
+            FROM {_offers_of(view, _PRODUCTS_OF_ONE)} ol
             JOIN product p ON p.id = ol.product_id AND p.active
             JOIN ingredient i ON i.id = p.ingredient_id
             JOIN vendor_location vl ON vl.id = ol.applies_to_location_id
@@ -244,7 +264,8 @@ async def ingredient_offers(
                    OR (CAST(:brand_scope AS text) = 'store') = (p.brand_id IS NOT NULL))
               AND {_ORGANIC_SQL}
             ORDER BY (ol.norm_unit_price IS NULL), (ol.norm_unit IS DISTINCT FROM i.canonical_unit),
-                     ol.norm_unit_price, ol.observed_at DESC
+                     ol.norm_unit_price, ol.observed_at DESC,
+                     p.name, vl.name, ol.product_id, ol.applies_to_location_id
             """  # noqa: S608
         ),
         _params(
@@ -301,7 +322,7 @@ async def compare(
                        ol.norm_unit_price, ol.norm_unit,
                        (CAST(:now AS timestamptz) - ol.observed_at)
                            > make_interval(days => {_STALE_SQL}) AS stale
-                FROM {view} ol
+                FROM {_offers_of(view, _PRODUCTS_OF_MANY)} ol
                 JOIN product p ON p.id = ol.product_id AND p.active
                 JOIN ingredient i ON i.id = p.ingredient_id
                 JOIN ingredient asked ON asked.id IN (i.id, i.parent_id)
@@ -325,7 +346,8 @@ async def compare(
             SELECT DISTINCT ON (ingredient_id, vendor_id) *
             FROM offers
             ORDER BY ingredient_id, vendor_id, (kind_name IS NOT NULL),
-                     (norm_unit <> canonical_unit), norm_unit_price, observed_at DESC
+                     (norm_unit <> canonical_unit), norm_unit_price, observed_at DESC,
+                     product_name, location_name, product_id, location_id
             """  # noqa: S608
         ),
         _params(
@@ -433,6 +455,7 @@ async def cheapest_by_location(
     include_posted: bool = False,
 ) -> list[dict[str, Any]]:
     """Per active location, the best qualifying normalized price for an ingredient."""
+    view = _view("offer_latest", include_posted)
     rows = await db.execute(
         text(
             f"""
@@ -444,7 +467,7 @@ async def cheapest_by_location(
                        ol.norm_unit_price, ol.norm_unit, i.canonical_unit,
                        (CAST(:now AS timestamptz) - ol.observed_at)
                            > make_interval(days => {_STALE_SQL}) AS stale
-                FROM {_view("offer_latest", include_posted)} ol
+                FROM {_offers_of(view, _PRODUCTS_OF_ONE)} ol
                 JOIN product p ON p.id = ol.product_id AND p.active
                 JOIN ingredient i ON i.id = p.ingredient_id
                 JOIN (
@@ -459,7 +482,8 @@ async def cheapest_by_location(
             )
             SELECT DISTINCT ON (location_id) * FROM offers
             WHERE NOT CAST(:exclude_stale AS boolean) OR NOT stale
-            ORDER BY location_id, (norm_unit <> canonical_unit), norm_unit_price, observed_at DESC
+            ORDER BY location_id, (norm_unit <> canonical_unit), norm_unit_price, observed_at DESC,
+                     product_name, product_id
             """  # noqa: S608
         ),
         _params(iid=ingredient_id, min_quality=min_quality, exclude_stale=exclude_stale),

@@ -77,6 +77,31 @@ async def test_ingredient_offers_min_quality_filter(admin_client):
     assert offers["stale_after_days"] == 90
 
 
+async def test_offers_at_one_price_keep_one_order(admin_client):
+    """Issue 621: a tie goes by product, then place, not by how the query happened to run."""
+    chain_b, chain_a, indie = await three_locations(admin_client)
+    second = await make_product(admin_client, "Rigatoni", "Zesty box", pack_qty="1", pack_unit="lb")
+    iid = second["ingredient"]["id"]
+    body = {"ingredient_id": iid, "name": "Amber box", "pack_qty": "1", "pack_unit": "lb"}
+    first = (await admin_client.post("/api/v1/products", json=body)).json()
+    when = (datetime.now(UTC) - timedelta(days=1)).isoformat()
+    for product in (second, first):
+        for place in (indie, chain_b):  # the chain's price applies at both its places
+            await shelf(admin_client, product["id"], place["id"], "2.99", observed_at=when)
+
+    offers = (await admin_client.get(f"/api/v1/ingredients/{iid}/offers")).json()["items"]
+    places = ["Big Chain North", "Big Chain South", "Indie Grocer"]
+    assert [(o["product_name"], o["location_name"]) for o in offers] == [
+        (name, place) for name in ("Amber box", "Zesty box") for place in places
+    ]
+    matrix = await admin_client.post("/api/v1/price-book/compare", json={"ingredient_ids": [iid]})
+    cells = matrix.json()["rows"][0]["cells"]
+    assert {c["product_name"] for c in cells.values()} == {"Amber box"}
+    assert cells[chain_a["vendor"]["id"]]["location_name"] == "Big Chain North"
+    layer = await admin_client.get("/api/v1/price-book/cheapest", params={"ingredient_id": iid})
+    assert [i["product_name"] for i in layer.json()["items"]] == ["Amber box"] * 3
+
+
 async def test_compare_matrix_highlights_cheapest_and_leaves_unknown_empty(admin_client):
     chain_a, chain_b, indie = await three_locations(admin_client)
     rig = await make_product(admin_client, "Rigatoni", "Rigatoni box", pack_qty="1", pack_unit="lb")
