@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import type { PostedPriceUse } from "../api/recipePostedPrices";
 import type { RecipeListItem } from "../api/recipes";
-import { units } from "./catalog-fixtures";
+import { hits, units } from "./catalog-fixtures";
 import { chainLocation, chainLocationId } from "./geo-fixtures";
 import { adminUser, jsonResponse, mockApi, renderApp, type RouteHandler } from "./helpers";
 import { observationOk } from "./purchase-fixtures";
@@ -127,6 +127,37 @@ describe("prices worth recording", () => {
         price: "4.50",
       }),
     );
+  });
+
+  it("drops a price saved in Capture's drawer, which opens over the list", async () => {
+    localStorage.setItem("kerp.lastVendorLocationId", chainLocationId);
+    let recorded = false;
+    const hit = { ...hits[0], match: "barcode", score: "1" };
+    mount("/cook/recipes/posted-prices", {
+      "GET /recipes/posted-prices": () => jsonResponse(200, { items: recorded ? [] : [barley] }),
+      "GET /units": () => jsonResponse(200, { items: units }),
+      "GET /vendor-locations": () => jsonResponse(200, { items: [chainLocation] }),
+      "GET /price-observations": () => jsonResponse(200, { items: [], next_cursor: null }),
+      "GET /products/search": () => jsonResponse(200, { items: [hit] }),
+      [`GET /products/${hits[0].id}/prices`]: () => jsonResponse(200, { points: [], latest: [] }),
+      "POST /price-observations": () => {
+        recorded = true;
+        return jsonResponse(201, observationOk);
+      },
+    });
+    const user = userEvent.setup();
+    await screen.findByRole("link", { name: "Log shelf price for Barley bag" });
+    await user.click(screen.getAllByRole("button", { name: /Capture/ })[0]);
+    await user.click(await screen.findByRole("link", { name: /Log a shelf price/ }));
+    const drawer = await screen.findByRole("dialog", { name: "Log a shelf price" });
+    await user.type(
+      await within(drawer).findByRole("combobox", { name: "Barcode or product name" }),
+      hits[0].barcode ?? "",
+    );
+    await user.type(await within(drawer).findByLabelText(/^Price/), "4.50");
+    await user.click(within(drawer).getByRole("button", { name: "Save price" }));
+
+    expect(await screen.findByText("No recipe rests on a posted price")).toBeInTheDocument();
   });
 
   it("says the list couldn't load, never that it is empty", async () => {

@@ -423,6 +423,8 @@ export const purchaseKeys = {
 };
 
 export function invalidateObservations(client: QueryClient) {
+  // A recorded price recosts the recipes that use it, in the same request.
+  void client.invalidateQueries({ queryKey: ["recipes"] });
   void client.invalidateQueries({ queryKey: purchaseKeys.observations });
 }
 
