@@ -204,6 +204,15 @@ can't be worked out, nothing is added for that line and `skipped` says why:
 `bad_yield` or `yield_unit`. The Notice names each such recipe with its reason;
 "Resolve them" shows only for unmapped lines.
 
+**Things you make, written by name (amendment, 2026-12-30, #606).** A line on an
+ingredient whose "made by" recipe is set (`07`, 3D, route b) adds that recipe's
+ingredients the same way, when the household has no active product of the
+ingredient or of a kind of it. With such a product, or a pin on the line, the
+ingredient is listed as before, because it may be bought. The ingredient's
+density and measures may convert the share. When the share can't be worked out,
+or the recipes lead back to one being followed, the ingredient is listed by name
+and nothing is reported as skipped.
+
 **The switcher and the tag.** The sidebar footer in `components/Nav.tsx` gains
 the current kitchen above the user line, a neutral chip with a menu of the
 kitchens, shown only with more than one; on phones it tops the More sheet. The
