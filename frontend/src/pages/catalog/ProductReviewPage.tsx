@@ -42,7 +42,6 @@ import { ProductThumb } from "../../components/catalog/ProductThumb";
 import { identifiedNote, StatusNotice } from "../../components/catalog/ProposalStatusNotice";
 import { whose } from "../../components/catalog/StoreBrandBadge";
 import { UnitSelect } from "../../components/catalog/UnitSelect";
-import { useNavigateWithNotice } from "../../components/Notice";
 import { SegmentedControl } from "../../components/SegmentedControl";
 import {
   Alert,
@@ -57,6 +56,7 @@ import { formatDate, formatDateTime } from "../../lib/format";
 import { usePageTitle } from "../../lib/usePageTitle";
 import { piecesFit } from "./ProductForm";
 import { defaultMain, PhotoSize, pixels } from "./reviewPhotos";
+import { useReviewQueue } from "./reviewQueue";
 import { comparedPrice, fieldChanges, parsePieces, showPrice, showValue } from "./reviewValues";
 import { WhatsNew } from "./WhatsNew";
 
@@ -138,7 +138,7 @@ function Review({ proposal }: { proposal: Proposal }) {
   const strong = proposal.match.strong ?? null;
   const strongProduct = useProduct(strong?.product_id);
   const pending = usePendingProposals();
-  const navigateWithNotice = useNavigateWithNotice();
+  const { others, goNext, goLater } = useReviewQueue(pending, proposal.id);
   const accept = useAcceptProposal(proposal.id);
   const reject = useRejectProposal(proposal.id);
   const id = useId();
@@ -323,43 +323,6 @@ function Review({ proposal }: { proposal: Proposal }) {
       } else if (value.trim() !== "") out[name] = value.trim();
     }
     return out;
-  };
-
-  const goNext = async (notice: { message: string; productId?: string }) => {
-    const refreshed = await pending.refetch();
-    const next = refreshed.data?.items.find((p) => p.id !== proposal.id);
-    const action = notice.productId
-      ? { label: "Open it", to: `/catalog/products/${notice.productId}` }
-      : undefined;
-    if (next)
-      navigateWithNotice(`/catalog/products/review/${next.id}`, {
-        tone: "success",
-        message: notice.message,
-        action,
-      });
-    else if (notice.productId)
-      navigateWithNotice(`/catalog/products/${notice.productId}`, {
-        tone: "success",
-        message: notice.message,
-      });
-    else navigateWithNotice("/", { tone: "success", message: notice.message });
-  };
-
-  // "Later" decides nothing: it opens the next proposal and leaves this one in the
-  // queue, so one update nobody is sure about cannot hold up the rest (issue 593).
-  // The
-  // queue opens the oldest, and until now only Accept or Reject moved on.
-  const others = (pending.data?.items ?? []).filter((p) => p.id !== proposal.id);
-  const goLater = async () => {
-    const refreshed = await pending.refetch();
-    const next = (refreshed.data?.items ?? []).find((p) => p.id !== proposal.id);
-    if (next)
-      // Explicitly ignored rather than left floating: the three in goNext above
-      // are a counted suppression, and a fourth would grow that baseline.
-      void navigateWithNotice(`/catalog/products/review/${next.id}`, {
-        tone: "info",
-        message: "Left for later. It stays in the queue.",
-      });
   };
 
   const doAccept = async (target: string | null = match) => {
