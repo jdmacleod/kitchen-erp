@@ -54,6 +54,8 @@ export interface ShelfPriceState {
   from?: string;
   /** A store the person chose before arriving, e.g. in the Capture sheet. */
   locationId?: string;
+  /** The product to price, when the opener already knows it. */
+  product?: ProductRef;
 }
 
 /**
@@ -209,7 +211,7 @@ function ShelfPriceForm({ arrival, variant, formId, onSaved, onStateChange }: Sh
   const store: VendorLocation | null = chosen ?? (chosenId ? null : guessed);
   const source = chosen ? "chosen" : chosenId && locations.length === 0 ? "finding" : guess.status;
 
-  const [product, setProduct] = useState<ProductRef | null>(null);
+  const [product, setProduct] = useState<ProductRef | null>(arrival.product ?? null);
   // What is in the entry field, for the discard guard; ProductEntry owns it.
   const [entryText, setEntryText] = useState("");
   const [creating, setCreating] = useState<{ barcode?: string; name?: string } | null>(null);
@@ -225,7 +227,7 @@ function ShelfPriceForm({ arrival, variant, formId, onSaved, onStateChange }: Sh
 
   const entryRef = useRef<HTMLInputElement>(null);
   const priceRef = useRef<HTMLInputElement>(null);
-  const focusNext = useRef<"entry" | "price" | null>(null);
+  const focusNext = useRef<"entry" | "price" | null>(arrival.product ? "price" : null);
   useEffect(() => {
     if (!focusNext.current) return;
     (focusNext.current === "entry" ? entryRef : priceRef).current?.focus();

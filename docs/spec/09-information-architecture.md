@@ -64,6 +64,7 @@ Keep the old paths as client-side redirects for at least one release, preserving
 | `/capture/clip` | new in 2M: the clip window the bookmarklet opens; no chrome |
 | `/cook/recipes`, `/cook/recipes/:id` | new in Phase 3 (07, 3E; Phase 3 review, 2026-10-09): the recipes list and the recipe page |
 | `/cook/recipes/resolve` | new in Phase 3: the recipe-names inbox row's Resolve (no nav item) |
+| `/cook/recipes/posted-prices` | Prices worth recording (#612), from the line on the recipes list (no nav item, and no inbox row: these recipes already have a usable cost) |
 | `/cook/costing` | redirects to `/cook/recipes?completeness=incomplete`, the list filtered to recipes whose cost is not yet complete; it was reserved as a page and became a filter |
 | `/plan/list` | new in 4A (17; Phase 4 review, 2026-10-12): the kitchen's open list; `?list_id=` opens an archived one |
 | `/plan/trips`, `/plan/trips/:id` | new in 4B: the trips list and the trip page with its three variants |

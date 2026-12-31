@@ -290,6 +290,7 @@ export const recipeKeys = {
     ["recipes", "cost", id, basis, homeBaseId] as const,
   history: (id: string, basis: CostBasis) => ["recipes", "history", id, basis] as const,
   resolve: ["recipes", "resolve"] as const,
+  postedPrices: ["recipes", "posted-prices"] as const,
   usedIn: (ingredientId: string) => ["recipes", "used-in", ingredientId] as const,
 };
 
