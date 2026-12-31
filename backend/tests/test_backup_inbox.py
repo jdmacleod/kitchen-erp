@@ -104,7 +104,7 @@ async def test_backups_that_stopped_or_never_started(
     assert row["detail"].endswith(todo)
 
 
-async def test_the_row_comes_before_waiting_receipts(
+async def test_receipts_come_first_then_backups(
     admin_client: httpx.AsyncClient, owner_conn, monkeypatch, receipts_dir
 ):
     monkeypatch.setattr(get_settings(), "backup_enabled", True)
@@ -113,5 +113,4 @@ async def test_the_row_comes_before_waiting_receipts(
     lines = [{"raw_text": "OAT BEV 1L", "line_total": "3.49"}]
     await make_receipt_purchase(user, location["id"], lines)
     items = (await admin_client.get("/api/v1/inbox")).json()["items"]
-    assert len(items) > 1
-    assert items[0]["kind"] == "backups"
+    assert [item["kind"] for item in items[:2]] == ["receipt", "backups"]

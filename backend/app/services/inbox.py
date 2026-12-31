@@ -642,9 +642,9 @@ async def _reading(db: AsyncSession) -> InboxReading:
 # which is never done and would otherwise crowd the receipts out of a phone's
 # first screen. Oldest first within a group (amended 2026-11-12).
 _GROUP: dict[str, int] = {
-    # Ahead even of receipts: no other row is about losing what is already
-    # recorded, and it is one row that goes away once a backup succeeds.
-    "backups": -1,
+    # Right after the receipts: its time is always now, so it sorts last of its
+    # group and ahead of every other. No other row is about losing what is recorded.
+    "backups": 0,
     "receipt": 0,
     "receipt_held": 0,
     "receipt_failed": 0,
