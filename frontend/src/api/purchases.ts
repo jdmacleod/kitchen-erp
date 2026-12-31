@@ -19,6 +19,7 @@ import {
 import { api, isApiError, newIdempotencyKey } from "./client";
 import type { PriceScope, VendorKind } from "./geo";
 import type { NormStatus } from "./normStatus";
+import { invalidateObservations } from "./observations";
 import type { SupplyCategory } from "./supplies";
 
 // --- types ------------------------------------------------------------------
@@ -410,9 +411,6 @@ const enc = encodeURIComponent;
 // --- keys -------------------------------------------------------------------
 
 export const purchaseKeys = {
-  observations: ["price-observations"] as const,
-  observationList: (filters: ObservationFilters) =>
-    ["price-observations", "list", filters] as const,
   purchases: ["purchases"] as const,
   purchaseList: (filters: PurchaseFilters) => ["purchases", "list", filters] as const,
   purchase: (id: string) => ["purchases", "detail", id] as const,
@@ -421,12 +419,6 @@ export const purchaseKeys = {
   storeCodeOffer: (id: string, locationId: string | null) =>
     ["purchases", "store-code-offer", id, locationId] as const,
 };
-
-export function invalidateObservations(client: QueryClient) {
-  // A recorded price recosts the recipes that use it, in the same request.
-  void client.invalidateQueries({ queryKey: ["recipes"] });
-  void client.invalidateQueries({ queryKey: purchaseKeys.observations });
-}
 
 /**
  * Clear the purchase caches after a mutation. The single place that decides
@@ -442,51 +434,6 @@ export function invalidateObservations(client: QueryClient) {
 export function invalidatePurchases(client: QueryClient, scope: "lists" | "all" = "lists") {
   void client.invalidateQueries({
     queryKey: scope === "all" ? purchaseKeys.purchases : [...purchaseKeys.purchases, "list"],
-  });
-}
-
-// --- price observations -----------------------------------------------------
-
-export function useObservations(filters: ObservationFilters, limit = 50, enabled = true) {
-  return useInfiniteQuery({
-    queryKey: purchaseKeys.observationList(filters),
-    queryFn: ({ pageParam }) =>
-      api<Page<Observation>>(
-        `/price-observations${qs({
-          product_id: filters.product_id,
-          vendor_location_id: filters.vendor_location_id,
-          include_voided: filters.include_voided,
-          limit,
-          cursor: pageParam,
-        })}`,
-      ),
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (last) => last.next_cursor ?? undefined,
-    enabled,
-  });
-}
-
-export function useCreateObservation() {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: (input: ObservationCreateInput) =>
-      api<Observation>("/price-observations", { method: "POST", body: input, headers: idem() }),
-    onSuccess: () => invalidateObservations(client),
-  });
-}
-
-export function useVoidObservation() {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: ({ id, reason }: { id: string; reason: string }) =>
-      api<Observation>(`/price-observations/${enc(id)}/void`, { method: "POST", body: { reason } }),
-    onSuccess: () => {
-      invalidateObservations(client);
-      // A voided price leaves the charts, cheapest and compare too, and the
-      // ingredient page's history, which is cached under its own key.
-      void client.invalidateQueries({ queryKey: ["price-book"] });
-      void client.invalidateQueries({ queryKey: ["price-history"] });
-    },
   });
 }
 

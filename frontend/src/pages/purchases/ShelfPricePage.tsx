@@ -18,11 +18,10 @@ import {
 } from "../../api/catalog";
 import { errorMessage } from "../../api/client";
 import { useLocations, type VendorLocation } from "../../api/geo";
+import { useCreateObservation, useObservations } from "../../api/observations";
 import { useProductPrices } from "../../api/pricebook";
 import {
   purchaseErrorMessage,
-  useCreateObservation,
-  useObservations,
   type Observation,
   type ObservationCreateInput,
 } from "../../api/purchases";
