@@ -9275,6 +9275,10 @@
             ],
             "title": "Brand"
           },
+          "canonical_unit": {
+            "title": "Canonical Unit",
+            "type": "string"
+          },
           "category": {
             "anyOf": [
               {
@@ -9348,6 +9352,7 @@
           "brand",
           "pack_qty",
           "pack_unit",
+          "canonical_unit",
           "category_key"
         ],
         "title": "LineProductRef",
@@ -12157,6 +12162,11 @@
       "NeedsBridgeItem": {
         "additionalProperties": false,
         "properties": {
+          "bought_days": {
+            "default": 0,
+            "title": "Bought Days",
+            "type": "integer"
+          },
           "ingredient": {
             "$ref": "#/components/schemas/IngredientRef"
           },
@@ -12176,6 +12186,11 @@
           },
           "product": {
             "$ref": "#/components/schemas/ProductRef"
+          },
+          "recipe_count": {
+            "default": 0,
+            "title": "Recipe Count",
+            "type": "integer"
           },
           "standard_switch": {
             "anyOf": [
@@ -12202,6 +12217,11 @@
           "switch_to_ml": {
             "default": false,
             "title": "Switch To Ml",
+            "type": "boolean"
+          },
+          "worth_doing": {
+            "default": true,
+            "title": "Worth Doing",
             "type": "boolean"
           }
         },
