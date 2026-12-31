@@ -3,6 +3,17 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { adminUser, jsonResponse, mockApi, renderApp } from "./helpers";
 
+const shellApi = () =>
+  mockApi({
+    "GET /auth/me": () => jsonResponse(200, adminUser),
+    "GET /health": () => jsonResponse(200, { status: "ok" }),
+    "GET /purchases": () => jsonResponse(200, { items: [], next_cursor: null }),
+    "GET /inbox": () =>
+      jsonResponse(200, { items: [], reading: { count: 0, oldest_at: null, stalled: false } }),
+    "GET /ingest-jobs": () => jsonResponse(200, { items: [] }),
+  });
+const tabs = () => screen.getByRole("navigation", { name: "Tabs" });
+
 describe("app shell", () => {
   it("logs out and returns to /login", async () => {
     const calls = mockApi({
@@ -22,17 +33,6 @@ describe("app shell", () => {
     expect(calls.some((c) => c.method === "POST" && c.path === "/auth/logout")).toBe(true);
   });
 
-  const shellApi = () =>
-    mockApi({
-      "GET /auth/me": () => jsonResponse(200, adminUser),
-      "GET /health": () => jsonResponse(200, { status: "ok" }),
-      "GET /purchases": () => jsonResponse(200, { items: [], next_cursor: null }),
-      "GET /inbox": () =>
-        jsonResponse(200, { items: [], reading: { count: 0, oldest_at: null, stalled: false } }),
-      "GET /ingest-jobs": () => jsonResponse(200, { items: [] }),
-    });
-  const tabs = () => screen.getByRole("navigation", { name: "Tabs" });
-
   it("shows the five phone tabs, with Purchases current on its pages (UI-4.1)", async () => {
     shellApi();
     renderApp("/shop/purchases");
@@ -49,7 +49,9 @@ describe("app shell", () => {
     expect(bar.getByRole("link", { name: "Home" })).not.toHaveAttribute("aria-current");
     expect(screen.queryByRole("button", { name: "Menu" })).toBeNull();
   });
+});
 
+describe("the More sheet", () => {
   it("opens More as a sheet from the keyboard, and Escape returns to the tab", async () => {
     shellApi();
     const user = userEvent.setup();
@@ -70,6 +72,7 @@ describe("app shell", () => {
     expect(links).toEqual([
       "Receipts",
       "Shelf prices",
+      "Price changes",
       "Compare prices",
       "Ingredients",
       "Products",
