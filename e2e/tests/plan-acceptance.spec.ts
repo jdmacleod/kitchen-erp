@@ -433,6 +433,9 @@ test(
     // The list is scoped: a switch fetches the other kitchen's list and the page follows.
     await page.goto("/plan/list");
     await expect(page.getByRole("heading", { level: 1 })).toContainText(other.name);
+    // The heading shows before the list is read, and an empty list then takes the
+    // focus to its Add item box: away from the menu, if it opened first.
+    await expect(page.locator("main")).not.toContainText("Loading…");
     api.length = 0;
     await switchTo(world.kitchenName);
     await expect(page.getByRole("heading", { level: 1 })).toContainText(world.kitchenName);
