@@ -30,6 +30,12 @@ export function StatusNotice({ proposal }: { proposal: Proposal }) {
   );
   if (proposal.status === "pending") return <ForLinesNotice proposal={proposal} />;
   const when = proposal.decided_at ? formatDate(proposal.decided_at) : "";
+  if (proposal.status === "superseded" && proposal.result?.closed === "nothing_new")
+    return (
+      <Alert tone="info" className="mb-4">
+        Closed because it said nothing new about this product
+      </Alert>
+    );
   if (proposal.status === "superseded") {
     const newer = proposal.result?.superseded_by;
     return (
