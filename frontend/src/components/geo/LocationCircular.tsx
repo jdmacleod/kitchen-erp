@@ -48,6 +48,8 @@ function describeRun(run: FlyerRun): string {
       return `${when}: no offers this week`;
     case "not_allowed":
       return `${when}: the store's site doesn't allow reading it`;
+    case "unpublished":
+      return `${when}: not published yet`;
     case "failed":
       return `${when}: couldn't be read${run.reason ? `: ${run.reason.replace(/\.$/, "")}` : ""}`;
   }

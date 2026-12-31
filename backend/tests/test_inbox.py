@@ -18,6 +18,7 @@ from app.core.db import get_sessionmaker
 from app.models import IngestJob, Purchase
 from app.schemas.inbox import InboxItem
 from app.services import inbox as inbox_service
+from app.services import pricebook
 from tests import ingest_helpers as ih
 from tests.pricebook_helpers import make_location, make_product, shelf
 from tests.resolution_helpers import make_receipt_purchase
@@ -268,7 +269,13 @@ async def test_one_unmatched_line_reads_singular(admin_client, admin):
     assert item["title"] == "1 receipt line to identify"
 
 
-async def test_products_needing_a_bridge_are_one_aggregate_item(admin_client):
+def every_bridge_counts(monkeypatch) -> None:
+    """These products are in no recipe; which ones count is test_bridges_worth_doing's."""
+    monkeypatch.setattr(pricebook, "BRIDGE_MIN_BOUGHT_DAYS", 0)
+
+
+async def test_products_needing_a_bridge_are_one_aggregate_item(admin_client, monkeypatch):
+    every_bridge_counts(monkeypatch)
     loc = await make_location(admin_client, "Pellar Grocer", "Pellar Grocer")
     flour = await make_product(admin_client, "Flour", "Bulk flour")
     meal = await make_product(admin_client, "Cornmeal", "Coarse cornmeal")
@@ -283,7 +290,8 @@ async def test_products_needing_a_bridge_are_one_aggregate_item(admin_client):
     assert item["action_route"] == "/catalog/bridges#products"
 
 
-async def test_one_product_needing_a_pack_reads_singular(admin_client):
+async def test_one_product_needing_a_pack_reads_singular(admin_client, monkeypatch):
+    every_bridge_counts(monkeypatch)
     loc = await make_location(admin_client, "Pellar Grocer", "Pellar Grocer")
     flour = await make_product(admin_client, "Flour", "Bulk flour")
     await shelf(admin_client, flour["id"], loc["id"], "4.10")  # "each" with no pack size
@@ -292,7 +300,8 @@ async def test_one_product_needing_a_pack_reads_singular(admin_client):
     assert item["action_label"] == "Set packs"
 
 
-async def test_a_product_failing_two_ways_counts_once(admin_client):
+async def test_a_product_failing_two_ways_counts_once(admin_client, monkeypatch):
+    every_bridge_counts(monkeypatch)
     loc = await make_location(admin_client, "Pellar Grocer", "Pellar Grocer")
     flour = await make_product(admin_client, "Flour", "Bulk flour")
     await shelf(admin_client, flour["id"], loc["id"], "0.89", qty="1", unit="cup")

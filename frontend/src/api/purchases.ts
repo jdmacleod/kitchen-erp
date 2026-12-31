@@ -93,6 +93,8 @@ export interface PurchaseLineProduct {
   /** The product's ingredient's category and its display key. */
   category: string | null;
   category_key: CategoryKey | null;
+  /** Its ingredient's unit: what a pack has to reach (issue 592). */
+  canonical_unit?: CanonicalUnit;
 }
 
 export type Resolution =

@@ -56,7 +56,7 @@ class PricesReported(ApiModel):
 
 class FlyerReported(ApiModel):
     run_id: uuid.UUID
-    status: Literal["ok", "empty", "failed", "not_allowed"]
+    status: Literal["ok", "empty", "failed", "not_allowed", "unpublished"]
     offered: int
     relevant: int
     # Each candidate's offer, in the report's order; null where it wasn't relevant.

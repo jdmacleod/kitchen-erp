@@ -4813,7 +4813,8 @@
               "ok",
               "empty",
               "failed",
-              "not_allowed"
+              "not_allowed",
+              "unpublished"
             ],
             "title": "Status",
             "type": "string"
@@ -4890,7 +4891,8 @@
               "ok",
               "empty",
               "failed",
-              "not_allowed"
+              "not_allowed",
+              "unpublished"
             ],
             "title": "Status",
             "type": "string"
@@ -9512,6 +9514,10 @@
             ],
             "title": "Brand"
           },
+          "canonical_unit": {
+            "title": "Canonical Unit",
+            "type": "string"
+          },
           "category": {
             "anyOf": [
               {
@@ -9585,6 +9591,7 @@
           "brand",
           "pack_qty",
           "pack_unit",
+          "canonical_unit",
           "category_key"
         ],
         "title": "LineProductRef",
@@ -12394,6 +12401,11 @@
       "NeedsBridgeItem": {
         "additionalProperties": false,
         "properties": {
+          "bought_days": {
+            "default": 0,
+            "title": "Bought Days",
+            "type": "integer"
+          },
           "ingredient": {
             "$ref": "#/components/schemas/IngredientRef"
           },
@@ -12413,6 +12425,11 @@
           },
           "product": {
             "$ref": "#/components/schemas/ProductRef"
+          },
+          "recipe_count": {
+            "default": 0,
+            "title": "Recipe Count",
+            "type": "integer"
           },
           "standard_switch": {
             "anyOf": [
@@ -12439,6 +12456,11 @@
           "switch_to_ml": {
             "default": false,
             "title": "Switch To Ml",
+            "type": "boolean"
+          },
+          "worth_doing": {
+            "default": true,
+            "title": "Worth Doing",
             "type": "boolean"
           }
         },
@@ -21271,6 +21293,26 @@
       "SkippedLine": {
         "additionalProperties": false,
         "properties": {
+          "problem": {
+            "anyOf": [
+              {
+                "enum": [
+                  "no_recipe",
+                  "recipe_unreadable",
+                  "cycle",
+                  "no_quantity",
+                  "no_yield",
+                  "bad_yield",
+                  "yield_unit"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Problem"
+          },
           "raw_name": {
             "title": "Raw Name",
             "type": "string"

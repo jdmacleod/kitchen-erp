@@ -118,8 +118,21 @@ export interface FromRecipeInput {
 
 export interface SkippedLine {
   raw_name: string;
-  reason: "unmatched";
+  /** "recipe": a reference to another recipe whose ingredients couldn't be added (issue 604). */
+  reason: "unmatched" | "recipe";
+  recipe_title?: string | null;
+  problem?: ReferenceProblem | null;
 }
+
+/** Why a referenced recipe's share of a batch couldn't be worked out. */
+export type ReferenceProblem =
+  | "no_recipe"
+  | "recipe_unreadable"
+  | "cycle"
+  | "no_quantity"
+  | "no_yield"
+  | "bad_yield"
+  | "yield_unit";
 
 export interface FromRecipeOut {
   list: ShoppingList;

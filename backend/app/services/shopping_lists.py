@@ -13,7 +13,7 @@ import uuid
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from decimal import Decimal
+from decimal import Context, Decimal
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
@@ -21,7 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.errors import ApiError
-from app.models import AppUser, Ingredient, Product, Recipe, RecipeIngredient, RecipePin
+from app.models import AppUser, Ingredient, Product, Recipe, RecipeIngredient
 from app.models.geo import HomeBase
 from app.models.plan import ShoppingList, ShoppingListItem, ShoppingListItemQty
 from app.recipes.alternatives import alternatives_of, as_note
@@ -42,11 +42,15 @@ from app.schemas.plan import (
     UserBrief,
 )
 from app.services.recipe_cost_lines import convert_line, from_unit_of
+from app.services.recipe_expand import list_lines
 from app.services.units import load_units
 from app.units import ConversionContext, ConversionFailure, Measure
 from app.units.table import Unit
 
 Pair = tuple[Decimal, str]
+
+# An amount to shop for: six figures are plenty, and never round to nothing.
+_SHARE = Context(prec=6)
 
 
 # --- lookups ----------------------------------------------------------------------------
@@ -457,7 +461,7 @@ def line_quantity(
         return LineQuantity(pairs=[(result.qty, result.unit)])
     if from_unit in units:
         return LineQuantity(pairs=[(qty, from_unit)])
-    return LineQuantity(note=f"{_plain(qty)} {from_unit}")
+    return LineQuantity(note=f"{_plain(_SHARE.plus(qty))} {from_unit}")
 
 
 def _append_note(item: ShoppingListItem, note: str | None) -> None:
@@ -482,8 +486,9 @@ def _append_line_notes(
     qty = line.qty_high if line.qty_kind == "range" and line.qty_high is not None else line.qty
     amount = None
     if line.qty_kind not in ("text", "none") and qty is not None:
-        amount = f"{_plain(round(qty * scale, 3))} {line.unit_text or ''}".strip()
-    note = as_note(alternatives_of(line.note), amount, _plain(scale))
+        scaled = round(qty * scale, 3) or _SHARE.plus(qty * scale)
+        amount = f"{_plain(scaled)} {line.unit_text or ''}".strip()
+    note = as_note(alternatives_of(line.note), amount, _plain(_SHARE.plus(scale)))
     if note:
         item.note = f"{item.note}; {note}" if item.note else note
 
@@ -500,9 +505,10 @@ async def add_from_recipe(  # noqa: C901
 
     A pinned line adds a product item for the pinned product; any other resolved
     line adds an ingredient item. A line whose target is already on the open
-    list, unchecked, folds into that item. Unmatched names are skipped and
-    reported. An alternative in a line's note ("or fern milk for
-    59 ml", #434) joins the item's
+    list, unchecked, folds into that item. A reference to another recipe adds that
+    recipe's lines at the share used (``recipe_expand``), as this recipe's items.
+    Unmatched names, and references with no share, are skipped and reported. An
+    alternative in a line's note ("or fern milk for 59 ml", #434) joins the item's
     note, unless the line is pinned. A recipe that still has unchecked items on the
     list is not added again: nothing changes and the response says so, unless
     ``replace`` removes those items first and adds the lines again at this scale.
@@ -526,22 +532,6 @@ async def add_from_recipe(  # noqa: C901
         await db.delete(item)
     if own:
         await db.flush()
-    lines = (
-        await db.execute(
-            select(RecipeIngredient)
-            .where(RecipeIngredient.recipe_id == recipe_id)
-            .order_by(RecipeIngredient.seq)
-        )
-    ).scalars()
-    pins = dict(
-        (
-            await db.execute(
-                select(RecipePin.name_norm, RecipePin.product_id).where(
-                    RecipePin.recipe_id == recipe_id
-                )
-            )
-        ).all()
-    )
     units = await load_units(db)
 
     existing: dict[tuple[str, uuid.UUID], ShoppingListItem] = {}
@@ -554,33 +544,20 @@ async def add_from_recipe(  # noqa: C901
 
     added = merged = 0
     skipped: list[SkippedLine] = []
-    for line in lines:
-        # Negligible by name (salt, water) or not an ingredient: not on the list.
-        # The indexer also flags a text or absent quantity ``negligible``; such a
-        # line still adds its item, with the text as the note (17, 4A).
-        if line.resolution in ("negligible", "ignored"):
+    async for found in list_lines(db, recipe_id, scale):
+        if isinstance(found, SkippedLine):
+            skipped.append(found)
             continue
-        if line.resolution == "recipe":
-            # Made at home from another recipe (#526): never bought, never a pin's.
-            made = await db.get(Recipe, line.ref_recipe_id) if line.ref_recipe_id else None
-            skipped.append(
-                SkippedLine(
-                    raw_name=line.raw_name,
-                    reason="recipe",
-                    recipe_title=made.title if made is not None else None,
-                )
-            )
-            continue
-        product = None
-        pin = pins.get(line.name_norm)
-        if pin is not None:
-            product = await db.get(Product, pin)
+        line = found.line
+        product = await db.get(Product, found.pin) if found.pin is not None else None
         ingredient_id = line.ingredient_id or (product.ingredient_id if product else None)
         ingredient = await _survivor(db, ingredient_id) if ingredient_id else None
         if ingredient is None:
             skipped.append(SkippedLine(raw_name=line.raw_name, reason="unmatched"))
             continue
-        quantity = line_quantity(line, scale, ingredient, units)
+        quantity = line_quantity(line, found.scale, ingredient, units)
+        if found.nested:  # a share of a batch often repeats: 1/3 of 200 g
+            quantity.pairs = [(_SHARE.plus(amount), unit) for amount, unit in quantity.pairs]
         key = ("product", product.id) if product is not None else ("ingredient", ingredient.id)
         item = existing.get(key)
         if item is None:
@@ -600,7 +577,7 @@ async def add_from_recipe(  # noqa: C901
         else:
             merged += 1
         _merge_pairs(item, quantity.pairs)
-        _append_line_notes(item, line, quantity, scale)
+        _append_line_notes(item, line, quantity, found.scale)
     await db.commit()
     return FromRecipeOut(
         list=await list_out(db, lst),

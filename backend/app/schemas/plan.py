@@ -174,12 +174,26 @@ class FromRecipeIn(ApiModel):
     replace: bool = False
 
 
+# Why a recipe reference's ingredients could not be added (#604).
+ReferenceProblem = Literal[
+    "no_recipe",
+    "recipe_unreadable",
+    "cycle",
+    "no_quantity",
+    "no_yield",
+    "bad_yield",
+    "yield_unit",
+]
+
+
 class SkippedLine(ApiModel):
     raw_name: str
-    # `recipe`: a recipe reference (#526), made at home rather than bought;
-    # `recipe_title` names it ("make Simple syrup") when the reference links.
+    # `recipe`: a recipe reference whose share of a batch can't be worked out, so
+    # nothing was added for it; `problem` says why and `recipe_title` names it
+    # when the reference links.
     reason: Literal["unmatched", "recipe"]
     recipe_title: str | None = None
+    problem: ReferenceProblem | None = None
 
 
 class FromRecipeOut(ApiModel):

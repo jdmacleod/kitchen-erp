@@ -268,7 +268,7 @@ A Cooklang recipe reference, `@./basics/simple-syrup{1%fl oz}` (the spec's
 written and whose name is the path's base name (#526, rulings S1–S4,
 2026-11-17). The braceless form stays text. Its row has resolution `recipe` and
 no ingredient, so it never waits in the resolve queue, the vocabulary report
-leaves it out, and a shopping list skips it as made at home. After each scan
+leaves it out, and a shopping list adds the ingredients of the recipe it names (`17`, 4A). After each scan
 every reference is linked by path: the target is the written path relative to
 the referring file's directory, normalized, with `.cook` added, matched against
 a recipe that isn't missing. A path that leaves the recipes root names nothing.

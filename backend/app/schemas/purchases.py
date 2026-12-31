@@ -120,6 +120,11 @@ class NeedsBridgeItem(ApiModel):
     # An ingredient with a standard entry in another unit (#527): its one offer is
     # Tidy the catalog's switch, found by ``key``, or made here once ``skipped`` there.
     standard_switch: StandardSwitchOut | None = None
+    # How much it is used: recipes its ingredient is in, and days it was bought on in
+    # the last twelve months. Home counts only the ones worth doing (#592).
+    recipe_count: int = 0
+    bought_days: int = 0
+    worth_doing: bool = True
 
 
 class StandardSwitchOut(ApiModel):
@@ -168,6 +173,8 @@ class LineProductRef(Categorized):
     brand: str | None
     pack_qty: DecimalStr | None
     pack_unit: str | None
+    # The ingredient's, so review can offer a missing pack where one is needed (#592).
+    canonical_unit: str
 
 
 class CodeOffer(ApiModel):
