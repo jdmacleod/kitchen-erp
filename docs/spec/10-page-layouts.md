@@ -173,6 +173,8 @@ Behaviour is in 04, 2H; this is what the screens say. The server's `removal` pre
 - A failed read with no purchase shows a tomato secondary "Remove" on its row. It confirms inline: "Remove this receipt? Its photo is deleted.", with Remove and Keep it.
 - Removed receipts don't appear. Uploading one again shows the Notice "This receipt was removed before; it's being read again."
 
+**A receipt already read (#602).** Above a purchase in review that matches another (04, 2H), a squash alert reads "This may be a receipt you already have." with "Another purchase has the same store, date and total. Committing both counts its prices twice." It lists each match as a link by its date and time, with its status and "Not the same receipt" (secondary), which hides that pair for good. "Remove this one…" (secondary) moves to the Remove purchase button at the page's foot, where removal is confirmed as usual. Commit stays as it is. When the check fails, a line says "Couldn't check whether this receipt was already read."
+
 **Price records.** A voided price from a purchase shows "Voided: {reason}" and a link, "Open the purchase". The removal reasons are fixed text ("purchase removed", "line removed") and are not typed, by design.
 
 **Phone (below 1024px).**
@@ -183,7 +185,7 @@ Behaviour is in 04, 2H; this is what the screens say. The server's `removal` pre
 
 ## Shop: price changes (2Y, `20`)
 
-Approved 2026-12-29 and dormant until 2Y-1 is built. Route `/shop/price-changes`, after Shelf prices in the sidebar and under More on phones. The figures and their limits are defined in `20`.
+Approved 2026-12-29; built in 2Y-1. Route `/shop/price-changes`, after Shelf prices in the sidebar and under More on phones. The figures and their limits are defined in `20`.
 
 - **Header:** "Price changes", with the line "What you bought again in the last 12
   months, compared with the time before." There is no primary action.
@@ -209,14 +211,20 @@ Approved 2026-12-29 and dormant until 2Y-1 is built. Route `/shop/price-changes`
 list, and in place of the total and the store line: "Totals appear after 30 repeat
 purchases. You have 12." When things were bought again but none could be counted:
 "Nothing to total yet", with Prices to check, the list and the footnote still
-shown, so the reasons can be seen and mistakes corrected. "Nothing bought twice
-yet." is only for no repeat purchases at all. A failed request is an error, never
-an empty state.
+shown, so the reasons can be seen and mistakes corrected. "Nothing bought again
+in the last 12 months." is only for no repeat purchases at all; By quarter, which looks
+back further, can still follow it. A failed request is an error, never an empty state.
 
 **Colour.** More and less are both neutral, with a sign and a word. Squash marks
 Prices to check; olive marks a sale price; blue is only for links and controls.
 
-**Later slices.** 2Y-2 adds the CPI lines under the summary, with their source and the BLS statement. 2Y-3 adds the chart by quarter. Both are described in `20`.
+**By quarter** (2Y-3), after What moved most: one bar for each of the last eight
+calendar quarters, split top to bottom into cost more, about the same and cost less,
+in three neutral shades with a legend. A part of 12% or more carries its percentage.
+Under each bar are the number of purchases and the quarter, with "so far" on the
+current one. "Show the numbers" opens the same figures as a table.
+
+**Later slice.** 2Y-2 adds the CPI lines under the summary, with their source and the BLS statement, as described in `20`.
 
 ## Cook: recipes (Cook: recipes · Recipe page · Resolve recipe names)
 
@@ -423,6 +431,8 @@ Sub-phase 1G (`03`) adds the ingredient picker's spellings and standard names, a
 **Setting packs on Needs a bridge (#186).**
 
 - Above the table, a count line: "71 products · 64 need a pack size". It drops as packs are set.
+- Products worth doing come first, most used first, each saying why: "in 4 recipes · bought on 6 days in the last year" (04, #592). The rest follow under "Others (123)" with "In no recipe, and bought on one day or none in the last year. Home doesn't count these." With none worth doing, the first group reads "Nothing left that a recipe uses or that you buy often."
+- **On a receipt's review (#592)**, the current line whose product has no pack, is priced by count, and whose ingredient is measured in g or ml offers "Add the pack size" (ghost). It opens the same editor in place, "Pack saved." replaces it, and prices are worked out again as on this page. It is never asked for and never blocks a commit.
 - The "Prices waiting" column counts the product's prices that can't compare yet; when some of its other prices already do, it reads "3 of 12" (`price_count` on `GET /api/v1/price-book/needs-bridge`; amended 2026-11-12).
 - A row missing a pack offers "Set the pack" (secondary). It opens an editor in a full-width row under the line, with Pack quantity, Pack unit and, for a mass or volume unit, "Pieces (optional)". Save pack is primary; Cancel and Escape close it.
 - Saving uses the ordinary product update, which re-prices the product. The Notice says "Saved the pack for Bread Flour.", and the editor for the next product waiting on a pack opens with focus on its quantity, so a batch can be worked through from the keyboard.
@@ -600,6 +610,7 @@ A small window, about 420×560, with no app chrome. h1 "Save this product".
   - A row shows the field, the proposed value as the app shows it elsewhere (hours in words, pricing in words, an OSM link as "node 123"), what it replaces, the source's domain opening in a new tab (`rel="noopener noreferrer"`), and the tool's evidence as plain text under "Why". The tool's confidence is stored, not shown. Buttons: Accept and Reject, named with field and place ("Accept phone for Elm St").
   - A row whose field changed since it was proposed reads "Changed since proposed", then "Was {old} · Now {current} · Proposed {new}", with "Keep mine" as the main button and "Replace with proposed" beside it. "Accept all for {vendor}" skips such rows ("Changed rows are left for you.").
   - A decided row leaves; focus moves to the next row, and a polite live region says what happened. After a vendor's last row, the next vendor opens. Closing the drawer shows a Notice such as "10 accepted, 2 kept yours, 1 rejected."
+- **Posted prices waiting (04, 2N; #591):** `/catalog/products/posted-prices` lists one row per product and vendor in two groups. "Worth a look" comes first: each row gives its reasons in words ("More than 1.5 times the last price") and has its own Record, off until a store is chosen, and Reject. "Ordinary changes" are recorded together by the page's one primary action, "Record 52 prices", which counts prices, not rows; each row can still be rejected. Every row shows the last recorded price and its date, each change with the date it was seen, and a "Record at" store. Afterwards a Notice reads "Recorded 52 prices. 3 are worth a look.", names anything left out with its reason, and focus moves to the list. The empty state reads "No posted prices waiting".
 - **Posted prices (#264):** a vendor's page has a "Posted prices" card with "Check posted prices online", On or Off (`fetch_policy` `server_fetch` or `capture_only`), and the hint "The lookup helper reads this store's product pages for price changes. Some stores only work through Save to Kitchen ERP; leave this off for them." A vendor set to `none` reads "Pages from this store aren't saved or checked." While checks are paused, a squash line reads "Posted prices haven't been reachable since {date}; checking again {date}." with a secondary "Check now"; after it, "Asked the lookup helper for {n} pages."
 - **Location card (1F):** the card stays compact.
   - Its "Prices here" section gives the last visit and "Spend: $41.20 over 2 visits in 30 days"; when part of that went on kitchen supplies (04, 2T), a line under it reads "Kitchen supplies: $7.60 of it". There is no kitchen supply page or nav item.

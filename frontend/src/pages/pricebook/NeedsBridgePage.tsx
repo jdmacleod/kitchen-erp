@@ -7,7 +7,6 @@ import { useUsdaReview } from "../../api/usdaReview";
 import { useNotice } from "../../components/Notice";
 import {
   Alert,
-  Card,
   EmptyState,
   PageHeader,
   secondaryLinkClass,
@@ -15,7 +14,7 @@ import {
 } from "../../components/ui";
 import { useHashScroll } from "../../lib/hashScroll";
 import { usePageTitle } from "../../lib/usePageTitle";
-import { NeedsBridgeRow } from "./NeedsBridgeRow";
+import { BridgeTable } from "./BridgeTable";
 import { UnconfirmedSection } from "./UnconfirmedSection";
 import { UsdaReviewSection } from "./UsdaReviewSection";
 
@@ -32,9 +31,10 @@ export function NeedsBridgePage() {
   // The open "Measure in ml instead" (issue 358) or "Weigh one" (issue 357)
   // panel, as "ml:" or "weigh:" and the row's key; one at a time.
   const [panel, setPanel] = useState<string | null>(null);
-  const products = new Set(items.map((i) => i.product.id)).size;
   const packIds = items.filter((i) => i.status === "no_pack").map((i) => i.product.id);
-  const densities = items.filter((i) => i.status === "no_density").length;
+  // The ones Home counts, then the rest, which nothing much waits on (issue 592).
+  const worth = items.filter((i) => i.worth_doing !== false);
+  const others = items.filter((i) => i.worth_doing === false);
   const units = useUnits().data ?? [];
   const counted = (unit: string | null) =>
     units.find((u) => u.code === unit)?.dimension === "count";
@@ -60,6 +60,8 @@ export function NeedsBridgePage() {
     setEditing(next);
     notice.show({ tone: "success", message: `Saved the pack for ${title}.`, timeoutMs: 4000 });
   }
+
+  const shared = { counted, editing, setEditing, panel, setPanel, onSaved: saved };
 
   return (
     <>
@@ -95,52 +97,27 @@ export function NeedsBridgePage() {
             Nothing is waiting on a density, a measure, or a pack size.
           </EmptyState>
         ) : (
-          <Card>
-            <p role="status" className="mb-3 text-sm text-neutral-600 dark:text-neutral-400">
-              {products === 1 ? "1 product" : `${products} products`}
-              {packIds.length
-                ? ` · ${packIds.length} ${packIds.length === 1 ? "needs" : "need"} a pack size`
-                : ""}
-              {densities ? ` · ${densities} ${densities === 1 ? "needs" : "need"} a density` : ""}
-            </p>
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm" aria-label="Needs a bridge">
-                <thead>
-                  <tr className="border-b border-neutral-200 text-left text-xs font-semibold text-neutral-600 dark:text-neutral-400 dark:border-neutral-800">
-                    <th className="py-2 pr-3">Ingredient</th>
-                    <th className="py-2 pr-3">Product</th>
-                    <th className="py-2 pr-3">Missing</th>
-                    <th className="py-2 pr-3 text-right">Prices waiting</th>
-                    <th className="py-2 pr-3">Latest</th>
-                    <th className="py-2">Fix</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-neutral-200 dark:divide-neutral-800">
-                  {items.map((item) => {
-                    const rowKey = `${item.product.id}-${item.status}`;
-                    const open = item.status === "no_pack" && editing === item.product.id;
-                    const toMl = item.switch_to_ml === true && panel === `ml:${rowKey}`;
-                    const weighing = panel === `weigh:${rowKey}`;
-                    return (
-                      <NeedsBridgeRow
-                        key={rowKey}
-                        item={item}
-                        counted={counted}
-                        open={open}
-                        onTogglePack={() => setEditing(open ? null : item.product.id)}
-                        onPackSaved={(title) => saved(item.product.id, title)}
-                        toMl={toMl}
-                        onToggleMl={() => setPanel(toMl ? null : `ml:${rowKey}`)}
-                        weighing={weighing}
-                        onToggleWeigh={() => setPanel(weighing ? null : `weigh:${rowKey}`)}
-                        onPanelDone={() => setPanel(null)}
-                      />
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </Card>
+          <div className="flex flex-col gap-6">
+            {worth.length > 0 ? (
+              <BridgeTable label="Needs a bridge" items={worth} {...shared} />
+            ) : (
+              <p className="text-sm text-neutral-600 dark:text-neutral-400">
+                Nothing left that a recipe uses or that you buy often.
+              </p>
+            )}
+            {others.length > 0 ? (
+              <section aria-labelledby="others-heading">
+                <h3 id="others-heading" className="mb-1 font-display text-lg font-semibold">
+                  Others ({new Set(others.map((i) => i.product.id)).size})
+                </h3>
+                <p className="mb-3 text-sm text-neutral-600 dark:text-neutral-400">
+                  In no recipe, and bought on one day or none in the last year. Home doesn&apos;t
+                  count these.
+                </p>
+                <BridgeTable label="Others" items={others} {...shared} />
+              </section>
+            ) : null}
+          </div>
         )}
       </section>
       <UnconfirmedSection above={!usda.isPending && !list.isPending} />

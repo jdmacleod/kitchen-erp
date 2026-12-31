@@ -6,9 +6,9 @@ import { useAddFromRecipe, useAddItem, type ItemKind } from "../../api/shoppingL
 import { useCurrentKitchen, type CurrentKitchen } from "../../lib/kitchen";
 import { useNotice } from "../Notice";
 import { Alert, Button, Card, Field, focusRing, sectionHeading } from "../ui";
-import { fromRecipeSentence } from "./AddFromRecipeDrawer";
 import { AmountRows, type AmountRow } from "./AmountRows";
 import { amountsInput, halfFilledAmount, positiveAmount } from "./amounts";
+import { fromRecipeSentence, unmappedLines } from "./fromRecipe";
 import { ItemFlags } from "./ItemFlags";
 import { KitchenTag } from "./KitchenTag";
 
@@ -172,9 +172,9 @@ export function AddRecipeToListPanel({
           onClose();
           notice.show({
             tone: "success",
-            message: `${fromRecipeSentence(out, recipe.title).replace(/\.$/, "")} to the ${name} list.`,
+            message: fromRecipeSentence(out, recipe.title, name),
             action:
-              out.skipped.length > 0
+              unmappedLines(out) > 0
                 ? { label: "Resolve them", to: "/cook/recipes/resolve" }
                 : { label: "Open list", to: "/plan/list" },
             focusAction: true,

@@ -19,6 +19,7 @@ from app.api import (
     media,
     naming_words,
     plan,
+    price_changes,
     product_captures,
     product_photos,
     product_proposals,
@@ -26,6 +27,7 @@ from app.api import (
     receipts,
     recipes,
     rereads,
+    same_receipt,
     search,
     to_identify,
     units,
@@ -49,11 +51,13 @@ router.include_router(geo.router)
 router.include_router(brands.router)
 router.include_router(naming_words.router)  # before purchases: a fixed path
 router.include_router(purchases.router)
+router.include_router(same_receipt.router)
 router.include_router(to_identify.router)
 router.include_router(rereads.router)
 router.include_router(receipts.router)
 router.include_router(recipes.router)
 router.include_router(plan.router)
+router.include_router(price_changes.router)
 router.include_router(inbox.router)
 router.include_router(search.router)
 router.include_router(vendor_suggestions.router)

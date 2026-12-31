@@ -180,14 +180,20 @@ _PAST_OPEN = """
     WHERE r.kind = 'flyer' AND r.status = 'open'
 """
 
-_WEEK = """
-    SELECT count(DISTINCT r.id) AS attempts,
+# Whether request ``r`` used one of its week's tries. One answered ``unpublished``, at
+# first or in a replay, used none (#592). Every count of a week's tries uses this.
+USED_A_TRY = """NOT EXISTS (
+        SELECT 1 FROM flyer_run u
+        WHERE u.lookup_request_id = r.id AND u.status = 'unpublished')"""
+
+_WEEK = f"""
+    SELECT count(DISTINCT r.id) FILTER (WHERE {USED_A_TRY}) AS attempts,
            max(r.created_at) AS last_at,
            bool_or(fr.status IN ('ok', 'empty', 'not_allowed')) AS settled
     FROM lookup_request r
     LEFT JOIN flyer_run fr ON fr.lookup_request_id = r.id
     WHERE r.ad_source_id = :source AND r.kind = 'flyer' AND r.value = :week
-"""
+"""  # noqa: S608 (constants only)
 
 
 async def queue_flyer_runs(db: AsyncSession, now: datetime | None = None) -> int:
@@ -196,7 +202,8 @@ async def queue_flyer_runs(db: AsyncSession, now: datetime | None = None) -> int
     Only while a products helper token exists and no receipt is being read. A
     week is settled by a run that read it (``ok``, ``empty``) or was refused by
     the site (``not_allowed``); otherwise it gets ``ATTEMPTS_PER_WEEK`` attempts,
-    ``RETRY_AFTER`` apart. A request left unanswered past its week is closed, so
+    ``RETRY_AFTER`` apart. A week not published yet uses none of them, so it is asked
+    for daily until it is up or over (#592). A request left unanswered past its week is closed, so
     one stuck request never stops its source being asked again. Returns how many
     were queued.
     """
@@ -303,22 +310,17 @@ async def _weeks_failed(db: AsyncSession, request: LookupRequest, status: str) -
             )
         )
         return not refused_before
-    attempts = await db.scalar(
-        select(func.count())
-        .select_from(LookupRequest)
-        .where(
-            LookupRequest.ad_source_id == request.ad_source_id,
-            LookupRequest.kind == "flyer",
-            LookupRequest.value == request.value,
-        )
-    )
-    return attempts == ATTEMPTS_PER_WEEK
+    week = await db.execute(text(_WEEK), {"source": request.ad_source_id, "week": request.value})
+    return week.one().attempts == ATTEMPTS_PER_WEEK
 
 
 async def _note_outcome(
     db: AsyncSession, source: AdSource, request: LookupRequest, status: str, now: datetime
 ) -> None:
-    """Keep the source's pause in step: a read week clears it; failed weeks build it."""
+    """Keep the source's pause in step: a read week clears it; failed weeks build it.
+    A week not published yet does neither."""
+    if status == "unpublished":
+        return
     if status in ("ok", "empty"):
         source.failures = 0
         source.paused_until = None

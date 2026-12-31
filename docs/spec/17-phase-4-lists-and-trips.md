@@ -193,6 +193,26 @@ the open list changes nothing and says so (`already_on_list`), unless the call
 sends `replace: true`, which removes that recipe's unchecked items first and
 adds the lines again at the new scale (package 1, 2026-10-12).
 
+**Recipes a recipe refers to (amendment, 2026-12-30, #604).** A reference line
+(`@./basics/simple-syrup{1%fl oz}`; `07`, 3B) adds the ingredients of the recipe
+it names, and of any that recipe refers to, at the share of a batch the line
+uses: the share costing takes (`07`, 3D), a range at its high. A whole batch is
+never assumed. The items belong to the recipe that was added, so Replace takes
+them too, and each recipe's own pins apply to its own lines. When the share
+can't be worked out, nothing is added for that line and `skipped` says why:
+`no_recipe`, `recipe_unreadable`, `cycle`, `no_quantity`, `no_yield`,
+`bad_yield` or `yield_unit`. The Notice names each such recipe with its reason;
+"Resolve them" shows only for unmapped lines.
+
+**Things you make, written by name (amendment, 2026-12-30, #606).** A line on an
+ingredient whose "made by" recipe is set (`07`, 3D, route b) adds that recipe's
+ingredients the same way, when the household has no active product of the
+ingredient or of a kind of it. With such a product, or a pin on the line, the
+ingredient is listed as before, because it may be bought. The ingredient's
+density and measures may convert the share. When the share can't be worked out,
+or the recipes lead back to one being followed, the ingredient is listed by name
+and nothing is reported as skipped.
+
 **The switcher and the tag.** The sidebar footer in `components/Nav.tsx` gains
 the current kitchen above the user line, a neutral chip with a menu of the
 kitchens, shown only with more than one; on phones it tops the More sheet. The

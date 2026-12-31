@@ -22,6 +22,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload, selectinload
 
+from app.core.config import get_settings
 from app.core.errors import ApiError
 from app.models import (
     AppUser,
@@ -335,8 +336,15 @@ async def list_observations(
     return rows[:limit], next_cursor
 
 
+# A product is worth bridging when its ingredient is in a recipe, or it was bought on at
+# least this many days in the last twelve months (#592). The rest are listed after them.
+BRIDGE_MIN_BOUGHT_DAYS = 2
+
+
 async def needs_bridge(db: AsyncSession) -> list[dict]:
-    """Current observations whose normalization failed, grouped by product."""
+    """Current observations whose normalization failed, grouped by product. Those worth
+    doing (``worth_doing``) come first, most used first, then the rest, newest first.
+    Days are the household's."""
     rows = await db.execute(
         text(
             """
@@ -345,7 +353,18 @@ async def needs_bridge(db: AsyncSession) -> list[dict]:
                    i.category, pc.norm_status AS status, count(*) AS observation_count,
                    min(pc.observed_at) AS first_observed_at,
                    max(pc.observed_at) AS latest_observed_at,
-                   (SELECT count(*) FROM price_current a WHERE a.product_id = p.id) AS price_count
+                   (SELECT count(*) FROM price_current a WHERE a.product_id = p.id) AS price_count,
+                   (SELECT count(DISTINCT ri.recipe_id) FROM recipe_ingredient ri
+                    JOIN recipe r ON r.id = ri.recipe_id AND r.status <> 'missing'
+                    WHERE ri.ingredient_id = i.id) AS recipe_count,
+                   (SELECT count(DISTINCT CAST(b.purchased_at AT TIME ZONE :tz AS date))
+                    FROM purchase_line pl
+                    JOIN purchase b ON b.id = pl.purchase_id AND b.status = 'committed'
+                    WHERE pl.product_id = p.id AND pl.line_kind = 'item'
+                      AND pl.removed_at IS NULL
+                      AND CAST(b.purchased_at AT TIME ZONE :tz AS date)
+                          >= CAST(now() AT TIME ZONE :tz AS date) - interval '1 year'
+                   ) AS bought_days
             FROM price_current pc
             JOIN product p ON p.id = pc.product_id
             JOIN ingredient i ON i.id = p.ingredient_id
@@ -354,9 +373,21 @@ async def needs_bridge(db: AsyncSession) -> list[dict]:
                      i.canonical_unit, i.category, pc.norm_status
             ORDER BY latest_observed_at DESC
             """
-        )
+        ),
+        {"tz": get_settings().household_timezone},
     )
-    return [dict(r) for r in rows.mappings()]
+    out = [
+        {
+            **r,
+            "worth_doing": r["recipe_count"] > 0 or r["bought_days"] >= BRIDGE_MIN_BOUGHT_DAYS,
+        }
+        for r in rows.mappings()
+    ]
+    # Stable, so equals stay newest first.
+    return sorted(
+        out,
+        key=lambda r: -(r["recipe_count"] + r["bought_days"]) if r["worth_doing"] else 1,
+    )
 
 
 async def count_norm_rows(db: AsyncSession) -> int:

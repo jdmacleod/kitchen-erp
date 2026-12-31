@@ -132,7 +132,8 @@ async def test_a_bunch_takes_no_pieces(admin_client):
     assert r.status_code == 422 and r.json()["error"]["code"] == "pieces_need_size"
 
 
-async def test_inbox_says_weigh_bunches(admin_client):
+async def test_inbox_says_weigh_bunches(admin_client, monkeypatch):
+    monkeypatch.setattr(pricebook, "BRIDGE_MIN_BOUGHT_DAYS", 0)  # in no recipe, never bought
     north, _, _, bunch, _ = await _setup(admin_client)
     await shelf(admin_client, bunch["id"], north["id"], "1.29")
     r = await admin_client.get("/api/v1/inbox")

@@ -1542,6 +1542,23 @@
         "title": "BrandFamilySummary",
         "type": "object"
       },
+      "ByStore": {
+        "additionalProperties": false,
+        "properties": {
+          "other_store": {
+            "$ref": "#/components/schemas/StoreChanges"
+          },
+          "same_store": {
+            "$ref": "#/components/schemas/StoreChanges"
+          }
+        },
+        "required": [
+          "same_store",
+          "other_store"
+        ],
+        "title": "ByStore",
+        "type": "object"
+      },
       "CaptureOut": {
         "additionalProperties": false,
         "properties": {
@@ -1658,6 +1675,262 @@
           "source"
         ],
         "title": "CategorySuggestionOut",
+        "type": "object"
+      },
+      "ChangeCounts": {
+        "additionalProperties": false,
+        "description": "Repeat purchases by group. ``alcohol`` counts purchases, left out before pairing.",
+        "properties": {
+          "alcohol": {
+            "title": "Alcohol",
+            "type": "integer"
+          },
+          "check": {
+            "title": "Check",
+            "type": "integer"
+          },
+          "less": {
+            "title": "Less",
+            "type": "integer"
+          },
+          "more": {
+            "title": "More",
+            "type": "integer"
+          },
+          "not_compared": {
+            "title": "Not Compared",
+            "type": "integer"
+          },
+          "same": {
+            "title": "Same",
+            "type": "integer"
+          },
+          "too_old": {
+            "title": "Too Old",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "more",
+          "same",
+          "less",
+          "check",
+          "not_compared",
+          "too_old",
+          "alcohol"
+        ],
+        "title": "ChangeCounts",
+        "type": "object"
+      },
+      "ChangePeriod": {
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "format": "date",
+            "title": "From",
+            "type": "string"
+          },
+          "to": {
+            "format": "date",
+            "title": "To",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to"
+        ],
+        "title": "ChangePeriod",
+        "type": "object"
+      },
+      "ChangeProduct": {
+        "additionalProperties": false,
+        "properties": {
+          "brand": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Brand"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "ingredient_id": {
+            "format": "uuid",
+            "title": "Ingredient Id",
+            "type": "string"
+          },
+          "ingredient_name": {
+            "title": "Ingredient Name",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "brand",
+          "ingredient_id",
+          "ingredient_name"
+        ],
+        "title": "ChangeProduct",
+        "type": "object"
+      },
+      "ChangeQuarter": {
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "format": "date",
+            "title": "From",
+            "type": "string"
+          },
+          "less": {
+            "title": "Less",
+            "type": "integer"
+          },
+          "more": {
+            "title": "More",
+            "type": "integer"
+          },
+          "same": {
+            "title": "Same",
+            "type": "integer"
+          },
+          "to": {
+            "format": "date",
+            "title": "To",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "more",
+          "same",
+          "less"
+        ],
+        "title": "ChangeQuarter",
+        "type": "object"
+      },
+      "ChangeSide": {
+        "additionalProperties": false,
+        "description": "One of the two purchases: all of the product on it, taken together.",
+        "properties": {
+          "display_unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Unit"
+          },
+          "paid": {
+            "title": "Paid",
+            "type": "string"
+          },
+          "purchase_id": {
+            "format": "uuid",
+            "title": "Purchase Id",
+            "type": "string"
+          },
+          "purchased_at": {
+            "format": "date-time",
+            "title": "Purchased At",
+            "type": "string"
+          },
+          "qty": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Qty"
+          },
+          "store_name": {
+            "title": "Store Name",
+            "type": "string"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          },
+          "unit_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Price"
+          }
+        },
+        "required": [
+          "purchase_id",
+          "purchased_at",
+          "store_name",
+          "paid",
+          "qty",
+          "unit",
+          "unit_price",
+          "display_unit"
+        ],
+        "title": "ChangeSide",
+        "type": "object"
+      },
+      "ChangeTotal": {
+        "additionalProperties": false,
+        "properties": {
+          "cost_last_time": {
+            "title": "Cost Last Time",
+            "type": "string"
+          },
+          "effect": {
+            "title": "Effect",
+            "type": "string"
+          },
+          "percent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Percent"
+          }
+        },
+        "required": [
+          "effect",
+          "cost_last_time",
+          "percent"
+        ],
+        "title": "ChangeTotal",
         "type": "object"
       },
       "CheaperElsewhereItem": {
@@ -4576,7 +4849,8 @@
               "ok",
               "empty",
               "failed",
-              "not_allowed"
+              "not_allowed",
+              "unpublished"
             ],
             "title": "Status",
             "type": "string"
@@ -4653,7 +4927,8 @@
               "ok",
               "empty",
               "failed",
-              "not_allowed"
+              "not_allowed",
+              "unpublished"
             ],
             "title": "Status",
             "type": "string"
@@ -9275,6 +9550,10 @@
             ],
             "title": "Brand"
           },
+          "canonical_unit": {
+            "title": "Canonical Unit",
+            "type": "string"
+          },
           "category": {
             "anyOf": [
               {
@@ -9348,6 +9627,7 @@
           "brand",
           "pack_qty",
           "pack_unit",
+          "canonical_unit",
           "category_key"
         ],
         "title": "LineProductRef",
@@ -12157,6 +12437,11 @@
       "NeedsBridgeItem": {
         "additionalProperties": false,
         "properties": {
+          "bought_days": {
+            "default": 0,
+            "title": "Bought Days",
+            "type": "integer"
+          },
           "ingredient": {
             "$ref": "#/components/schemas/IngredientRef"
           },
@@ -12176,6 +12461,11 @@
           },
           "product": {
             "$ref": "#/components/schemas/ProductRef"
+          },
+          "recipe_count": {
+            "default": 0,
+            "title": "Recipe Count",
+            "type": "integer"
           },
           "standard_switch": {
             "anyOf": [
@@ -12202,6 +12492,11 @@
           "switch_to_ml": {
             "default": false,
             "title": "Switch To Ml",
+            "type": "boolean"
+          },
+          "worth_doing": {
+            "default": true,
+            "title": "Worth Doing",
             "type": "boolean"
           }
         },
@@ -12358,6 +12653,21 @@
           "computed_at"
         ],
         "title": "NormOut",
+        "type": "object"
+      },
+      "NotTheSame": {
+        "additionalProperties": false,
+        "properties": {
+          "other_id": {
+            "format": "uuid",
+            "title": "Other Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "other_id"
+        ],
+        "title": "NotTheSame",
         "type": "object"
       },
       "ObservationCreate": {
@@ -14063,6 +14373,56 @@
         "title": "PostedRecipe",
         "type": "object"
       },
+      "PriceChangeBatch": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "record",
+              "reject"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/PriceChangePick"
+            },
+            "maxItems": 2000,
+            "minItems": 1,
+            "title": "Changes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "action",
+          "changes"
+        ],
+        "title": "PriceChangeBatch",
+        "type": "object"
+      },
+      "PriceChangeBatchOut": {
+        "additionalProperties": false,
+        "properties": {
+          "decided": {
+            "title": "Decided",
+            "type": "integer"
+          },
+          "skipped": {
+            "items": {
+              "$ref": "#/components/schemas/PriceChangeSkipped"
+            },
+            "title": "Skipped",
+            "type": "array"
+          }
+        },
+        "required": [
+          "decided",
+          "skipped"
+        ],
+        "title": "PriceChangeBatchOut",
+        "type": "object"
+      },
       "PriceChangeDecided": {
         "additionalProperties": false,
         "properties": {
@@ -14263,6 +14623,335 @@
           "created_at"
         ],
         "title": "PriceChangeOut",
+        "type": "object"
+      },
+      "PriceChangePick": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "vendor_location_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vendor Location Id"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "PriceChangePick",
+        "type": "object"
+      },
+      "PriceChangeRow": {
+        "additionalProperties": false,
+        "description": "One product at one vendor, with every change waiting for it (#591).",
+        "properties": {
+          "canonical_url": {
+            "title": "Canonical Url",
+            "type": "string"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/PriceChangeSeen"
+            },
+            "title": "Changes",
+            "type": "array"
+          },
+          "product_brand": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Product Brand"
+          },
+          "product_id": {
+            "format": "uuid",
+            "title": "Product Id",
+            "type": "string"
+          },
+          "product_name": {
+            "title": "Product Name",
+            "type": "string"
+          },
+          "reasons": {
+            "items": {
+              "enum": [
+                "no_earlier_price",
+                "different_unit",
+                "much_higher",
+                "much_lower",
+                "no_store"
+              ],
+              "type": "string"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "vendor_id": {
+            "format": "uuid",
+            "title": "Vendor Id",
+            "type": "string"
+          },
+          "vendor_location_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vendor Location Id"
+          },
+          "vendor_name": {
+            "title": "Vendor Name",
+            "type": "string"
+          },
+          "was_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Was Amount"
+          },
+          "was_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Was At"
+          },
+          "was_qty": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Was Qty"
+          },
+          "was_unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Was Unit"
+          }
+        },
+        "required": [
+          "product_id",
+          "product_name",
+          "vendor_id",
+          "vendor_name",
+          "canonical_url",
+          "changes",
+          "reasons"
+        ],
+        "title": "PriceChangeRow",
+        "type": "object"
+      },
+      "PriceChangeRows": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PriceChangeRow"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "PriceChangeRows",
+        "type": "object"
+      },
+      "PriceChangeSeen": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "is_promo": {
+            "title": "Is Promo",
+            "type": "boolean"
+          },
+          "qty": {
+            "title": "Qty",
+            "type": "string"
+          },
+          "seen_at": {
+            "format": "date-time",
+            "title": "Seen At",
+            "type": "string"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "amount",
+          "qty",
+          "unit",
+          "is_promo",
+          "seen_at"
+        ],
+        "title": "PriceChangeSeen",
+        "type": "object"
+      },
+      "PriceChangeSkipped": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "product_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Product Name"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "message"
+        ],
+        "title": "PriceChangeSkipped",
+        "type": "object"
+      },
+      "PriceChangeTrend": {
+        "additionalProperties": false,
+        "description": "The last eight calendar quarters, oldest first; the last one is not over yet.",
+        "properties": {
+          "min_for_bar": {
+            "title": "Min For Bar",
+            "type": "integer"
+          },
+          "quarters": {
+            "items": {
+              "$ref": "#/components/schemas/ChangeQuarter"
+            },
+            "title": "Quarters",
+            "type": "array"
+          }
+        },
+        "required": [
+          "quarters",
+          "min_for_bar"
+        ],
+        "title": "PriceChangeTrend",
+        "type": "object"
+      },
+      "PriceChangesOut": {
+        "additionalProperties": false,
+        "properties": {
+          "by_store": {
+            "$ref": "#/components/schemas/ByStore"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/ChangeCounts"
+          },
+          "coverage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Coverage"
+          },
+          "min_for_totals": {
+            "title": "Min For Totals",
+            "type": "integer"
+          },
+          "movers": {
+            "items": {
+              "$ref": "#/components/schemas/RepeatPurchase"
+            },
+            "title": "Movers",
+            "type": "array"
+          },
+          "period": {
+            "$ref": "#/components/schemas/ChangePeriod"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChangeTotal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "period",
+          "counts",
+          "total",
+          "min_for_totals",
+          "by_store",
+          "coverage",
+          "movers"
+        ],
+        "title": "PriceChangesOut",
         "type": "object"
       },
       "PriceIn": {
@@ -19210,6 +19899,112 @@
         "title": "RenameIn",
         "type": "object"
       },
+      "RepeatPurchase": {
+        "additionalProperties": false,
+        "properties": {
+          "effect": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effect"
+          },
+          "group": {
+            "enum": [
+              "more",
+              "same",
+              "less",
+              "check",
+              "not_compared"
+            ],
+            "title": "Group",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "last": {
+            "$ref": "#/components/schemas/ChangeSide"
+          },
+          "now": {
+            "$ref": "#/components/schemas/ChangeSide"
+          },
+          "product": {
+            "$ref": "#/components/schemas/ChangeProduct"
+          },
+          "ratio": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ratio"
+          },
+          "sale_now": {
+            "title": "Sale Now",
+            "type": "boolean"
+          },
+          "sale_then": {
+            "title": "Sale Then",
+            "type": "boolean"
+          },
+          "same_store": {
+            "title": "Same Store",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "product",
+          "group",
+          "now",
+          "last",
+          "effect",
+          "ratio",
+          "same_store",
+          "sale_now",
+          "sale_then"
+        ],
+        "title": "RepeatPurchase",
+        "type": "object"
+      },
+      "RepeatPurchaseList": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RepeatPurchase"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "RepeatPurchaseList",
+        "type": "object"
+      },
       "RereadChange": {
         "additionalProperties": false,
         "properties": {
@@ -20161,6 +20956,64 @@
         "title": "RwLayoutEntry",
         "type": "object"
       },
+      "SameReceipt": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "purchased_at": {
+            "format": "date-time",
+            "title": "Purchased At",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "receipt",
+              "manual",
+              "import"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "draft",
+              "reviewed",
+              "committed"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "purchased_at",
+          "status",
+          "source"
+        ],
+        "title": "SameReceipt",
+        "type": "object"
+      },
+      "SameReceiptList": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SameReceipt"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "SameReceiptList",
+        "type": "object"
+      },
       "ScanOut": {
         "additionalProperties": false,
         "description": "What one scan changed.",
@@ -20572,6 +21425,26 @@
       "SkippedLine": {
         "additionalProperties": false,
         "properties": {
+          "problem": {
+            "anyOf": [
+              {
+                "enum": [
+                  "no_recipe",
+                  "recipe_unreadable",
+                  "cycle",
+                  "no_quantity",
+                  "no_yield",
+                  "bad_yield",
+                  "yield_unit"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Problem"
+          },
           "raw_name": {
             "title": "Raw Name",
             "type": "string"
@@ -21640,6 +22513,42 @@
           "cheaper_elsewhere"
         ],
         "title": "StopScreenOut",
+        "type": "object"
+      },
+      "StoreChanges": {
+        "additionalProperties": false,
+        "properties": {
+          "effect": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effect"
+          },
+          "less": {
+            "title": "Less",
+            "type": "integer"
+          },
+          "more": {
+            "title": "More",
+            "type": "integer"
+          },
+          "same": {
+            "title": "Same",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "more",
+          "same",
+          "less",
+          "effect"
+        ],
+        "title": "StoreChanges",
         "type": "object"
       },
       "StoreCodeOfferOut": {
@@ -28563,6 +29472,70 @@
         ]
       }
     },
+    "/api/v1/listing-price-changes/decide": {
+      "post": {
+        "description": "Record or reject the changes named, and no others: one that arrived since the\npage loaded waits for its own look (#591).",
+        "operationId": "decide_price_changes_api_v1_listing_price_changes_decide_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PriceChangeBatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceChangeBatchOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Decide Price Changes",
+        "tags": [
+          "products helper"
+        ]
+      }
+    },
+    "/api/v1/listing-price-changes/rows": {
+      "get": {
+        "description": "The waiting changes, one row per product and vendor (#591).",
+        "operationId": "price_change_rows_api_v1_listing_price_changes_rows_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceChangeRows"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Price Change Rows",
+        "tags": [
+          "products helper"
+        ]
+      }
+    },
     "/api/v1/listing-price-changes/{change_id}/accept": {
       "post": {
         "operationId": "accept_price_change_api_v1_listing_price_changes__change_id__accept_post",
@@ -30549,6 +31522,155 @@
         "summary": "Recompute",
         "tags": [
           "purchases"
+        ]
+      }
+    },
+    "/api/v1/price-changes": {
+      "get": {
+        "description": "What was bought again in the last 12 months, against the time before.",
+        "operationId": "get_price_changes_api_v1_price_changes_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceChangesOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Price Changes",
+        "tags": [
+          "price-changes"
+        ]
+      }
+    },
+    "/api/v1/price-changes/items": {
+      "get": {
+        "description": "The repeat purchases behind any of those numbers, newest first.",
+        "operationId": "list_price_changes_api_v1_price_changes_items_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "group",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "more",
+                    "same",
+                    "less",
+                    "check",
+                    "not_compared"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Group"
+            }
+          },
+          {
+            "in": "query",
+            "name": "store",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "same",
+                    "other"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Store"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepeatPurchaseList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Price Changes",
+        "tags": [
+          "price-changes"
+        ]
+      }
+    },
+    "/api/v1/price-changes/trend": {
+      "get": {
+        "description": "How many repeat purchases cost more, the same and less, for the last eight quarters.",
+        "operationId": "get_price_change_trend_api_v1_price_changes_trend_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceChangeTrend"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Price Change Trend",
+        "tags": [
+          "price-changes"
         ]
       }
     },
@@ -33650,6 +34772,59 @@
         ]
       }
     },
+    "/api/v1/purchases/{purchase_id}/not-the-same": {
+      "post": {
+        "operationId": "not_the_same_api_v1_purchases__purchase_id__not_the_same_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "purchase_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Purchase Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotTheSame"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SameReceiptList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Not The Same",
+        "tags": [
+          "purchases"
+        ]
+      }
+    },
     "/api/v1/purchases/{purchase_id}/remember-store-code": {
       "post": {
         "description": "Append the offered code to the purchase's location; 409 if it is no longer offered.",
@@ -33973,6 +35148,49 @@
         "summary": "Get Row Boxes",
         "tags": [
           "receipts"
+        ]
+      }
+    },
+    "/api/v1/purchases/{purchase_id}/same-receipt": {
+      "get": {
+        "operationId": "list_matches_api_v1_purchases__purchase_id__same_receipt_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "purchase_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Purchase Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SameReceiptList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Matches",
+        "tags": [
+          "purchases"
         ]
       }
     },

@@ -89,6 +89,15 @@ describe("a location's circular", () => {
     );
   });
 
+  it("says a week isn't published yet, apart from one that couldn't be read", async () => {
+    const waiting = { ...read.runs[0], status: "unpublished" as const, reason: null };
+    mockApi(routes(() => ({ ...read, runs: [waiting] })));
+    renderApp(`/catalog/vendors/${chainVendorId}`);
+    expect(
+      await within(await card()).findByText("Nov 11, 2026: not published yet"),
+    ).toBeInTheDocument();
+  });
+
   it("turns asking first on, and checks now", async () => {
     let circular: Circular = read;
     const calls = mockApi(

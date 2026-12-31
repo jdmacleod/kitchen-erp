@@ -615,7 +615,8 @@
           "ok",
           "empty",
           "failed",
-          "not_allowed"
+          "not_allowed",
+          "unpublished"
         ],
         "title": "Status",
         "type": "string"

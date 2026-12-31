@@ -173,7 +173,14 @@ describe("Add to list on the recipe page (UI-8.4, UI-8.5)", () => {
           list: list(),
           added: 3,
           merged: 1,
-          skipped: [],
+          skipped: [
+            {
+              raw_name: "marsh-syrup",
+              reason: "recipe",
+              recipe_title: "Marsh syrup",
+              problem: "no_yield",
+            },
+          ],
           already_on_list: false,
           existing_items: 0,
         }),
@@ -200,7 +207,8 @@ describe("Add to list on the recipe page (UI-8.4, UI-8.5)", () => {
     });
     const notice = await screen.findByTestId("notice");
     expect(notice).toHaveTextContent(
-      "Added 3 items from Barley moon stew. 1 merged into an item already on the list to the Harbour flat list.",
+      "Added 3 items from Barley moon stew to the Harbour flat list. 1 merged into an item already on the list. " +
+        "Nothing was added for Marsh syrup: its recipe doesn't say how much it makes.",
     );
     expect(within(notice).getByRole("link", { name: "Open list" })).toHaveAttribute(
       "href",
