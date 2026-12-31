@@ -230,6 +230,61 @@ describe("a circular's configuration (2U-4)", () => {
   });
 });
 
+describe("a circular's credentials (#593)", () => {
+  it("masks a credential whose key uses an underscore or camel case", async () => {
+    // `\bkey\b` matched neither api_key — an underscore is a word character, so
+    // there is no boundary — nor apiKey, and both were printed in clear.
+    const withKeys: CircularSource = {
+      ...source,
+      store_ref: {
+        merchant: "larkspur",
+        api_key: "invented-snake-value",
+        apiKey: "invented-camel-value",
+      },
+    };
+    mockApi(routes(() => ({ ...read, source: withKeys })));
+    const user = userEvent.setup();
+    renderApp(`/catalog/vendors/${chainVendorId}`);
+
+    const section = await card();
+    await user.click(await within(section).findByRole("button", { name: "Edit circular" }));
+
+    expect(within(section).getByLabelText("Store ids")).toHaveValue(
+      "merchant: larkspur\napi_key: ••••••••\napiKey: ••••••••",
+    );
+    expect(section).not.toHaveTextContent("invented-snake-value");
+    expect(section).not.toHaveTextContent("invented-camel-value");
+  });
+
+  it("refuses a renamed credential instead of saving the mask over it", async () => {
+    // Renaming a masked entry left the mask unresolvable, and the save replaced
+    // the credential with bullets: the reader then authenticates with them.
+    const withToken: CircularSource = {
+      ...source,
+      store_ref: { access_token: "invented-not-a-real-token" },
+    };
+    const calls = mockApi(
+      routes(() => ({ ...read, source: withToken }), {
+        [`PUT ${circularPath}`]: () => jsonResponse(200, read),
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp(`/catalog/vendors/${chainVendorId}`);
+
+    const section = await card();
+    await user.click(await within(section).findByRole("button", { name: "Edit circular" }));
+    const ids = within(section).getByLabelText("Store ids");
+    await user.clear(ids);
+    await user.type(ids, "auth_token: ••••••••");
+    await user.click(within(section).getByRole("button", { name: "Save circular" }));
+
+    expect(within(section).getByRole("alert")).toHaveTextContent(
+      "Type the value for auth_token again",
+    );
+    expect(calls.find((c) => c.method === "PUT")).toBeUndefined();
+  });
+});
+
 describe("a paused circular", () => {
   it("says a circular is paused only until its pause is over", async () => {
     const week = 7 * 24 * 60 * 60 * 1000;

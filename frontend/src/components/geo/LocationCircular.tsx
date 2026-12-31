@@ -35,13 +35,39 @@ function mechanismLabel(m: Mechanism): string {
  * `store_ref`, which is free-form, so the key is the only thing that says which
  * a value is.
  */
-const CREDENTIAL_KEY = /token|secret|password|passwd|\bkey\b|auth|credential/i;
+const CREDENTIAL_WORDS = [
+  "token",
+  "secret",
+  "password",
+  "passwd",
+  "key",
+  "auth",
+  "credential",
+  "bearer",
+  "signature",
+];
+
+/**
+ * Whether a `store_ref` key names a credential rather than a shop.
+ *
+ * The key is flattened to letters and digits first, because `\bkey\b` matched
+ * neither `api_key` (an underscore is a word character, so there is no boundary)
+ * nor `apiKey`, and both were printed in clear.
+ *
+ * Substring, not whole word, and so biased towards masking: a store id that
+ * happens to contain one of these reads as bullets and has to be typed again,
+ * which is a nuisance. The other way round is a credential on screen.
+ */
+function isCredential(key: string): boolean {
+  const flat = key.toLowerCase().replace(/[^a-z0-9]/g, "");
+  return CREDENTIAL_WORDS.some((word) => flat.includes(word));
+}
 const MASK = "\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022";
 
 /** `store_ref` as the form's lines, with any credential hidden behind MASK. */
 function storeRefLines(ref: Record<string, string>): string {
   return Object.entries(ref)
-    .map(([k, v]) => `${k}: ${CREDENTIAL_KEY.test(k) ? MASK : v}`)
+    .map(([k, v]) => `${k}: ${isCredential(k) ? MASK : v}`)
     .join("\n");
 }
 
@@ -209,9 +235,23 @@ function CircularForm({
     }
     // A value still showing the mask was never edited: keep what is stored
     // rather than writing bullets over the credential.
+    //
+    // A mask under a key that is not stored cannot be resolved: the entry was
+    // renamed, so the lookup finds nothing and saving would put bullets in the
+    // credential's place, leaving the reader to authenticate with them. Refuse,
+    // rather than quietly destroying it.
+    const unresolved: string[] = [];
     for (const [k, v] of Object.entries(storeRef)) {
+      if (v !== MASK) continue;
       const kept = source?.store_ref[k];
-      if (v === MASK && kept !== undefined) storeRef[k] = kept;
+      if (kept === undefined) unresolved.push(k);
+      else storeRef[k] = kept;
+    }
+    if (unresolved.length > 0) {
+      setInvalid(
+        `Type the value for ${unresolved.join(", ")} again: a renamed entry cannot keep its hidden value.`,
+      );
+      return;
     }
     setInvalid(null);
     save.mutate(
