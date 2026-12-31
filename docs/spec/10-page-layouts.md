@@ -181,6 +181,43 @@ Behaviour is in 04, 2H; this is what the screens say. The server's `removal` pre
 - Its bottom padding is at least the sticky Commit bar plus the tab bar, so it scrolls fully clear.
 - Its buttons are full-width at 44px and stacked, with "Keep it" below "Remove purchase", nearest the thumb.
 
+## Shop: price changes (2Y, `20`)
+
+Approved 2026-12-29 and dormant until 2Y-1 is built. Route `/shop/price-changes`, after Shelf prices in the sidebar and under More on phones. The figures and their limits are defined in `20`.
+
+- **Header:** "Price changes", with the line "What you bought again in the last 12
+  months, compared with the time before." There is no primary action.
+- **Summary:** "120 bought again: 38 cost more, 57 about the same, 25 cost less."
+  Each count filters the list below. Then "You paid $21 more than at last time's
+  prices (+1.9%)."
+- **Store line,** when any purchase was at another store: "$18 of that at the same
+  store, $3 from buying somewhere else." A cheaper store is a real saving, but it
+  isn't a price that fell, so the two are never blended silently (`20`, R2).
+- **What moved most:** the movers, by dollars. Each row has the product, both
+  dates, both unit prices, the effect, and "on sale" beside a sale price, because
+  a sale ending is not a price rise. The row opens the product's price history.
+- **Prices to check:** hidden when empty. "3 prices more than doubled or halved.
+  They're left out of the totals. If one is a mistake, correct the purchase."
+  Each row links to both purchases, where a wrong quantity or unit can be
+  corrected. A price that is right stays listed and left out (`20`, R3).
+- **Everything else:** the full list, with the group and store filters.
+- **Footnote:** the coverage and what was left out: "Covers 62% of grocery
+  spending in this period. Left out: 4 that couldn't be compared, 11 last bought
+  over two years ago, 2 alcohol."
+
+**Thin data.** With 1 to 29 counted purchases, the page shows the counts and the
+list, and in place of the total and the store line: "Totals appear after 30 repeat
+purchases. You have 12." When things were bought again but none could be counted:
+"Nothing to total yet", with Prices to check, the list and the footnote still
+shown, so the reasons can be seen and mistakes corrected. "Nothing bought twice
+yet." is only for no repeat purchases at all. A failed request is an error, never
+an empty state.
+
+**Colour.** More and less are both neutral, with a sign and a word. Squash marks
+Prices to check; olive marks a sale price; blue is only for links and controls.
+
+**Later slices.** 2Y-2 adds the CPI lines under the summary, with their source and the BLS statement. 2Y-3 adds the chart by quarter. Both are described in `20`.
+
 ## Cook: recipes (Cook: recipes · Recipe page · Resolve recipe names)
 
 Written at the Phase 3 review (2026-10-09) for `07`, 3E. Recipes are files in a mounted repository that the application never edits, so no Cook page has a create drawer; the one primary action is "Rescan recipes", which runs the scan inline and answers when it is done. Costing is household-wide, so nothing here chooses a kitchen; Phase 4 adds that filter with the switcher.
@@ -190,6 +227,7 @@ Written at the Phase 3 review (2026-10-09) for `07`, 3E. Recipes are files in a 
 - **Header:** "Recipes", with the description "What each dish costs from the price book, and how much of that figure is known." Primary "Rescan recipes": while it runs the button reads "Rescanning…", and the Notice afterwards reads "Rescanned: 2 recipes changed." or "Rescanned. Nothing changed."
 - **Names waiting:** while recipe names are unresolved, a line above the list reads "14 recipe names to resolve · Resolve", linking to the resolve page, as the Ingredients list does for skipped rows (DV14).
 - **Controls:** a search field matching title and path; a status segmented control, All, Can't read, Missing, with counts; and a completeness control, All, Complete, Incomplete. Both are kept in the URL (`?status=`, `?completeness=`), and `/cook/costing` redirects to `?completeness=incomplete`.
+- **Posted prices** (#612): when recipes in the list use a posted price, a line above the controls reads "9 recipes here use a posted price · Prices worth recording". It counts the recipes shown, so a filter changes it.
 - **Folder and tags** (#469): under the controls, a trail of the folder being shown ("All folders / mains / pasta") followed by a chip for each folder one level below; and a chip for each tag the recipes use, most used first, the first twelve and then "All {n} tags". Each chip carries its number of recipes. Choosing several tags lists the recipes carrying all of them. A chosen tag is dark neutral, never blue, and always shown. Both are kept in the URL (`?folder=`, repeated `?tag=`), and a row is left out when the recipes have no folders or no tags. When they can't be loaded a line says so with Try again, and the list still works.
 - **Table:** Recipe (the title in weight 600 over its path in a neutral caption, with its badges), Servings, Cost (consumed cost, "$12.40" or "$12.40–13.10" for a range, with per serving beneath; both read "at least $12.40" while any counted line has no cost), Basket (likewise), Known ("8 of 10 lines priced", negligible lines left out; squash words when fewer than all), and Indexed (relative time). Rows are ordered by title.
   - Badges always carry words: "Uncommitted" (neutral) for a dirty file, "Can't read" (tomato) for a parse error, "Missing" (squash) for a file no longer there.
@@ -198,6 +236,8 @@ Written at the Phase 3 review (2026-10-09) for `07`, 3E. Recipes are files in a 
   - No repository (the directory missing, empty, or without `.cook` files): "No recipes found. Point `RECIPES_PATH` at a Cooklang repository, or run `make seed-examples` to start with the example recipes." with Rescan recipes. It is an empty state, not an error, because the application is working as configured.
   - Filtered-empty: "No recipes match 'soup' that can't be read · Clear filters". Tags and folder read "tagged quick and vegetarian in mains".
   - Error: a tomato alert "Couldn't load recipes" with Try again; never the empty state.
+
+**Prices worth recording** (`/cook/recipes/posted-prices`, #612). One row for each product whose posted price a recipe's cost rests on, most recipes first, then most lines, then by name: the product, its ingredient, the posted price with its store and date ("stale" when old), "3 lines in 2 recipes" with the first three recipes linked and "and 4 more", and "Log shelf price", which opens the shelf price with that product chosen and returns here. A receipt does as well as a shelf price. A recipe that uses the product only through another recipe is not counted. Empty: "No recipe rests on a posted price". Errors read as everywhere, with Try again.
 
 **Recipe page** (`/cook/recipes/:id`).
 

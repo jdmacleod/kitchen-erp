@@ -21,7 +21,7 @@ Reference data (ingredients, products, vendors) is the foundation under the loop
 | Home | now | — | Unified inbox plus summaries; the first-run checklist until the first committed purchase (T11). |
 | Cook | 3 (approved 2026-10-09) | Recipes | One sub-page: the recipes list carries the costing figures and filters, and the resolve page is reached from the inbox (07, 3E). Shown once migration 0042 is applied. |
 | Plan | 4 (approved 2026-10-12) | Shopping list, Trips, Compare prices | Shown once migration 0050, the 4A migration, is applied (17; Phase 4 review, 2026-10-12). Compare prices moves here from Shop with 4A (D7, L4). |
-| Shop | 2 (exists) | Purchases, Receipts, Shelf prices, Compare prices | Compare lives here until 4A moves it to Plan (D7, L4); `/shop/compare` then redirects. |
+| Shop | 2 (exists) | Purchases, Receipts, Shelf prices, Price changes, Compare prices | Compare lives here until 4A moves it to Plan (D7, L4); `/shop/compare` then redirects. Price changes shows once 2Y-1 is built (`20`, R1). |
 | Stock | 5 | Pantry, Par levels | Dormant until Phase 5 is approved. |
 | Catalog | 1 (exists) | Ingredients, Products, Vendors | Footer entry. The ingredient detail page is the hub. Vendors has a list/map toggle (T9). |
 | Settings | exists | Kitchens, Users, API tokens, Capture, System | System holds health detail and "log out everywhere" (T10). |
@@ -49,6 +49,7 @@ Keep the old paths as client-side redirects for at least one release, preserving
 | `/shop/receipts/recheck` | new for issue 382 (reached from the inbox; no nav item) |
 | `/shop/offers/match` | new for 2U, `18` (reached from the inbox; no nav item) |
 | `/shop/shelf-prices` | `/prices/new` |
+| `/shop/price-changes` | new for 2Y-1, `20` (approved 2026-12-29, not built) |
 | `/shop/compare` | `/compare` (D7); itself a redirect to `/plan/compare` once 4A is built |
 | `/catalog/ingredients`, `/catalog/ingredients/:id` | `/ingredients`, `/ingredients/:id` |
 | `/catalog/ingredients/link` | new in 1G (reached from the inbox and the Ingredients list; no nav item) |
@@ -64,6 +65,7 @@ Keep the old paths as client-side redirects for at least one release, preserving
 | `/capture/clip` | new in 2M: the clip window the bookmarklet opens; no chrome |
 | `/cook/recipes`, `/cook/recipes/:id` | new in Phase 3 (07, 3E; Phase 3 review, 2026-10-09): the recipes list and the recipe page |
 | `/cook/recipes/resolve` | new in Phase 3: the recipe-names inbox row's Resolve (no nav item) |
+| `/cook/recipes/posted-prices` | Prices worth recording (#612), from the line on the recipes list (no nav item, and no inbox row: these recipes already have a usable cost) |
 | `/cook/costing` | redirects to `/cook/recipes?completeness=incomplete`, the list filtered to recipes whose cost is not yet complete; it was reserved as a page and became a filter |
 | `/plan/list` | new in 4A (17; Phase 4 review, 2026-10-12): the kitchen's open list; `?list_id=` opens an archived one |
 | `/plan/trips`, `/plan/trips/:id` | new in 4B: the trips list and the trip page with its three variants |

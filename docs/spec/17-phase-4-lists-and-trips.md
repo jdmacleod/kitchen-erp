@@ -309,7 +309,11 @@ can fill is `unsourceable`. Packs round up through `_pack_canonical_qty` and
 size, cost is quantity times unit price with `packs` null; a price older than
 `stale_after_days` is used and marked `price_stale`. An item with no amount
 buys one pack; with neither an amount nor a pack size it is `cant_convert`
-(Phase 4 build, 2026-10-13). As built, the query runs
+(Phase 4 build, 2026-10-13). At a store where none of the ingredient's own
+products can fill the item, its kinds' products can: a bourbon, for whiskey
+(`07`, 3D; #525, 2026-12-29). A store that has one of its own never offers a
+kind instead, however cheap, though the planner still weighs that store against
+others where only a kind is sold. As built, the query runs
 over `offer_applicable` with the committed-purchase restriction and
 `DISTINCT ON (product_id, applies_to_location_id)`, not over `ingredient_offer`,
 which is the latest row per (product, location) without that restriction

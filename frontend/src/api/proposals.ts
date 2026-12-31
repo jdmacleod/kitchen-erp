@@ -123,6 +123,11 @@ export interface Proposal {
     captured_at: string;
   } | null;
   fields: Partial<Record<string, ProposalField>>;
+  /**
+   * For a pending Product update, the fields that say something its product lacks:
+   * the rule that opened it, so review and the queue agree (issue 588).
+   */
+  whats_new?: string[] | null;
   match: ProposalMatch;
   /** The match's fuzzy candidates, ordered by verdict then similarity (2P). */
   candidates?: ReviewCandidate[];
@@ -149,7 +154,12 @@ export interface Proposal {
   /** With no house brand: the families whose own-brand barcode prefix the code starts with (2R-3). */
   barcode_families?: { id: string; key: string; name: string; kind: string }[];
   decided_at: string | null;
-  result: { product_id?: string; superseded_by?: string; identified_lines?: number } | null;
+  result: {
+    product_id?: string;
+    superseded_by?: string;
+    closed?: string;
+    identified_lines?: number;
+  } | null;
   created_at: string;
   /** The title as a short name, no brand in front or pack size (issue 347); null when already short. */
   short_title?: string | null;

@@ -3,7 +3,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { IngredientCreateInput, IngredientMatch } from "./catalog";
 import { api } from "./client";
-import { invalidateObservations, invalidatePurchases, purchaseKeys } from "./purchases";
+import { invalidateObservations } from "./observations";
+import { invalidatePurchases, purchaseKeys } from "./purchases";
 
 /** A printed word shown as another in the suggested name (issue 384). */
 export interface NameChange {
