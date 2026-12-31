@@ -272,6 +272,23 @@ async def test_a_sale_is_marked_on_the_side_it_was(admin_client, admin):
     assert (await _summary(admin_client))["coverage"] == "0.5714"
 
 
+async def test_the_trend_counts_eight_quarters(admin_client):
+    loc = await make_location(admin_client, "Lantern Market", "Lantern Market")
+    oats = await make_product(admin_client, "rolled oats", "Rolled oats")
+    # The last pair is over a year back: outside the summary, inside the quarters.
+    for days, price in ((460, "4.00"), (450, "4.40"), (3, "4.40"), (1, "3.00")):
+        await _buy(admin_client, loc, days, (oats, price, "1", "each"))
+    r = await admin_client.get("/api/v1/price-changes/trend")
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert len(body["quarters"]) == 8 and body["min_for_bar"] == 10
+    assert set(body["quarters"][0]) == {"from", "to", "more", "same", "less"}
+    totals = [sum(q[g] for q in body["quarters"]) for g in ("more", "same", "less")]
+    assert totals == [1, 1, 1]
+    assert _counts(await _summary(admin_client)) == {"same": 1, "less": 1}
+
+
 async def test_signing_in_is_required(client):
     assert (await client.get("/api/v1/price-changes")).status_code == 401
     assert (await client.get("/api/v1/price-changes/items")).status_code == 401
+    assert (await client.get("/api/v1/price-changes/trend")).status_code == 401

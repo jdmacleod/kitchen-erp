@@ -1,7 +1,7 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
-import type { PriceChanges, RepeatPurchase } from "../api/priceChanges";
+import type { PriceChanges, PriceChangeTrend, RepeatPurchase } from "../api/priceChanges";
 import { footnote, signedMoney, storeSentence, totalSentence } from "../lib/priceChangeWords";
 import { adminUser, jsonResponse, mockApi, renderApp, type RouteHandler } from "./helpers";
 import { quietInbox } from "./recipe-fixtures";
@@ -89,11 +89,33 @@ const noStores = {
   other_store: { more: 0, same: 0, less: 0, effect: null },
 };
 
+const quarter = (from: string, to: string, more = 0, same = 0, less = 0) => ({
+  from,
+  to,
+  more,
+  same,
+  less,
+});
+const trend: PriceChangeTrend = {
+  min_for_bar: 10,
+  quarters: [
+    quarter("2025-01-01", "2025-03-31"),
+    quarter("2025-04-01", "2025-06-30", 3, 3, 3),
+    quarter("2025-07-01", "2025-09-30", 4, 3, 3),
+    quarter("2025-10-01", "2025-12-31", 10, 29, 1),
+    quarter("2026-01-01", "2026-03-31", 0, 12, 0),
+    quarter("2026-04-01", "2026-06-30", 6, 12, 6),
+    quarter("2026-07-01", "2026-09-30", 9, 15, 6),
+    quarter("2026-10-01", "2026-12-31", 5, 5, 2),
+  ],
+};
+
 function mount(body: PriceChanges | RouteHandler, items?: RouteHandler, path = "") {
   const calls = mockApi({
     "GET /auth/me": () => jsonResponse(200, adminUser),
     "GET /inbox": () => jsonResponse(200, quietInbox),
     "GET /price-changes": typeof body === "function" ? body : () => jsonResponse(200, body),
+    "GET /price-changes/trend": () => jsonResponse(200, trend),
     "GET /price-changes/items":
       items ??
       ((call) => {
@@ -209,7 +231,9 @@ describe("Price changes with little to show", () => {
       by_store: noStores,
       movers: [],
     });
-    expect(await screen.findByText("Nothing bought twice yet.")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Nothing bought again in the last 12 months."),
+    ).toBeInTheDocument();
     expect(screen.getByText(/Left out: 2 alcohol\./)).toBeInTheDocument();
     expect(screen.queryByRole("list", { name: "Everything bought again" })).toBeNull();
   });
@@ -223,7 +247,7 @@ describe("Price changes with little to show", () => {
     );
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("Couldn't load the price changes");
-    expect(screen.queryByText("Nothing bought twice yet.")).toBeNull();
+    expect(screen.queryByText("Nothing bought again in the last 12 months.")).toBeNull();
     failing = false;
     await userEvent.setup().click(within(alert).getByRole("button", { name: "Try again" }));
     expect(await screen.findByText(/120 bought again/)).toBeInTheDocument();
@@ -321,5 +345,90 @@ describe("the wording of a total", () => {
       "Covers 50% of grocery spending in this period.",
     );
     expect(footnote({ ...full, counts: none, coverage: null })).toBe("");
+  });
+});
+
+describe("Price changes by quarter", () => {
+  function mountTrend(route: RouteHandler) {
+    mockApi({
+      "GET /auth/me": () => jsonResponse(200, adminUser),
+      "GET /inbox": () => jsonResponse(200, quietInbox),
+      "GET /price-changes": () => jsonResponse(200, full),
+      "GET /price-changes/items": () => jsonResponse(200, { items: [oats], next_cursor: null }),
+      "GET /price-changes/trend": route,
+    });
+    return renderApp("/shop/price-changes");
+  }
+
+  it("draws a bar from 10 purchases, and only the count below that (Y25)", async () => {
+    mountTrend(() => jsonResponse(200, trend));
+    expect(await screen.findByRole("heading", { name: "By quarter" })).toBeInTheDocument();
+    const bars = await screen.findAllByTestId("quarter");
+    const parts = bars.map((b) =>
+      [...b.querySelectorAll("[data-part]")].map((p) => p.getAttribute("data-part")),
+    );
+    expect(parts[1]).toEqual([]);
+    expect(bars[1]).toHaveTextContent("9Q22025");
+    // Always in the same order, and a part with none in it isn't drawn.
+    expect(parts[2]).toEqual(["more", "same", "less"]);
+    expect(parts[4]).toEqual(["same"]);
+    expect(bars[2]).toHaveTextContent("40%30%30%10Q32025");
+    // 1 of 40 is too thin a part to label.
+    expect(bars[3]).toHaveTextContent("25%73%40Q42025");
+    expect(bars.map((b) => b.textContent.includes("so far")).lastIndexOf(true)).toBe(7);
+    expect(bars.filter((b) => b.textContent.includes("so far"))).toHaveLength(1);
+    expect(screen.getByText(/A quarter with fewer than 10 has no bar\./)).toBeInTheDocument();
+    for (const part of document.querySelectorAll("[data-part]")) {
+      expect(part.className).not.toMatch(/red|green|amber|blue/);
+    }
+  });
+
+  it("has the same numbers in a table (UI-10.4)", async () => {
+    mountTrend(() => jsonResponse(200, trend));
+    await userEvent.setup().click(await screen.findByText("Show the numbers"));
+    const table = await screen.findByRole("table", { name: "Repeat purchases by quarter" });
+    const rows = within(table)
+      .getAllByRole("row")
+      .slice(1)
+      .map((r) => [...r.children].map((c) => c.textContent));
+    expect(rows).toHaveLength(8);
+    expect(rows[3]).toEqual(["October to December 2025", "10", "29", "1", "40"]);
+    expect(rows[7]).toEqual(["October to December 2026, so far", "5", "5", "2", "12"]);
+  });
+
+  it("is left out while no quarter has enough", async () => {
+    mountTrend(() => jsonResponse(200, { ...trend, quarters: trend.quarters.slice(0, 2) }));
+    await screen.findByRole("list", { name: "Everything bought again" });
+    await waitFor(() => expect(screen.queryByRole("heading", { name: "By quarter" })).toBeNull());
+  });
+
+  it("says when the quarters couldn't be loaded, and the page still works", async () => {
+    mountTrend(() => jsonResponse(422, { error: { code: "bad", message: "No." } }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't load the quarters");
+    expect(screen.getByText(/120 bought again/)).toBeInTheDocument();
+  });
+
+  it("says when a refresh fails, also after quarters too thin to show", async () => {
+    const thin = { ...trend, quarters: trend.quarters.slice(0, 2) };
+    let failing = false;
+    const { client } = mountTrend(() =>
+      failing
+        ? jsonResponse(422, { error: { code: "bad", message: "No." } })
+        : jsonResponse(200, thin),
+    );
+    await screen.findByRole("list", { name: "Everything bought again" });
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(screen.queryByRole("heading", { name: "By quarter" })).toBeNull();
+    failing = true;
+    void client.invalidateQueries({ queryKey: ["price-changes", "trend"] });
+    expect(await screen.findByText(/Couldn't load the quarters/)).toBeInTheDocument();
+  });
+
+  it("shows older quarters when nothing was bought again in the last 12 months", async () => {
+    mount({ ...full, counts: none, total: null, by_store: noStores, movers: [] });
+    expect(
+      await screen.findByText("Nothing bought again in the last 12 months."),
+    ).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "By quarter" })).toBeInTheDocument();
   });
 });

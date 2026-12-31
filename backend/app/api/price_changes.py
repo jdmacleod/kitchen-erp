@@ -10,6 +10,7 @@ from app.api.deps import CurrentUser, DbSession
 from app.schemas.price_changes import (
     ListedGroup,
     PriceChangesOut,
+    PriceChangeTrend,
     RepeatPurchaseList,
     StoreFilter,
 )
@@ -22,6 +23,12 @@ router = APIRouter(prefix="/price-changes", tags=["price-changes"])
 async def get_price_changes(_: CurrentUser, db: DbSession) -> PriceChangesOut:
     """What was bought again in the last 12 months, against the time before."""
     return await price_changes.summary(db)
+
+
+@router.get("/trend", response_model=PriceChangeTrend)
+async def get_price_change_trend(_: CurrentUser, db: DbSession) -> PriceChangeTrend:
+    """How many repeat purchases cost more, the same and less, for the last eight quarters."""
+    return await price_changes.trend(db)
 
 
 @router.get("/items", response_model=RepeatPurchaseList)

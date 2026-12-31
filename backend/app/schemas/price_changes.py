@@ -93,6 +93,21 @@ class PriceChangesOut(ApiModel):
     movers: list[RepeatPurchase]
 
 
+class ChangeQuarter(ApiModel):
+    from_: date = Field(serialization_alias="from")
+    to: date
+    more: int
+    same: int
+    less: int
+
+
+class PriceChangeTrend(ApiModel):
+    """The last eight calendar quarters, oldest first; the last one is not over yet."""
+
+    quarters: list[ChangeQuarter]
+    min_for_bar: int
+
+
 class RepeatPurchaseList(ApiModel):
     items: list[RepeatPurchase]
     next_cursor: str | None = None

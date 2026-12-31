@@ -1786,6 +1786,42 @@
         "title": "ChangeProduct",
         "type": "object"
       },
+      "ChangeQuarter": {
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "format": "date",
+            "title": "From",
+            "type": "string"
+          },
+          "less": {
+            "title": "Less",
+            "type": "integer"
+          },
+          "more": {
+            "title": "More",
+            "type": "integer"
+          },
+          "same": {
+            "title": "Same",
+            "type": "integer"
+          },
+          "to": {
+            "format": "date",
+            "title": "To",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "more",
+          "same",
+          "less"
+        ],
+        "title": "ChangeQuarter",
+        "type": "object"
+      },
       "ChangeSide": {
         "additionalProperties": false,
         "description": "One of the two purchases: all of the product on it, taken together.",
@@ -14836,6 +14872,29 @@
           "message"
         ],
         "title": "PriceChangeSkipped",
+        "type": "object"
+      },
+      "PriceChangeTrend": {
+        "additionalProperties": false,
+        "description": "The last eight calendar quarters, oldest first; the last one is not over yet.",
+        "properties": {
+          "min_for_bar": {
+            "title": "Min For Bar",
+            "type": "integer"
+          },
+          "quarters": {
+            "items": {
+              "$ref": "#/components/schemas/ChangeQuarter"
+            },
+            "title": "Quarters",
+            "type": "array"
+          }
+        },
+        "required": [
+          "quarters",
+          "min_for_bar"
+        ],
+        "title": "PriceChangeTrend",
         "type": "object"
       },
       "PriceChangesOut": {
@@ -31588,6 +31647,28 @@
           }
         },
         "summary": "List Price Changes",
+        "tags": [
+          "price-changes"
+        ]
+      }
+    },
+    "/api/v1/price-changes/trend": {
+      "get": {
+        "description": "How many repeat purchases cost more, the same and less, for the last eight quarters.",
+        "operationId": "get_price_change_trend_api_v1_price_changes_trend_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceChangeTrend"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Price Change Trend",
         "tags": [
           "price-changes"
         ]

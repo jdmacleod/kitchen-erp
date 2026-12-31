@@ -172,6 +172,24 @@ def test_the_same_day_in_a_shorter_month_is_its_last():
     assert calc.months_before(date(2026, 12, 30), 12) == date(2025, 12, 30)
 
 
+def test_a_quarter_ends_with_the_households_last_evening():
+    pacific = ZoneInfo("America/Los_Angeles")
+    # 21:00 on 31 March there is already 1 April in UTC.
+    late = datetime(2026, 4, 1, 4, 0, tzinfo=UTC)
+    rows = [
+        bought("1.00", purchased_at=late - timedelta(days=9)),
+        bought("2.00", purchased_at=late),
+    ]
+    today = date(2026, 6, 15)
+    found = calc.repeats(rows, calc.quarter_starts(today)[0], today, pacific)
+    quarters = calc.by_quarter(found, today, pacific)
+    assert [q.start for q in quarters][:2] == [date(2024, 7, 1), date(2024, 10, 1)]
+    assert (quarters[-1].start, quarters[-1].end) == (date(2026, 4, 1), date(2026, 6, 30))
+    assert len(quarters) == calc.QUARTERS
+    assert [(q.end, q.more) for q in quarters if q.more] == [(date(2026, 3, 31), 1)]
+    assert [q.start for q in calc.by_quarter(found, today, UTC) if q.more] == [date(2026, 4, 1)]
+
+
 amounts = st.decimals("0.01", "500", places=2)
 rows_of = st.lists(
     st.builds(
@@ -206,6 +224,15 @@ def test_the_groups_and_effects_add_up(rows):
         assert calc.CHECK_LOW <= r.ratio <= calc.CHECK_HIGH
         assert (r.group == "more") == (r.ratio > calc.SAME_HIGH)
         assert (r.group == "less") == (r.ratio < calc.SAME_LOW)
+    # The quarters hold each counted one from their first day on, once.
+    today = END
+    everything = calc.repeats(rows, calc.quarter_starts(today)[0], today, UTC)
+    quarters = calc.by_quarter(everything, today, UTC)
+    listed = [r for r in everything if r.group in calc.COUNTED]
+    assert sum(q.more + q.same + q.less for q in quarters) == len(listed)
+    for q in quarters:
+        inside = [r.group for r in listed if q.start <= r.now.purchased_at.date() <= q.end]
+        assert (q.more, q.same, q.less) == tuple(inside.count(g) for g in ("more", "same", "less"))
     # Every purchase in the period but a product's first is one repeat purchase.
     assert len({r.now.purchase_id for r in found}) == len(found)
 

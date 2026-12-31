@@ -26,10 +26,12 @@ from app.schemas.price_changes import (
     ChangeCounts,
     ChangePeriod,
     ChangeProduct,
+    ChangeQuarter,
     ChangeSide,
     ChangeTotal,
     ListedGroup,
     PriceChangesOut,
+    PriceChangeTrend,
     RepeatPurchase,
     RepeatPurchaseList,
     StoreChanges,
@@ -159,10 +161,16 @@ async def _alcohol(db: AsyncSession) -> frozenset[uuid.UUID]:
     )
 
 
-async def _find(db: AsyncSession, now: datetime | None = None) -> _Found:
+def _today() -> date:
+    return datetime.now(_zone()).date()
+
+
+async def _find(db: AsyncSession, start: date | None = None) -> _Found:
+    """The repeat purchases from ``start`` to today: the last 12 months by default."""
     zone = _zone()
-    end = (now or datetime.now(UTC)).astimezone(zone).date()
-    start = calc.months_before(end, calc.PERIOD_MONTHS) + timedelta(days=1)
+    end = _today()
+    if start is None:
+        start = calc.months_before(end, calc.PERIOD_MONTHS) + timedelta(days=1)
     alcohol = await _alcohol(db)
     bought: list[calc.Bought] = []
     drinks: set[tuple[uuid.UUID, uuid.UUID]] = set()
@@ -260,8 +268,8 @@ async def _out(db: AsyncSession, chosen: Sequence[calc.Repeat]) -> list[RepeatPu
     return out
 
 
-async def summary(db: AsyncSession, now: datetime | None = None) -> PriceChangesOut:
-    found = await _find(db, now)
+async def summary(db: AsyncSession) -> PriceChangesOut:
+    found = await _find(db)
     counts = dict.fromkeys(("more", "same", "less", "check", "not_compared", "too_old"), 0)
     for r in found.repeats:
         counts[r.group] += 1
@@ -294,6 +302,19 @@ async def summary(db: AsyncSession, now: datetime | None = None) -> PriceChanges
     )
 
 
+async def trend(db: AsyncSession) -> PriceChangeTrend:
+    """How many repeat purchases cost more, the same and less, by calendar quarter (2Y-3)."""
+    found = await _find(db, calc.quarter_starts(_today())[0])
+    quarters = calc.by_quarter(found.repeats, found.end, _zone())
+    return PriceChangeTrend(
+        quarters=[
+            ChangeQuarter(from_=q.start, to=q.end, more=q.more, same=q.same, less=q.less)
+            for q in quarters
+        ],
+        min_for_bar=calc.MIN_FOR_BAR,
+    )
+
+
 async def items(
     db: AsyncSession,
     *,
@@ -301,11 +322,10 @@ async def items(
     store: StoreFilter | None = None,
     limit: int = 50,
     cursor: str | None = None,
-    now: datetime | None = None,
 ) -> RepeatPurchaseList:
     """The repeat purchases behind the numbers, newest first; those too old aren't listed."""
     after = decode_keyset(cursor)
-    found = await _find(db, now)
+    found = await _find(db)
     chosen = [
         r
         for r in found.repeats
