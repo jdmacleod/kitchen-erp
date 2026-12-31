@@ -346,7 +346,8 @@ function Review({ proposal }: { proposal: Proposal }) {
   };
 
   // "Later" decides nothing: it opens the next proposal and leaves this one in the
-  // queue, so one update nobody is sure about cannot hold up the rest (#593). The
+  // queue, so one update nobody is sure about cannot hold up the rest (issue 593).
+  // The
   // queue opens the oldest, and until now only Accept or Reject moved on.
   const others = (pending.data?.items ?? []).filter((p) => p.id !== proposal.id);
   const goLater = async () => {
