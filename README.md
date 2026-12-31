@@ -253,6 +253,14 @@ links reach outside the deployment, and only when switched on.
 
   Running it again adds nothing.
 
+- **How good the offers are (#590).** To count how often the product you chose
+  for a line was already on offer, on the review page and in To identify, replay
+  the wording matched so far. It changes nothing and prints counts only:
+
+  ```bash
+  docker compose exec api kerp receipts offer-replay
+  ```
+
 - **OpenStreetMap links**, off unless `ENABLE_OVERPASS=true`. With it on, a
   location's card offers "Link to OpenStreetMap", which lists the places within
   250 m of its pin and fills in the address, hours, phone and website it is

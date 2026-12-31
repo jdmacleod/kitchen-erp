@@ -211,3 +211,34 @@ def find_row_boxes(
     typer.echo(f"{found} receipt(s) given row boxes.")
     if failed:
         typer.echo(f"{failed} receipt(s) Tesseract could not read; review shows them without.")
+
+
+@receipts_cli.command("offer-replay")
+def offer_replay() -> None:
+    """Count how often the product a person chose was already on offer (04, 2D; #590).
+
+    Asks again about every wording a person has matched, with only what was known then.
+    Changes nothing and prints counts only.
+    """
+    from app.core.db import dispose_engine, get_sessionmaker
+    from app.services import offer_replay as service
+
+    async def _run() -> service.Replay:
+        try:
+            async with get_sessionmaker()() as db:
+                return await service.replay(db)
+        finally:
+            await dispose_engine()
+
+    found = asyncio.run(_run())
+    typer.echo(f"{found.answered} wording(s) matched by a person.")
+    typer.echo(f"{found.made_new} needed a new product; {found.existing} were already here.")
+    typer.echo(
+        f"Left out: {found.unclear} made while the receipt was open, {found.retired} retired."
+    )
+    typer.echo(f"Of those {found.existing}, the chosen product was offered:")
+    for page, label in (("review", "Review"), ("to_identify", "To identify")):
+        t = found.pages[page]
+        typer.echo(
+            f"  {label}: first {t.first}, in the first three {t.top}, nothing offered {t.nothing}"
+        )
