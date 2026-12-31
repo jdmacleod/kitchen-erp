@@ -114,6 +114,7 @@ export function RemovePurchase({
             </Button>
             <Button
               ref={keep}
+              id={REMOVE_PURCHASE_ID}
               variant="secondary"
               className="w-full lg:w-auto"
               disabled={remove.isPending}

@@ -52,6 +52,11 @@ describe("a receipt that may have been read already", () => {
     await user.click(screen.getByRole("button", { name: "Remove this one…" }));
     expect(screen.getByRole("button", { name: "Remove purchase" })).toHaveFocus();
     expect(scrolled).toHaveBeenCalled();
+    // It leads there again while the confirmation is open.
+    await user.click(screen.getByRole("button", { name: "Remove purchase" }));
+    await user.click(screen.getByRole("button", { name: "Remove this one…" }));
+    expect(screen.getByRole("button", { name: "Keep it" })).toHaveFocus();
+    expect(scrolled).toHaveBeenCalledTimes(2);
   });
 
   it("goes once a person says it isn't the same receipt", async () => {
