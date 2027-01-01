@@ -92,7 +92,10 @@ def units_by_code(units: Iterable[Unit] = SEED_UNITS) -> Mapping[str, Unit]:
     return {u.code: u for u in units}
 
 
+# The seeded units never change while running, so this is worked out once (#623).
+_VOLUME_CODES = frozenset(u.code for u in SEED_UNITS if u.dimension == "volume")
+
+
 def is_volume(code: str | None) -> bool:
     """Whether a unit code measures volume: "ml", "fl_oz" and "cup" do, "g" and "each" don't."""
-    unit = units_by_code().get(code) if code else None
-    return unit is not None and unit.dimension == "volume"
+    return code in _VOLUME_CODES
