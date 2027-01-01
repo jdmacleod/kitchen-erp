@@ -39,6 +39,10 @@ const kinds: Record<InboxKind, { label: string; tone: BadgeTone }> = {
   // whose week went unread: it never blocks anything, so not in tomato (U8).
   flyer_offers: { label: "Offers", tone: "neutral" },
   flyer_sources: { label: "Circular", tone: "warn" },
+  // The backup drive is away, the disk is full, or a nightly run failed (Part 1,
+  // d7). Squash, like an unread circular: a person should look, and nothing else
+  // in the system is blocked while they have not.
+  backups: { label: "Backups", tone: "warn" },
 };
 
 /** Rows shown on a phone before "See all" (G6). */

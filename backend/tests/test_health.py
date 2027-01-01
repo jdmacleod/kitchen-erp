@@ -1,3 +1,4 @@
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import httpx
@@ -294,3 +295,158 @@ async def test_a_hostname_the_lookup_refuses_leaves_health_answering(
 
 async def test_a_malformed_model_server_url_has_no_line():
     assert await health_service.model_server_address("not a url") is None
+
+
+async def test_disk_check_says_not_set_up_without_a_receipts_disk(
+    admin_client: httpx.AsyncClient, tmp_path, monkeypatch
+):
+    """No /data mounted is a test run or a bare checkout, not a disk to warn about.
+
+    This is the case CI itself is in: RECEIPTS_PATH defaults to /data/receipts,
+    which does not exist on the runner. Reporting degraded there would make
+    /health amber on every build and teach everyone to ignore amber. The path is
+    set here rather than relying on the runner's, so the test says what it means
+    on any machine.
+    """
+    monkeypatch.setattr(get_settings(), "receipts_path", str(tmp_path / "never-mounted"))
+    r = await admin_client.get("/api/v1/health")
+    assert r.status_code == 200
+    disk = r.json()["checks"]["disk"]
+    assert disk["status"] == "ok"
+    assert disk["summary"] == "not set up"
+    assert disk["detail"]["configured"] is False
+
+
+async def test_disk_check_reports_free_space_when_the_receipts_disk_is_there(
+    admin_client: httpx.AsyncClient, tmp_path, monkeypatch
+):
+    """With a receipts path, the summary names the free space and the database size."""
+    monkeypatch.setattr(get_settings(), "receipts_path", str(tmp_path))
+    monkeypatch.setattr(get_settings(), "disk_warn_gb", 0)  # never amber on a test machine
+    r = await admin_client.get("/api/v1/health")
+    disk = r.json()["checks"]["disk"]
+    assert disk["status"] == "ok"
+    assert "free on the receipts disk" in disk["summary"]
+    assert disk["detail"]["free_bytes"] > 0
+
+
+async def test_disk_check_turns_amber_under_the_threshold(
+    admin_client: httpx.AsyncClient, tmp_path, monkeypatch
+):
+    """Below DISK_WARN_GB it degrades and says what to do; it never fails."""
+    monkeypatch.setattr(get_settings(), "receipts_path", str(tmp_path))
+    # Larger than any disk a test runs on, so the threshold is certainly crossed.
+    monkeypatch.setattr(get_settings(), "disk_warn_gb", 1_000_000)
+    r = await admin_client.get("/api/v1/health")
+    # Still 200: a degraded optional check must not turn /health into a 503.
+    assert r.status_code == 200
+    disk = r.json()["checks"]["disk"]
+    assert disk["status"] == "degraded"
+    assert "free space, or lower DISK_WARN_GB" in disk["summary"]
+
+
+async def test_backup_check_says_not_set_up_when_disabled(admin_client: httpx.AsyncClient):
+    """Backups off is a choice, not a fault: ok, and nobody is waiting on anything."""
+    r = await admin_client.get("/api/v1/health")
+    backup = r.json()["checks"]["backup"]
+    assert backup["status"] == "ok"
+    assert backup["summary"] == "not set up"
+    assert backup["detail"]["configured"] is False
+
+
+async def _backup_row(owner_conn, *, kind, status, code, finished, path=None):
+    """Insert a backup_run row directly: the table is append-only to the app role."""
+    await owner_conn.execute(
+        "INSERT INTO backup_run (id, kind, started_at, finished_at, status, code, path) "
+        "VALUES (gen_random_uuid(), $1, $2, $2, $3, $4, $5)",
+        kind,
+        finished,
+        status,
+        code,
+        path,
+    )
+
+
+async def test_one_missed_night_behind_a_fresh_backup_stays_ok(
+    admin_client: httpx.AsyncClient, owner_conn, monkeypatch
+):
+    """The drive was out for a night; last night's backup is still recent (H1)."""
+    monkeypatch.setattr(get_settings(), "backup_enabled", True)
+    now = datetime.now(UTC)
+    await _backup_row(
+        owner_conn, kind="backup", status="ok", code="ok", finished=now - timedelta(hours=20)
+    )
+    await _backup_row(
+        owner_conn,
+        kind="backup",
+        status="failed",
+        code="target_missing",
+        finished=now - timedelta(hours=2),
+    )
+    backup = (await admin_client.get("/api/v1/health")).json()["checks"]["backup"]
+    assert backup["status"] == "ok"
+    assert "drive not mounted last night" in backup["summary"]
+
+
+async def test_a_drive_left_out_stops_being_last_night(
+    admin_client: httpx.AsyncClient, owner_conn, monkeypatch
+):
+    """The grace must expire.
+
+    The service cannot start again while the drive is away, so no further rows
+    arrive after the one `target_missing`. Without an age limit on the good
+    backup behind it, the check would say "drive not mounted last night" for as
+    long as the drive stayed out -- silent for exactly the weeks this feature
+    exists to make noisy.
+    """
+    monkeypatch.setattr(get_settings(), "backup_enabled", True)
+    now = datetime.now(UTC)
+    await _backup_row(
+        owner_conn, kind="backup", status="ok", code="ok", finished=now - timedelta(days=9)
+    )
+    await _backup_row(
+        owner_conn,
+        kind="backup",
+        status="failed",
+        code="target_missing",
+        # Under 36 h after the good one, so the "one missed night" shape holds...
+        finished=now - timedelta(days=9) + timedelta(hours=20),
+    )
+    backup = (await admin_client.get("/api/v1/health")).json()["checks"]["backup"]
+    # ...but nine days on, it is not last night any more.
+    assert backup["status"] == "degraded"
+    assert "drive not mounted last night" not in backup["summary"]
+
+
+async def test_two_missed_nights_in_a_row_degrade(
+    admin_client: httpx.AsyncClient, owner_conn, monkeypatch
+):
+    """An ok row resets the count; two target_missing in a row do not (H1).
+
+    The summary also has to name the real age. The check reads the two newest
+    rows to decide, and after two missed nights the last good backup is not among
+    them -- found by the two newest alone it would read "no backup yet" while a
+    perfectly good one sat three days back.
+    """
+    monkeypatch.setattr(get_settings(), "backup_enabled", True)
+    now = datetime.now(UTC)
+    await _backup_row(
+        owner_conn, kind="backup", status="ok", code="ok", finished=now - timedelta(days=9)
+    )
+    await _backup_row(
+        owner_conn,
+        kind="backup",
+        status="failed",
+        code="target_missing",
+        finished=now - timedelta(hours=26),
+    )
+    await _backup_row(
+        owner_conn,
+        kind="backup",
+        status="failed",
+        code="target_missing",
+        finished=now - timedelta(hours=2),
+    )
+    backup = (await admin_client.get("/api/v1/health")).json()["checks"]["backup"]
+    assert backup["status"] == "degraded"
+    assert "no backup for 9 days" in backup["summary"]

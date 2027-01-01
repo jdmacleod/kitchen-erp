@@ -26,6 +26,7 @@ InboxKind = Literal[
     "recipe",
     "flyer_offers",
     "flyer_sources",
+    "backups",
 ]
 
 

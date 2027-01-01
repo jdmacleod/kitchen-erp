@@ -31,6 +31,8 @@ Spec: docs/spec/09-information-architecture.md, "Unified inbox".
                      that resolve to no ingredient (07, 3C)
     flyer_offers     watched flyer offers to match (18, F13)         one aggregate row
     flyer_sources    a circular whose ad week went unread (18, U8)  source
+    backups          the backup check degraded for a reason other    one row
+                     than "not set up" (Part 1, d7)
 
 Receipts (and receipts being read again, 2S), product photos and product pages
 still being read are not items: they come back as ``reading`` so Home can show
@@ -58,6 +60,7 @@ from app.models import LineReread
 from app.models.catalog import Ingredient
 from app.schemas.inbox import InboxItem, InboxOut, InboxReading
 from app.services import (
+    backup_inbox,
     catalog_cleanup,
     flyer_inbox,
     identify_queue,
@@ -639,6 +642,9 @@ async def _reading(db: AsyncSession) -> InboxReading:
 # which is never done and would otherwise crowd the receipts out of a phone's
 # first screen. Oldest first within a group (amended 2026-11-12).
 _GROUP: dict[str, int] = {
+    # Right after the receipts: its time is always now, so it sorts last of its
+    # group and ahead of every other. No other row is about losing what is recorded.
+    "backups": 0,
     "receipt": 0,
     "receipt_held": 0,
     "receipt_failed": 0,
@@ -674,6 +680,7 @@ _KINDS: list[tuple[str, Callable[[AsyncSession], Awaitable[list[InboxItem]]]]] =
     ("recipe", _recipes),
     ("flyer_offers", flyer_inbox.offers),
     ("flyer_sources", flyer_inbox.sources),
+    ("backups", backup_inbox.backups),
 ]
 
 

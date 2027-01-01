@@ -1,3 +1,4 @@
+from app.models.backups import BackupRun
 from app.models.base import Base
 from app.models.brands import (
     Brand,
@@ -89,6 +90,7 @@ __all__ = [
     "AdSource",
     "ApiToken",
     "AppUser",
+    "BackupRun",
     "Base",
     "Brand",
     "BrandAlias",
