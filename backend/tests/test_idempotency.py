@@ -1,12 +1,16 @@
 """Retries with an Idempotency-Key, and what is never kept for one (#635)."""
 
+import asyncio
+import signal
 import uuid
+from collections.abc import Callable
 
 import asyncpg
 import httpx
+import pytest
 
+from app import worker
 from app.core.db import dispose_engine, get_sessionmaker
-from app.worker import _hourly
 from tests import geo_helpers as gh
 from tests.conftest import MEMBER, run_alembic
 
@@ -88,9 +92,34 @@ async def _keep(conn: asyncpg.Connection, key: str, hours: int) -> None:
 async def test_the_worker_sweeps_answers_past_a_day(admin, owner_conn: asyncpg.Connection):
     await _keep(owner_conn, "old", 25)
     await _keep(owner_conn, "new", 23)
-    await _hourly(get_sessionmaker())
+    await worker._sweep_answers(get_sessionmaker())
     kept = await owner_conn.fetch("SELECT key FROM idempotency_key")
     assert [row["key"] for row in kept] == ["new"]
+
+
+async def test_a_busy_worker_still_sweeps(monkeypatch: pytest.MonkeyPatch):
+    """Every poll finds a job, so the worker is never idle; time passes an hour at once."""
+    loop = asyncio.get_running_loop()
+    now, sweeps, jobs = loop.time(), [], []
+
+    async def sweep(_: object) -> None:
+        sweeps.append(len(jobs))
+
+    async def busy(*_: object, **__: object) -> bool:
+        jobs.append(1)
+        if len(jobs) == 3:
+            monkeypatch.setattr(loop, "time", lambda: now + 2 * worker.SWEEP_SECONDS)
+        if len(jobs) == 5:
+            handlers[signal.SIGTERM]()
+        return True
+
+    handlers: dict[int, Callable[[], None]] = {}
+    monkeypatch.setattr(loop, "add_signal_handler", handlers.__setitem__)
+    monkeypatch.setattr(worker, "prepare", lambda: False)
+    monkeypatch.setattr(worker, "_sweep_answers", sweep)
+    monkeypatch.setattr(worker, "run_once", busy)
+    await worker.run()
+    assert sweeps == [0, 3]  # at the start, then once the hour was up, between jobs
 
 
 async def test_migration_0079_clears_what_was_kept(admin, owner_conn: asyncpg.Connection):
