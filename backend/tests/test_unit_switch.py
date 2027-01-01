@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from app.units import is_volume
+from app.units import SEED_UNITS, is_volume
 from tests.catalog_helpers import make_ingredient, make_product
 from tests.pricebook_helpers import make_location, shelf
 
@@ -10,7 +10,8 @@ from tests.pricebook_helpers import make_location, shelf
 def test_is_volume():
     assert is_volume("ml") and is_volume("fl_oz") and is_volume("cup")
     assert not is_volume("g") and not is_volume("each") and not is_volume(None)
-    assert not is_volume("not a unit")
+    assert not is_volume("not a unit") and not is_volume("")
+    assert all(is_volume(u.code) == (u.dimension == "volume") for u in SEED_UNITS)
 
 
 async def _bridge_rows(client) -> list[dict]:
