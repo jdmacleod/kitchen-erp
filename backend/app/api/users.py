@@ -3,9 +3,8 @@ from __future__ import annotations
 import uuid
 
 from fastapi import APIRouter, status
-from fastapi.responses import JSONResponse
 
-from app.api.deps import CurrentAdmin, DbSession, Idempotency
+from app.api.deps import CurrentAdmin, DbSession
 from app.schemas.identity import PasswordSet, UserCreate, UserEdit, UserList, UserOut
 from app.services import identity
 
@@ -18,11 +17,10 @@ async def list_users(_: CurrentAdmin, db: DbSession) -> UserList:
 
 
 @router.post("", response_model=UserOut, status_code=status.HTTP_201_CREATED)
-async def create_user(
-    payload: UserCreate, _: CurrentAdmin, db: DbSession, guard: Idempotency
-) -> JSONResponse:
-    if guard.replay is not None:
-        return guard.replay
+async def create_user(payload: UserCreate, _: CurrentAdmin, db: DbSession) -> UserOut:
+    """Takes no Idempotency-Key: the kept request hash would cover the password, and is
+    a fast one (#635). A repeat makes nothing: the email is already taken.
+    """
     user = await identity.create_user(
         db,
         email=payload.email,
@@ -30,7 +28,7 @@ async def create_user(
         password=payload.password,
         role=payload.role,
     )
-    return await guard.commit(201, UserOut.model_validate(user).model_dump(mode="json"))
+    return UserOut.model_validate(user)
 
 
 @router.patch("/{user_id}", response_model=UserOut)

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { api, isApiError, newIdempotencyKey } from "./client";
+import { api, isApiError } from "./client";
 import type { ApiToken, ApiTokenCreated, Health, ListResponse, Role, User } from "./types";
 
 export const queryKeys = {
@@ -104,7 +104,6 @@ export function useCreateUser() {
       api<User>("/users", {
         method: "POST",
         body: input,
-        headers: { "Idempotency-Key": newIdempotencyKey() },
       }),
     onSuccess: () => client.invalidateQueries({ queryKey: queryKeys.users }),
   });
@@ -163,7 +162,6 @@ export function useCreateToken() {
       api<ApiTokenCreated>("/api-tokens", {
         method: "POST",
         body: input,
-        headers: { "Idempotency-Key": newIdempotencyKey() },
       }),
     // The plaintext is returned to the caller only; it is never cached.
     onSuccess: () => client.invalidateQueries({ queryKey: queryKeys.tokens }),

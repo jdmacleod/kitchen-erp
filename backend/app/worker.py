@@ -24,6 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import get_settings
 from app.core.db import get_sessionmaker
+from app.core.idempotency import sweep_expired
 from app.core.logging import get_logger
 from app.ingest.stages import RUNNABLE_STAGES, run_stage
 from app.models import IngestJob
@@ -190,7 +191,19 @@ async def _fetch_cpi(sessionmaker: async_sessionmaker[AsyncSession]) -> None:
         log.error("cpi error", extra=loop_error_fields(exc))
 
 
+async def _sweep_answers(sessionmaker: async_sessionmaker[AsyncSession]) -> None:
+    """Delete answers kept for retries once past IDEMPOTENCY_TTL_HOURS (#635)."""
+    try:
+        async with sessionmaker() as db:
+            swept = await sweep_expired(db)
+        if swept:
+            log.info("kept answers swept", extra={"count": swept})
+    except Exception as exc:
+        log.error("kept answers sweep error", extra=loop_error_fields(exc))
+
+
 async def _hourly(sessionmaker: async_sessionmaker[AsyncSession]) -> None:
+    await _sweep_answers(sessionmaker)
     await _queue_listing_refreshes(sessionmaker)
     # ...and each enabled source's weekly circular, once no receipt is being read (18, 2U).
     await _queue_flyer_runs(sessionmaker)
