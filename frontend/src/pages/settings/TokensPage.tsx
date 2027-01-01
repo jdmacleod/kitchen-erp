@@ -1,7 +1,10 @@
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
+import type { ConnectedPhone } from "../../api/capture";
 import { errorMessage } from "../../api/client";
 import { useCreateToken, useRevokeToken, useTokens } from "../../api/queries";
 import type { ApiToken } from "../../api/types";
+import type { FocusOnClose } from "../../components/Dialog";
+import { ConnectPhoneDrawer, PhoneCode } from "../../components/settings/ConnectPhone";
 import {
   Alert,
   Button,
@@ -24,7 +27,7 @@ export const TOKEN_ACCESS = [
     value: "full",
     scopes: ["*"],
     label: "Full access",
-    hint: "Everything you can do. For capture apps and your own scripts.",
+    hint: "Everything you can do. For your own scripts.",
   },
   {
     value: "read",
@@ -47,11 +50,15 @@ export const TOKEN_ACCESS = [
 ] as const;
 type Access = (typeof TOKEN_ACCESS)[number]["value"];
 
+/** A phone's token is made by "Connect a phone", so it is not one of the choices. */
+const PHONE_ACCESS = { scopes: ["receipts:capture"], label: "Send receipts from a phone" };
+
 /** A token's access in the same words as the choice that made it. */
 export function accessLabel(scopes: string[]): string {
   const key = [...scopes].sort().join(" ");
   return (
-    TOKEN_ACCESS.find((a) => [...a.scopes].sort().join(" ") === key)?.label ?? scopes.join(", ")
+    [...TOKEN_ACCESS, PHONE_ACCESS].find((a) => [...a.scopes].sort().join(" ") === key)?.label ??
+    scopes.join(", ")
   );
 }
 
@@ -64,92 +71,48 @@ interface Reveal {
 export function TokensPage() {
   usePageTitle("API tokens");
   const tokens = useTokens();
-  const create = useCreateToken();
-  const [name, setName] = useState("");
-  const [access, setAccess] = useState<Access>("full");
   // The plaintext lives only here, in component state, and only until dismissed.
   const [reveal, setReveal] = useState<Reveal | null>(null);
-
-  const onSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setReveal(null);
-    const scopes = [...(TOKEN_ACCESS.find((a) => a.value === access)?.scopes ?? ["*"])];
-    create.mutate(
-      { name: name.trim(), scopes },
-      {
-        onSuccess: (result) => {
-          setName("");
-          setAccess("full");
-          setReveal({ id: result.token.id, name: result.token.name, plaintext: result.plaintext });
-        },
-      },
-    );
-  };
+  // So does the code that holds a phone's.
+  const [phone, setPhone] = useState<ConnectedPhone | null>(null);
+  const [connecting, setConnecting] = useState(false);
+  const returnFocus = useRef<FocusOnClose>(true);
 
   return (
     <>
       <PageHeader
         title="API tokens"
         description="Keys for apps that capture prices and receipts on your behalf."
-      />
+      >
+        <Button
+          variant="secondary"
+          onClick={() => {
+            returnFocus.current = true;
+            setConnecting(true);
+          }}
+        >
+          Connect a phone
+        </Button>
+      </PageHeader>
       <div className="flex flex-col gap-6">
         {reveal ? <NewTokenPanel reveal={reveal} onDismiss={() => setReveal(null)} /> : null}
 
-        <Card>
-          <form
-            onSubmit={onSubmit}
-            className="flex flex-col gap-4"
-            aria-labelledby="create-token-heading"
-          >
-            <h2 id="create-token-heading" className={sectionHeading}>
-              Create a token
-            </h2>
-            {create.isError ? <Alert tone="error">{errorMessage(create.error)}</Alert> : null}
-            <Field
-              id="new-token-name"
-              label="Name"
-              type="text"
-              autoComplete="off"
-              required
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              hint="Something that tells you which device or script uses it."
-            />
-            <fieldset className="flex flex-col gap-1">
-              <legend className="mb-1 text-sm font-medium">What it can do</legend>
-              {TOKEN_ACCESS.map((a) => (
-                <label
-                  key={a.value}
-                  className="flex min-h-11 items-start gap-2 py-1 text-sm lg:min-h-10"
-                >
-                  <input
-                    type="radio"
-                    name="new-token-access"
-                    value={a.value}
-                    checked={access === a.value}
-                    onChange={() => setAccess(a.value)}
-                    aria-describedby={`token-access-${a.value}`}
-                    className={`mt-0.5 size-4 ${focusRing}`}
-                  />
-                  <span>
-                    <span className="font-medium">{a.label}</span>
-                    <span
-                      id={`token-access-${a.value}`}
-                      className="block text-xs text-neutral-600 dark:text-neutral-400"
-                    >
-                      {a.hint}
-                    </span>
-                  </span>
-                </label>
-              ))}
-            </fieldset>
-            <div>
-              <Button type="submit" disabled={create.isPending}>
-                {create.isPending ? "Creating…" : "Create token"}
-              </Button>
-            </div>
-          </form>
-        </Card>
+        {phone ? (
+          <PhoneCode key={phone.token.id} phone={phone} onDone={() => setPhone(null)} />
+        ) : null}
+        {connecting ? (
+          <ConnectPhoneDrawer
+            returnFocus={returnFocus}
+            onClose={() => setConnecting(false)}
+            onConnected={(made) => {
+              returnFocus.current = "caller";
+              setPhone(made);
+              setConnecting(false);
+            }}
+          />
+        ) : null}
+
+        <CreateTokenForm onCreated={setReveal} />
 
         <Card>
           <h2 className={`${sectionHeading} mb-3`}>Your tokens</h2>
@@ -171,7 +134,10 @@ export function TokensPage() {
                   key={t.id}
                   token={t}
                   // A revoked key is useless; leaving it on screen invited copying it.
-                  onRevoked={() => setReveal((r) => (r?.id === t.id ? null : r))}
+                  onRevoked={() => {
+                    setReveal((r) => (r?.id === t.id ? null : r));
+                    setPhone((p) => (p?.token.id === t.id ? null : p));
+                  }}
                 />
               ))}
             </ul>
@@ -179,6 +145,87 @@ export function TokensPage() {
         </Card>
       </div>
     </>
+  );
+}
+
+/** Hands the new token to the page, which shows it once; null clears the last one. */
+function CreateTokenForm({ onCreated }: { onCreated: (reveal: Reveal | null) => void }) {
+  const create = useCreateToken();
+  const [name, setName] = useState("");
+  const [access, setAccess] = useState<Access>("full");
+
+  const onSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    onCreated(null);
+    const scopes = [...(TOKEN_ACCESS.find((a) => a.value === access)?.scopes ?? ["*"])];
+    create.mutate(
+      { name: name.trim(), scopes },
+      {
+        onSuccess: (result) => {
+          setName("");
+          setAccess("full");
+          onCreated({ id: result.token.id, name: result.token.name, plaintext: result.plaintext });
+        },
+      },
+    );
+  };
+
+  return (
+    <Card>
+      <form
+        onSubmit={onSubmit}
+        className="flex flex-col gap-4"
+        aria-labelledby="create-token-heading"
+      >
+        <h2 id="create-token-heading" className={sectionHeading}>
+          Create a token
+        </h2>
+        {create.isError ? <Alert tone="error">{errorMessage(create.error)}</Alert> : null}
+        <Field
+          id="new-token-name"
+          label="Name"
+          type="text"
+          autoComplete="off"
+          required
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          hint="Something that tells you which device or script uses it."
+        />
+        <fieldset className="flex flex-col gap-1">
+          <legend className="mb-1 text-sm font-medium">What it can do</legend>
+          {TOKEN_ACCESS.map((a) => (
+            <label
+              key={a.value}
+              className="flex min-h-11 items-start gap-2 py-1 text-sm lg:min-h-10"
+            >
+              <input
+                type="radio"
+                name="new-token-access"
+                value={a.value}
+                checked={access === a.value}
+                onChange={() => setAccess(a.value)}
+                aria-describedby={`token-access-${a.value}`}
+                className={`mt-0.5 size-4 ${focusRing}`}
+              />
+              <span>
+                <span className="font-medium">{a.label}</span>
+                <span
+                  id={`token-access-${a.value}`}
+                  className="block text-xs text-neutral-600 dark:text-neutral-400"
+                >
+                  {a.hint}
+                </span>
+              </span>
+            </label>
+          ))}
+        </fieldset>
+        <div>
+          <Button type="submit" disabled={create.isPending}>
+            {create.isPending ? "Creating…" : "Create token"}
+          </Button>
+        </div>
+      </form>
+    </Card>
   );
 }
 

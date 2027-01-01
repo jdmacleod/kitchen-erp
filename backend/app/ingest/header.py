@@ -21,6 +21,12 @@ parameters (merchant text never reaches SQL as a fragment):
 With no phone or address on either side, the last two add nothing and ranking
 is exactly what it was before them (eng review R8).
 
+A receipt sent by the capture app may name the store it was filed under (19, 6A).
+``nearby`` is the phone's guess and weighs what proximity does, never both.
+``person`` settles the store, unless a store number or phone printed on the
+receipt belongs to a different location and none belongs to this one: then
+nothing is accepted and the two lead the candidates. ``evidence.hint`` says which.
+
 When the vision transcriber's text was taken, the OCR stage keeps a second
 transcript beside it (2O; #488), because the transcriber often leaves out the
 store's header. The store number is then looked for in that text as well, and,
@@ -86,6 +92,8 @@ ADDRESS_WEIGHT = Decimal("0.6")
 # Addresses share words ("Blvd", a city), so a weak likeness says nothing.
 ADDRESS_FLOOR = Decimal("0.4")
 PROXIMITY_WEIGHT = Decimal("0.7")
+# A store the person chose on the phone; it also settles the match by itself.
+PERSON_WEIGHT = IDENTIFIER_WEIGHT
 SIMILARITY_WEIGHT = Decimal("0.6")
 SIMILARITY_FLOOR = Decimal("0.3")
 CONFIDENT_SCORE = Decimal("0.55")
@@ -276,14 +284,23 @@ class Candidate:
     address_similarity: Decimal | None = None
     # #488: evidence read from the second transcript rather than the one taken.
     from_second_text: list[str] = field(default_factory=list)
+    # 19, 6A: the phone filed the receipt here, "nearby" or "person".
+    hint: str | None = None
+
+    @property
+    def printed(self) -> bool:
+        """Whether something only this location prints is on the receipt."""
+        return self.identifier is not None or self.phone is not None
 
     @property
     def score(self) -> Decimal:
         score = Decimal("0")
         if self.identifier is not None:
             score += IDENTIFIER_WEIGHT
-        if self.distance_m is not None:
+        if self.distance_m is not None or self.hint == "nearby":
             score += PROXIMITY_WEIGHT
+        if self.hint == "person":
+            score += PERSON_WEIGHT
         if self.name_similarity is not None:
             score += SIMILARITY_WEIGHT * self.name_similarity
         if self.phone is not None:
@@ -307,6 +324,8 @@ class Candidate:
         }
         if self.from_second_text:
             evidence["from_second_text"] = self.from_second_text
+        if self.hint is not None:
+            evidence["hint"] = self.hint
         return {
             "vendor_location_id": str(self.vendor_location_id),
             "vendor_id": str(self.vendor_id),
@@ -325,12 +344,23 @@ class LocationMatch:
     def confident(self) -> Candidate | None:
         if not self.candidates:
             return None
+        chosen = self.chosen_by_person
+        if chosen is not None:
+            return None if self.contradicts(chosen) else chosen
         top = self.candidates[0]
         if top.score < CONFIDENT_SCORE:
             return None
         if len(self.candidates) > 1 and top.score - self.candidates[1].score < CONFIDENT_GAP:
             return None
         return top
+
+    @property
+    def chosen_by_person(self) -> Candidate | None:
+        return next((c for c in self.candidates if c.hint == "person"), None)
+
+    def contradicts(self, chosen: Candidate) -> bool:
+        """Whether the receipt prints another location's number, and not this one's."""
+        return not chosen.printed and any(c.printed for c in self.candidates)
 
     def as_json(self) -> dict[str, Any]:
         chosen = self.confident
@@ -528,7 +558,21 @@ async def match_location(  # noqa: C901
         for location, sim in similar_addresses.unique():
             candidate(location).address_similarity = Decimal(str(sim))
 
-    ranked = sorted(candidates.values(), key=lambda c: (-c.score, c.location_name))
+    # 6. The store the phone filed it under, if it is still one of ours (19, 6A).
+    hinted = active.add_columns(ReceiptDocument.capture_location_source).join(
+        ReceiptDocument, ReceiptDocument.capture_location_id == VendorLocation.id
+    )
+    hinted = hinted.where(ReceiptDocument.id == document_id)
+    for location, source in (await db.execute(hinted)).unique():
+        candidate(location).hint = source
+
+    # The person's store and any the receipt itself names come first, so neither is
+    # lost among look-alikes when the two disagree.
+    person = any(c.hint == "person" for c in candidates.values())
+    ranked = sorted(
+        candidates.values(),
+        key=lambda c: (person and c.hint != "person" and not c.printed, -c.score, c.location_name),
+    )
     return LocationMatch(candidates=[c for c in ranked if c.score > 0])
 
 
