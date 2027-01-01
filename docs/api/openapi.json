@@ -26906,6 +26906,7 @@
         ]
       },
       "post": {
+        "description": "Makes a token and shows it once.\n\nTakes no Idempotency-Key: a kept answer would keep the token in the clear (#635).\nA repeat makes a second token, which the list shows and a person can revoke.",
         "operationId": "create_token_api_v1_api_tokens_post",
         "requestBody": {
           "content": {
@@ -37626,6 +37627,7 @@
         ]
       },
       "post": {
+        "description": "Takes no Idempotency-Key: the kept request hash would cover the password, and is\na fast one (#635). A repeat makes nothing: the email is already taken.",
         "operationId": "create_user_api_v1_users_post",
         "requestBody": {
           "content": {

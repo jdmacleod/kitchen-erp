@@ -24,6 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import get_settings
 from app.core.db import get_sessionmaker
+from app.core.idempotency import sweep_expired
 from app.core.logging import get_logger
 from app.ingest.stages import RUNNABLE_STAGES, run_stage
 from app.models import IngestJob
@@ -48,6 +49,8 @@ log = get_logger(__name__)
 # How often an idle worker checks for listings due a refresh (the interval itself
 # is LISTING_REFRESH_DAYS).
 LISTING_REFRESH_CHECK_SECONDS = 3600
+# How often answers kept for retries are swept, busy or idle (#635).
+SWEEP_SECONDS = 3600
 # How often an idle worker looks through the catalog as Tidy the catalog does, so
 # the page's USDA guesses are kept before anyone opens it (issue 372).
 CLEANUP_GUESS_SECONDS = 900
@@ -190,6 +193,17 @@ async def _fetch_cpi(sessionmaker: async_sessionmaker[AsyncSession]) -> None:
         log.error("cpi error", extra=loop_error_fields(exc))
 
 
+async def _sweep_answers(sessionmaker: async_sessionmaker[AsyncSession]) -> None:
+    """Delete answers kept for retries once past IDEMPOTENCY_TTL_HOURS (#635)."""
+    try:
+        async with sessionmaker() as db:
+            swept = await sweep_expired(db)
+        if swept:
+            log.info("kept answers swept", extra={"count": swept})
+    except Exception as exc:
+        log.error("kept answers sweep error", extra=loop_error_fields(exc))
+
+
 async def _hourly(sessionmaker: async_sessionmaker[AsyncSession]) -> None:
     await _queue_listing_refreshes(sessionmaker)
     # ...and each enabled source's weekly circular, once no receipt is being read (18, 2U).
@@ -207,6 +221,16 @@ async def _keep_cleanup_guesses(sessionmaker: async_sessionmaker[AsyncSession]) 
         log.error("cleanup guess error", extra=loop_error_fields(exc))
 
 
+async def _scan_recipes(sessionmaker: async_sessionmaker[AsyncSession]) -> None:
+    try:
+        async with sessionmaker() as db:
+            result = await recipes.scan(db)
+        if result.mounted and result.changed:
+            log.info("recipes scanned", extra=scan_log_fields(result))
+    except Exception as exc:
+        log.error("recipe scan error", extra=loop_error_fields(exc))
+
+
 async def run(poll_seconds: float = 5.0) -> None:  # noqa: C901
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
@@ -216,11 +240,16 @@ async def run(poll_seconds: float = 5.0) -> None:  # noqa: C901
     ranker = prepare()
     log.info("worker started", extra={"poll_seconds": poll_seconds, "worker": me, "ranker": ranker})
     sessionmaker = get_sessionmaker()
+    last_sweep = float("-inf")
     last_refresh = float("-inf")
     last_scan = float("-inf")
     last_guess = float("-inf")
     unreadable_boxes: set[uuid.UUID] = set()
     while not stop.is_set():
+        # Before any job, so that a long backlog can't put it off.
+        if loop.time() - last_sweep >= SWEEP_SECONDS:
+            last_sweep = loop.time()
+            await _sweep_answers(sessionmaker)
         try:
             async with sessionmaker() as db:
                 ran = await run_once(db, locked_by=me)
@@ -255,13 +284,7 @@ async def run(poll_seconds: float = 5.0) -> None:  # noqa: C901
         scan_seconds = get_settings().recipes_scan_seconds
         if scan_seconds > 0 and loop.time() - last_scan >= scan_seconds:
             last_scan = loop.time()
-            try:
-                async with sessionmaker() as db:
-                    result = await recipes.scan(db)
-                if result.mounted and result.changed:
-                    log.info("recipes scanned", extra=scan_log_fields(result))
-            except Exception as exc:
-                log.error("recipe scan error", extra=loop_error_fields(exc))
+            await _scan_recipes(sessionmaker)
         # Idle: keep Tidy the catalog's USDA guesses for the names that need them.
         if loop.time() - last_guess >= CLEANUP_GUESS_SECONDS:
             last_guess = loop.time()

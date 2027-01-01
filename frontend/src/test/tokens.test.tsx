@@ -4,8 +4,6 @@ import { describe, expect, it } from "vitest";
 import type { ApiToken } from "../api/types";
 import { adminUser, jsonResponse, mockApi, renderApp } from "./helpers";
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-
 describe("api tokens", () => {
   it("shows a new token's plaintext exactly once and never in the list", async () => {
     const created: ApiToken = {
@@ -39,7 +37,8 @@ describe("api tokens", () => {
 
     const post = calls.find((c) => c.method === "POST" && c.path === "/api-tokens");
     expect(post?.body).toEqual({ name: "phone", scopes: ["*"] });
-    expect(post?.headers.get("Idempotency-Key")).toMatch(UUID);
+    // Never with a key: the server would have to keep the token to answer a repeat.
+    expect(post?.headers.has("Idempotency-Key")).toBe(false);
 
     // The list refreshes and shows the token without its plaintext.
     const list = await screen.findByRole("list", { name: "Your tokens" });
