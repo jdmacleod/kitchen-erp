@@ -27,8 +27,8 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 BASELINE_NAME = "tools/size_baseline.json"
 
-SCOPE = ("backend/app", "backend/tests", "tools", "frontend/src", "e2e")
-EXTENSIONS = (".py", ".ts", ".tsx")
+SCOPE = ("backend/app", "backend/tests", "tools", "frontend/src", "e2e", "ios")
+EXTENSIONS = (".py", ".ts", ".tsx", ".swift")
 SKIP_DIRS = frozenset(
     {
         "node_modules",
@@ -36,6 +36,7 @@ SKIP_DIRS = frozenset(
         ".venv",
         "dist",
         "build",
+        ".build",
         "test-results",
         "playwright-report",
         "fixtures",
@@ -76,7 +77,7 @@ def is_test(rel: str) -> bool:
     return (
         rel.startswith(("backend/tests/", "e2e/tests/"))
         or (name.startswith("test_") and name.endswith(".py"))
-        or name.endswith((".test.ts", ".test.tsx", ".spec.ts", ".spec.tsx"))
+        or name.endswith((".test.ts", ".test.tsx", ".spec.ts", ".spec.tsx", "Tests.swift"))
     )
 
 

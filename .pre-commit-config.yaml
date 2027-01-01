@@ -90,7 +90,7 @@ repos:
         name: file size limits
         entry: python3 -m tools.check_size --files
         language: system
-        types_or: [python, ts, tsx]
+        types_or: [python, ts, tsx, swift]
 
       # Prettier and ESLint run from the pinned node_modules in frontend/ and e2e/
       # (`corepack pnpm install` there first); tools/pnpm_hook.sh passes the paths.

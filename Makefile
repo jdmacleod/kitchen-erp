@@ -177,6 +177,15 @@ lint:  ## Lint and type-check: ruff over backend/ and tools/, ESLint and tsc ove
 types:  ## Type-check the backend with ty (advisory: reports, never fails)
 	cd backend && uv run ty check || true
 
+ios-fmt:  ## Format the iPhone app (needs Xcode)
+	cd ios && swift format --in-place --recursive App CaptureKit
+
+ios-test:  ## Lint and test the iPhone app's logic, then build the app (needs Xcode)
+	cd ios && swift format lint --strict --recursive App CaptureKit
+	cd ios/CaptureKit && swift test
+	cd ios && xcodebuild -quiet -project KitchenCapture.xcodeproj -scheme KitchenCapture \
+		-destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+
 size:  ## Fail files past the size limits; warn past the warning size
 	$(PY) -m tools.check_size
 

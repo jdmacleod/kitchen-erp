@@ -202,6 +202,10 @@ in `backend/pyproject.toml`. It runs in `make types` and in the CI job
 - **Visual rules:** colours, type and components follow `DESIGN.md`; do not
   restate them in code comments.
 
+Swift, in `ios/`: `swift format` with its default style, strict concurrency and no
+warnings. Logic goes in `ios/CaptureKit`, where `swift test` covers it without a
+simulator; the app holds only screens. `make ios-test` runs what CI does.
+
 ## 5. Size and complexity
 
 Long files are where agents lose track of what a module does. `tools/check_size.py`

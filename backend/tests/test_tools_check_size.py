@@ -96,6 +96,7 @@ def test_update_drops_a_deleted_file(tmp_path: Path) -> None:
         "frontend/src/pages/Big.test.tsx",
         "frontend/src/lib/big.test.ts",
         "e2e/tests/big.spec.ts",
+        "ios/CaptureKit/Tests/CaptureKitTests/BigTests.swift",
     ],
 )
 def test_test_files_get_the_larger_limits(tmp_path: Path, rel: str) -> None:
