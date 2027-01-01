@@ -2,6 +2,9 @@
 
 Scope is the authenticated user. Same key + same request replays the stored
 response; same key + different request is a 422; no header means no memory.
+
+The request's hash and the whole response are stored, so a route that takes or
+returns a secret must not use this (#635). The worker sweeps what is past its time.
 """
 
 from __future__ import annotations
