@@ -176,6 +176,15 @@ describe("upload history on Receipts", () => {
     expect(within(rows[2]).getByTestId("trust-badge")).toHaveTextContent("Adds up");
   });
 
+  it("tells waiting receipts apart by what the phone said", async () => {
+    const batch = batchOf([readingJob]);
+    batch.receipts[0].hinted_store = "Larkspur Market";
+    batch.receipts[0].captured_at = "2026-09-19T18:05:00Z";
+    mountReceipts([batch]);
+    const row = await screen.findByTestId("ingest-job");
+    expect(row).toHaveTextContent(/Larkspur Market · scanned Sep 19/);
+  });
+
   it("dates a receipt by its last upload, not its first", async () => {
     mountReceipts([batchOf([job])]);
     const row = await screen.findByTestId("ingest-job");

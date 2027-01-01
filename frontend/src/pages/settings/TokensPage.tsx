@@ -1,7 +1,9 @@
 import { useState, type FormEvent } from "react";
+import type { ConnectedPhone } from "../../api/capture";
 import { errorMessage } from "../../api/client";
 import { useCreateToken, useRevokeToken, useTokens } from "../../api/queries";
 import type { ApiToken } from "../../api/types";
+import { ConnectPhone } from "../../components/settings/ConnectPhone";
 import {
   Alert,
   Button,
@@ -24,7 +26,7 @@ export const TOKEN_ACCESS = [
     value: "full",
     scopes: ["*"],
     label: "Full access",
-    hint: "Everything you can do. For capture apps and your own scripts.",
+    hint: "Everything you can do. For your own scripts.",
   },
   {
     value: "read",
@@ -47,11 +49,15 @@ export const TOKEN_ACCESS = [
 ] as const;
 type Access = (typeof TOKEN_ACCESS)[number]["value"];
 
+/** A phone's token is made by "Connect a phone", so it is not one of the choices. */
+const PHONE_ACCESS = { scopes: ["receipts:capture"], label: "Send receipts from a phone" };
+
 /** A token's access in the same words as the choice that made it. */
 export function accessLabel(scopes: string[]): string {
   const key = [...scopes].sort().join(" ");
   return (
-    TOKEN_ACCESS.find((a) => [...a.scopes].sort().join(" ") === key)?.label ?? scopes.join(", ")
+    [...TOKEN_ACCESS, PHONE_ACCESS].find((a) => [...a.scopes].sort().join(" ") === key)?.label ??
+    scopes.join(", ")
   );
 }
 
@@ -69,6 +75,7 @@ export function TokensPage() {
   const [access, setAccess] = useState<Access>("full");
   // The plaintext lives only here, in component state, and only until dismissed.
   const [reveal, setReveal] = useState<Reveal | null>(null);
+  const [phone, setPhone] = useState<ConnectedPhone | null>(null);
 
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -94,6 +101,8 @@ export function TokensPage() {
       />
       <div className="flex flex-col gap-6">
         {reveal ? <NewTokenPanel reveal={reveal} onDismiss={() => setReveal(null)} /> : null}
+
+        <ConnectPhone phone={phone} onConnected={setPhone} onDone={() => setPhone(null)} />
 
         <Card>
           <form
@@ -171,7 +180,10 @@ export function TokensPage() {
                   key={t.id}
                   token={t}
                   // A revoked key is useless; leaving it on screen invited copying it.
-                  onRevoked={() => setReveal((r) => (r?.id === t.id ? null : r))}
+                  onRevoked={() => {
+                    setReveal((r) => (r?.id === t.id ? null : r));
+                    setPhone((p) => (p?.token.id === t.id ? null : p));
+                  }}
                 />
               ))}
             </ul>

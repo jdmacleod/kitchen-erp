@@ -6,15 +6,16 @@ import hashlib
 import uuid
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
-from typing import Annotated
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, File, Form, Query, Request, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile, status
 from fastapi.responses import FileResponse, JSONResponse, Response
 
-from app.api.deps import CurrentUser, DbSession
+from app.api.deps import CurrentUser, DbSession, scoped_user
 from app.core.errors import ApiError
 from app.core.idempotency import HEADER, IdempotencyGuard
 from app.ingest.paths import document_path
+from app.models import AppUser
 from app.schemas.receipts import (
     BatchReceiptOut,
     ConvertToManualOut,
@@ -32,7 +33,7 @@ from app.schemas.receipts import (
     UploadBatchOut,
     UploadBatchSummaryOut,
 )
-from app.services import ingest, receipt_images, removal, row_boxes, upload_batches
+from app.services import capture, ingest, receipt_images, removal, row_boxes, upload_batches
 
 router = APIRouter(tags=["receipts"])
 
@@ -66,7 +67,7 @@ async def _read_upload(image: UploadFile, limit: int) -> bytes:
 @router.post("/receipts", response_model=ReceiptUploadOut, status_code=status.HTTP_201_CREATED)
 async def upload_receipt(
     request: Request,
-    user: CurrentUser,
+    user: Annotated[AppUser, Depends(scoped_user("receipts:capture"))],
     db: DbSession,
     image: Annotated[UploadFile, File()],
     ocr_text: Annotated[str | None, Form()] = None,
@@ -74,8 +75,13 @@ async def upload_receipt(
     lat: Annotated[str | None, Form()] = None,
     lon: Annotated[str | None, Form()] = None,
     batch_id: Annotated[uuid.UUID | None, Form()] = None,
+    store_id: Annotated[uuid.UUID | None, Form()] = None,
+    store_source: Annotated[Literal["nearby", "person"] | None, Form()] = None,
 ) -> JSONResponse:
     from app.core.config import get_settings
+
+    if (store_id is None) != (store_source is None):
+        raise ApiError(422, "validation_error", "store_id and store_source must be given together.")
 
     data = await _read_upload(image, get_settings().receipt_max_bytes)
     # The generic Idempotency dependency hashes request.body(), which the multipart
@@ -86,6 +92,8 @@ async def upload_receipt(
         lat or "",
         lon or "",
         str(batch_id or ""),
+        # Only when sent, so a request without them hashes as it always did.
+        *(() if store_id is None else (str(store_id), str(store_source))),
     )
     request_hash = hashlib.sha256(
         b"POST\n/receipts\n" + hashlib.sha256(data).digest() + "\n".join(parts).encode()
@@ -94,6 +102,14 @@ async def upload_receipt(
     await guard.load()
     if guard.replay is not None:
         return guard.replay
+    # A store this server doesn't have never refuses the receipt (19, 6A.5).
+    store = None
+    if (
+        store_id is not None
+        and store_source is not None
+        and await capture.is_active_store(db, store_id)
+    ):
+        store = ingest.StoreHint(store_id, store_source)
     result = await ingest.upload_receipt(
         db,
         user=user,
@@ -103,12 +119,17 @@ async def upload_receipt(
         lat=_decimal_or_none(lat, "lat"),
         lon=_decimal_or_none(lon, "lon"),
         batch_id=batch_id,
+        store=store,
     )
+    hint = None
+    if store_id is not None:
+        hint = "kept" if result.document.capture_location_id == store_id else "dropped"
     body = ReceiptUploadOut(
         document=ReceiptDocumentOut.from_model(result.document),
         job=IngestJobOut.model_validate(result.job),
         revived=result.revived,
         batch_id=result.batch_id,
+        store_hint=hint,
     ).model_dump(mode="json")
     return await guard.commit(201 if result.created else 200, body)
 
@@ -152,6 +173,8 @@ def _summary(summary: upload_batches.BatchSummary) -> UploadBatchSummaryOut:
                 job=IngestJobOut.model_validate(r.job),
                 outcome=r.outcome,
                 store=r.store,
+                hinted_store=r.hinted_store,
+                captured_at=r.captured_at,
                 total=r.total,
                 item_lines=r.item_lines,
                 lines_total=r.lines_total,
