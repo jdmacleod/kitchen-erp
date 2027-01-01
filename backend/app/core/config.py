@@ -172,6 +172,25 @@ class Settings(BaseSettings):
     # How fast a food spoils says nothing about how fast its price moves.
     stale_after_days: int = 90
 
+    # Nightly backups (the 2026-12 review's Part 1). Off by default: a deployment
+    # with no backup drive mounted must come up regardless, so the loop idles and
+    # says so once rather than failing. BACKUP_AT is HH:MM in HOUSEHOLD_TIMEZONE,
+    # BACKUP_KEEP the number of good slot directories kept, DISK_WARN_GB the free
+    # space on the receipts disk under which the `disk` check turns amber. The
+    # backup target itself is a bind mount, not a setting: the container sees only
+    # /backups, so the host's drive name never reaches the application.
+    backup_enabled: bool = False
+    backup_at: str = "03:30"
+    backup_keep: int = 7
+    disk_warn_gb: int = 5
+    # The throwaway server `kerp backup-drill` restores into, as an owner-role URL
+    # on its maintenance database. Compose sets it for the `backup` service and
+    # points it at the `drill-db` container, whose data directory sits on the
+    # backup drive rather than on Docker's VM disk: a restored copy of the whole
+    # database must not be able to fill the disk the live one is on. Empty means
+    # no drill server is configured and `kerp backup-drill` says so.
+    drill_database_url: str = ""
+
     # Drive times (17, 4B). ROUTING_URL is an OSRM table service, reached only
     # when set: empty means every leg is an estimate, marked so, and the planner
     # plans regardless (P2, P3). ROUTING_BBOX is host-only (`make routing-prepare`)

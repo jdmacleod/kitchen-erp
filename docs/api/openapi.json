@@ -6369,7 +6369,8 @@
               "posted_prices",
               "recipe",
               "flyer_offers",
-              "flyer_sources"
+              "flyer_sources",
+              "backups"
             ],
             "title": "Kind",
             "type": "string"

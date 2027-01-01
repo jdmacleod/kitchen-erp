@@ -33,6 +33,10 @@ x-e2e-env: &e2e-env
   ENABLE_CPI: "false"
   CPI_AREA: ""
   HOUSEHOLD_TIMEZONE: America/Los_Angeles
+  # Never: an e2e run must not be able to store its own database as the
+  # household's backup of the night, which would also make the real run skip
+  # the slot as already filled.
+  BACKUP_ENABLED: "false"
   RECEIPT_DATE_ORDER: MDY
   CURRENCY: USD
   UNIT_DISPLAY: us
@@ -76,6 +80,8 @@ services:
       - "127.0.0.1:${E2E_DB_PORT:-5435}:5432"
 
   api:
+    # Its own image name: this stack's build must not replace the household's.
+    image: kerp-e2e-api
     environment: *e2e-env
     volumes: !override
       - e2e-data:/data
@@ -86,10 +92,24 @@ services:
       - "127.0.0.1:${E2E_API_PORT:-8002}:8000"
 
   worker:
+    image: kerp-e2e-api
     environment: *e2e-env
     volumes: !override
       - e2e-data:/data
       - ./examples/recipes:/data/recipes:ro
+
+  drill-db:
+    # Same reasoning as `backup` below: this would otherwise bind BACKUP_PATH,
+    # which is the household's backup drive.
+    profiles: !override ["never"]
+    volumes: !override []
+
+  backup:
+    # Not merely off by profile: a profile can be asked for. This stack's backup
+    # service can never run and can never see ./data or the household's drive.
+    profiles: !override ["never"]
+    environment: *e2e-env
+    volumes: !override []
 
   web:
     volumes: !override

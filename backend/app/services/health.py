@@ -1,14 +1,22 @@
-"""Health checks: database, migration head, model server, ingest queue depth."""
+"""Health checks: database, migration head, model server, ingest queue depth,
+the products helper, the nightly backup and free disk space.
+
+The backup and disk checks are optional to running the app, so neither can be
+``failed``: a failed check turns /health into a 503 (``api/health.py``), which
+would break readiness loops. Their worst state is degraded.
+"""
 
 from __future__ import annotations
 
 import asyncio
 import ipaddress
+import shutil
 import socket
 import time
 from datetime import UTC, datetime, timedelta
 from functools import cache
 from pathlib import Path
+from typing import Any
 from urllib.parse import urlsplit
 
 import httpx
@@ -217,6 +225,199 @@ async def check_lookup_helper(db: AsyncSession) -> Check:
     return Check(status="ok", detail=detail, summary=f"checked in {_ago(seen, now)}")
 
 
+# A nightly backup is late once a night has been missed with room to spare, and
+# overdue after a week. Two missed nights in a row mean the drive is still away.
+# These thresholds are written down in docs/operations.md; the checks read them
+# from here and nowhere else.
+BACKUP_LATE = timedelta(hours=36)
+BACKUP_OVERDUE = timedelta(days=7)
+
+BACKUP_REASONS = {
+    "target_missing": "backup drive not mounted",
+    "insufficient_space": "not enough space on the backup drive",
+    "dump_failed": "the database dump failed",
+    "verify_failed": "the backup did not verify",
+    "drill_failed": "the restore drill failed",
+    "unexpected": "the backup run stopped unexpectedly",
+}
+
+
+def _backup_degraded(reason: str, detail: dict[str, Any], tail: str) -> Check:
+    """The check in amber. ``detail.reason`` is the reason alone, for the inbox row,
+    which says what to do itself and has no use for the drill or a pointer here."""
+    see = ": see docs/operations.md" if reason == BACKUP_REASONS["target_missing"] else ""
+    return Check(
+        status="degraded",
+        detail={**detail, "reason": reason},
+        summary=f"{reason}{see}{tail}",
+    )
+
+
+def _gb(num_bytes: int) -> str:
+    return f"{num_bytes / 1_000_000_000:.1f} GB"
+
+
+async def check_backup(db: AsyncSession) -> Check:
+    """Whether the nightly backup is running (Part 1, 1.3).
+
+    Never ``failed``: backups are optional to running the app, and a failed check
+    turns /health into a 503, which would break readiness loops. Its worst state
+    is degraded. Only ``kind = 'backup'`` rows decide the status; the latest
+    drill is appended to the summary and never changes it.
+    """
+    from app.models import BackupRun
+
+    settings = get_settings()
+    if not settings.backup_enabled:
+        return Check(status="ok", detail={"configured": False}, summary="not set up")
+    try:
+        runs = (
+            (
+                await db.execute(
+                    select(BackupRun)
+                    .where(BackupRun.kind == "backup")
+                    .order_by(BackupRun.finished_at.desc())
+                    .limit(2)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        # The newest good backup, found on its own rather than hoped for among the
+        # two newest rows: after two missed nights it is not in that window, and
+        # the summary would say "no backup yet" while a week-old one sat there.
+        newest_ok = (
+            await db.execute(
+                select(BackupRun)
+                .where(BackupRun.kind == "backup", BackupRun.status == "ok")
+                .order_by(BackupRun.finished_at.desc())
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+        drill = (
+            await db.execute(
+                select(BackupRun)
+                .where(BackupRun.kind == "drill")
+                .order_by(BackupRun.finished_at.desc())
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+    except Exception as exc:
+        # Unlike check_lookup_helper, a missing table or an unreachable database
+        # degrades rather than fails, so /health keeps answering 200.
+        hint = {
+            "UndefinedTable": "run kerp migrate",
+            "ProgrammingError": "run kerp migrate",
+        }.get(type(exc).__name__, "wait for the database")
+        return Check(
+            status="degraded",
+            detail={"configured": True, "error": type(exc).__name__, "hint": hint},
+            summary="backup status unavailable",
+        )
+
+    now = datetime.now(UTC)
+    detail: dict[str, Any] = {"configured": True}
+    tail = ""
+    if drill is not None:
+        tail = f"; last drill {drill.finished_at.date().isoformat()} {drill.status}"
+        detail["last_drill"] = {
+            "at": drill.finished_at.isoformat(),
+            "status": drill.status,
+            "code": drill.code,
+        }
+
+    latest = runs[0] if runs else None
+    previous = runs[1] if len(runs) > 1 else None
+    if latest is not None:
+        detail["last_run"] = {
+            "at": latest.finished_at.isoformat(),
+            "status": latest.status,
+            "code": latest.code,
+        }
+
+    # One missed night with a good backup behind it is the drive being unplugged,
+    # not a broken backup (H1). Two in a row, and it is still away.
+    #
+    # The grace is bounded by how old that good backup is *now*, not by how long
+    # before the failed row it was. Without that it never expires: the drive is
+    # unplugged, one `target_missing` row is written, the service cannot start
+    # again while the drive is away, so no further rows arrive and the check
+    # would say "drive not mounted last night" and stay ok for as long as the
+    # drive stayed out -- silent for exactly the weeks this feature exists to
+    # make noisy.
+    if (
+        latest is not None
+        and latest.code == "target_missing"
+        and (previous is None or previous.code != "target_missing")
+        and previous is not None
+        and previous.status == "ok"
+        and latest.finished_at - previous.finished_at < BACKUP_LATE
+        and newest_ok is not None
+        and now - newest_ok.finished_at < BACKUP_LATE
+    ):
+        return Check(status="ok", detail=detail, summary=f"drive not mounted last night{tail}")
+    if newest_ok is None or now - newest_ok.finished_at > BACKUP_OVERDUE:
+        # "No ok run in the last 7 days" includes never having run at all.
+        if newest_ok is None and latest is None:
+            return _backup_degraded("no backup yet", detail, tail)
+        days = (now - newest_ok.finished_at).days if newest_ok else None
+        said = f"no backup for {days} days" if days is not None else "no backup yet"
+        return _backup_degraded(said, detail, tail)
+
+    if latest is not None and latest.status == "failed":
+        reason = BACKUP_REASONS.get(latest.code, "the backup run failed")
+        return _backup_degraded(reason, detail, tail)
+
+    size = f", {_gb(newest_ok.bytes)}" if newest_ok.bytes else ""
+    summary = f"last backup {_ago(newest_ok.finished_at, now)}{size}"
+    if now - newest_ok.finished_at > BACKUP_LATE:
+        return _backup_degraded(summary, detail, tail)
+    return Check(status="ok", detail=detail, summary=f"{summary}{tail}")
+
+
+async def check_disk(db: AsyncSession) -> Check:
+    """Free space where receipts and photos live (Part 1, 1.3).
+
+    This is the host volume bound at /data, not Docker's VM disk where the
+    database lives, so the database's own size is carried beside it and
+    docs/operations.md names the VM disk as a known blind spot. Never failed.
+    """
+    settings = get_settings()
+    try:
+        usage = shutil.disk_usage(settings.receipts_path)
+    except FileNotFoundError:
+        # No /data mounted: a test run or a bare checkout, where there is no
+        # receipts disk to report on and nothing for a person to do. Amber has to
+        # keep meaning "look now", so this is not it. A deployment always binds
+        # /data, and one that somehow did not would fail at the first upload,
+        # which says it far more plainly than a health check could.
+        return Check(status="ok", detail={"configured": False}, summary="not set up")
+    except OSError as exc:
+        return Check(
+            status="degraded",
+            detail={"error": type(exc).__name__},
+            summary="disk usage unavailable",
+        )
+    detail: dict[str, Any] = {"free_bytes": usage.free, "total_bytes": usage.total}
+    try:
+        db_bytes = int(
+            (await db.execute(text("SELECT pg_database_size(current_database())"))).scalar_one()
+        )
+        detail["database_bytes"] = db_bytes
+        db_said = f", database {_gb(db_bytes)}"
+    except Exception as exc:  # the free space is still worth reporting
+        detail["database_error"] = type(exc).__name__
+        db_said = ""
+    said = f"{_gb(usage.free)} free on the receipts disk{db_said}"
+    if usage.free < settings.disk_warn_gb * 1_000_000_000:
+        return Check(
+            status="degraded",
+            detail=detail,
+            summary=f"{said} — free space, or lower DISK_WARN_GB",
+        )
+    return Check(status="ok", detail=detail, summary=said)
+
+
 async def health(db: AsyncSession) -> HealthOut:
     checks = {
         "database": await check_database(db),
@@ -225,6 +426,8 @@ async def health(db: AsyncSession) -> HealthOut:
         "ingest_queue": await check_ingest_queue(db),
         "product_adapters": check_product_adapters(),
         "lookup_helper": await check_lookup_helper(db),
+        "backup": await check_backup(db),
+        "disk": await check_disk(db),
     }
     if any(c.status == "failed" for c in checks.values()):
         overall = "failed"
