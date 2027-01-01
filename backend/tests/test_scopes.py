@@ -35,8 +35,17 @@ DECLARED = {
     ("POST", "/api/v1/lookup-answers"): "products:suggest",
     ("POST", "/api/v1/listing-price-changes"): "products:suggest",
     ("POST", "/api/v1/flyer-reports"): "products:suggest",
+    # The receipt capture app (19, 6A): send a receipt, and know the stores.
+    ("POST", "/api/v1/receipts"): "receipts:capture",
+    ("GET", "/api/v1/capture/stores"): "receipts:capture",
 }
-SCOPED = ("vendors:read", "vendors:suggest", "products:read", "products:suggest")
+SCOPED = (
+    "vendors:read",
+    "vendors:suggest",
+    "products:read",
+    "products:suggest",
+    "receipts:capture",
+)
 # Walking these with a session would end the session the rest of the walk uses.
 SKIP_FOR_SESSION = {("POST", "/api/v1/auth/logout")}
 

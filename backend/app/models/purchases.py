@@ -56,6 +56,8 @@ NORM_STATUSES = ("ok", "no_density", "unknown_measure", "no_pack", "no_qty", "no
 BRIDGE_KINDS = ("none", "density", "density_override", "measure", "pack", "pack_count")
 # What became of one file in an upload batch (issue 122).
 UPLOAD_OUTCOMES = ("new", "revived", "already_seen")
+# How a phone chose the store it filed a receipt under (19, 6A).
+CAPTURE_SOURCES = ("nearby", "person")
 # Where a purchased item is kept, and where its best-by date came from (2Q).
 STORAGE_PLACES = ("room", "fridge", "freezer")
 BEST_BY_SOURCES = ("inferred", "printed", "person")
@@ -70,6 +72,16 @@ class ReceiptDocument(UUIDPrimaryKey, Base):
     removed (#221): on a revived upload, or by `kerp receipts strip-metadata`."""
 
     __tablename__ = "receipt_document"
+    __table_args__ = (
+        CheckConstraint(
+            f"capture_location_source IS NULL OR {_in('capture_location_source', CAPTURE_SOURCES)}",
+            name="ck_receipt_capture_source",
+        ),
+        CheckConstraint(
+            "capture_location_id IS NULL OR capture_location_source IS NOT NULL",
+            name="ck_receipt_capture_pair",
+        ),
+    )
 
     # The stored file's digest; the file is stored without its metadata.
     sha256: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
@@ -81,6 +93,12 @@ class ReceiptDocument(UUIDPrimaryKey, Base):
     bytes: Mapped[int] = mapped_column(BigInteger, nullable=False)
     captured_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     capture_geo: Mapped[Any | None] = mapped_column(GeographyPoint)
+    # The store the phone filed it under, and how it chose: a hint for matching,
+    # never the purchase's store by itself (19, 6A).
+    capture_location_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("vendor_location.id", ondelete="SET NULL")
+    )
+    capture_location_source: Mapped[str | None] = mapped_column(String(8))
     client_ocr_text: Mapped[str | None] = mapped_column(Text)
     uploaded_by: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("app_user.id"), nullable=False

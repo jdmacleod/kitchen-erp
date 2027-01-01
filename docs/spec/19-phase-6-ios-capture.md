@@ -1,8 +1,9 @@
 # 19 — Phase 6: Receipt Capture on iPhone
 
-**Status: approved 2026-12-27; not started.** The rulings are folded into the
-text and listed at the end. Building waits until nightly backups are running
-(#551; R1).
+**Status: approved 2026-12-27; 6A built 2027-01-01 (#631), 6B–6D not started.**
+The rulings are folded into the text and listed at the end. R1 waits for nightly
+backups (#551) to be running; they were merged on 2026-12-31, and 6A was built at
+the owner's word, since no paper depends on it until the phone syncs (6C).
 
 Paper receipts have to travel home uncrumpled before they can be photographed.
 This phase removes that trip. An iPhone app scans the receipt at the store, names
@@ -20,8 +21,8 @@ is, and the server proposes the new store for a person to accept.
 
 Sub-phases: **6A** the server's side, **6B** scanning, naming and keeping
 receipts with no server at all, **6C** syncing, **6D** new stores. 6A and 6B can
-be built in either order; 6C needs both, and 6D comes last. Nothing starts until
-nightly backups are running (#551; R1).
+be built in either order; 6C needs both, and 6D comes last. No receipt is thrown
+away on the strength of this until nightly backups are running (#551; R1).
 
 ## What exists, and what gets in the way
 
@@ -84,7 +85,8 @@ kitchens. It carries an `ETag`; `If-None-Match` answers `304`.
 They are stored on `receipt_document` as `capture_location_id` and
 `capture_location_source` by a reversible migration, and join the idempotency
 hash. An unknown or inactive `store_id` never refuses the receipt: the hint is
-dropped and the response says so.
+dropped and the response says so: `store_hint` is `kept`, `dropped`, or null when
+no store was sent.
 
 In location matching, `nearby` counts as proximity does today. `person` settles
 the store, unless a printed store number or phone belongs to a different
@@ -99,12 +101,21 @@ until the header has been read, which tells waiting receipts apart (#457).
 token's id and the token. The code is shown once. The phone is listed with the
 other tokens and revoked there.
 
+The code holds one line of JSON, version 1:
+`{"v":1,"address":"http://kitchen.local:8080","token_id":"…","token":"kerp_…"}`.
+`POST /api/v1/capture/phones` makes the token and returns the code as rows of
+squares. It keeps no replay of its answer, which would store the token in the
+clear. The address is filled in from the browser and can be changed, because the
+computer may reach the server by a name the phone can't.
+
 **Proving the server.** Home addresses such as `192.168.1.20` exist on other
 networks too, and a phone must not hand its token to a stranger's device.
 `POST /api/v1/capture/hello` takes the token id and a random nonce, with no
 authentication, and returns an HMAC of the nonce keyed by the stored token hash.
 The phone sends its token and receipts only after that answer checks out. An
-unknown id gets an answer of the same shape. This stops accidents, not someone
+unknown id gets an answer of the same shape. The answer is `proof`: HMAC-SHA256 of
+the nonce (16 to 128 characters), in lower-case hex, keyed by the token's SHA-256
+written as lower-case hex text. This stops accidents, not someone
 listening on the home network; TLS is the answer to that, and works unchanged.
 
 ### Acceptance criteria
