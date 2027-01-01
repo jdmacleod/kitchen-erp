@@ -5,6 +5,7 @@ from app.api import (
     auth,
     brands,
     bridges,
+    capture,
     catalog,
     catalog_cleanup,
     flyer_offers,
@@ -55,6 +56,7 @@ router.include_router(same_receipt.router)
 router.include_router(to_identify.router)
 router.include_router(rereads.router)
 router.include_router(receipts.router)
+router.include_router(capture.router)
 router.include_router(recipes.router)
 router.include_router(plan.router)
 router.include_router(price_changes.router)

@@ -397,11 +397,12 @@
                 "vendors:read",
                 "vendors:suggest",
                 "products:read",
-                "products:suggest"
+                "products:suggest",
+                "receipts:capture"
               ],
               "type": "string"
             },
-            "maxItems": 5,
+            "maxItems": 6,
             "minItems": 1,
             "title": "Scopes",
             "type": "array"
@@ -722,6 +723,18 @@
         "additionalProperties": false,
         "description": "One file in a batch, with what its reading came to once read.",
         "properties": {
+          "captured_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Captured At"
+          },
           "gap": {
             "anyOf": [
               {
@@ -737,6 +750,17 @@
             "default": false,
             "title": "Held",
             "type": "boolean"
+          },
+          "hinted_store": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hinted Store"
           },
           "item_lines": {
             "anyOf": [
@@ -1445,6 +1469,33 @@
               }
             ],
             "title": "Ocr Text"
+          },
+          "store_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Store Id"
+          },
+          "store_source": {
+            "anyOf": [
+              {
+                "enum": [
+                  "nearby",
+                  "person"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Store Source"
           }
         },
         "required": [
@@ -1559,6 +1610,43 @@
         "title": "ByStore",
         "type": "object"
       },
+      "CaptureHelloIn": {
+        "additionalProperties": false,
+        "properties": {
+          "nonce": {
+            "maxLength": 128,
+            "minLength": 16,
+            "title": "Nonce",
+            "type": "string"
+          },
+          "token_id": {
+            "format": "uuid",
+            "title": "Token Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token_id",
+          "nonce"
+        ],
+        "title": "CaptureHelloIn",
+        "type": "object"
+      },
+      "CaptureHelloOut": {
+        "additionalProperties": false,
+        "description": "``proof`` is HMAC-SHA256 of the nonce, in lower-case hex. Its key is the\ntoken's SHA-256, also as lower-case hex text, which the phone can work out.",
+        "properties": {
+          "proof": {
+            "title": "Proof",
+            "type": "string"
+          }
+        },
+        "required": [
+          "proof"
+        ],
+        "title": "CaptureHelloOut",
+        "type": "object"
+      },
       "CaptureOut": {
         "additionalProperties": false,
         "properties": {
@@ -1602,6 +1690,122 @@
           "captured_at"
         ],
         "title": "CaptureOut",
+        "type": "object"
+      },
+      "CapturePhoneIn": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Address",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "address"
+        ],
+        "title": "CapturePhoneIn",
+        "type": "object"
+      },
+      "CapturePhoneOut": {
+        "additionalProperties": false,
+        "description": "A new phone's token, drawn as a QR code. Given once and never kept.",
+        "properties": {
+          "address": {
+            "title": "Address",
+            "type": "string"
+          },
+          "code": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Code",
+            "type": "array"
+          },
+          "token": {
+            "$ref": "#/components/schemas/ApiTokenOut"
+          }
+        },
+        "required": [
+          "token",
+          "address",
+          "code"
+        ],
+        "title": "CapturePhoneOut",
+        "type": "object"
+      },
+      "CaptureStoreList": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CaptureStoreOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "CaptureStoreList",
+        "type": "object"
+      },
+      "CaptureStoreOut": {
+        "additionalProperties": false,
+        "description": "One store a receipt can be filed under, and nothing else about it.",
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "lat": {
+            "title": "Lat",
+            "type": "string"
+          },
+          "location_name": {
+            "title": "Location Name",
+            "type": "string"
+          },
+          "lon": {
+            "title": "Lon",
+            "type": "string"
+          },
+          "parent_location_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Location Id"
+          },
+          "vendor_name": {
+            "title": "Vendor Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "vendor_name",
+          "location_name",
+          "lat",
+          "lon",
+          "parent_location_id"
+        ],
+        "title": "CaptureStoreOut",
         "type": "object"
       },
       "CapturedImage": {
@@ -18488,6 +18692,21 @@
             "default": false,
             "title": "Revived",
             "type": "boolean"
+          },
+          "store_hint": {
+            "anyOf": [
+              {
+                "enum": [
+                  "kept",
+                  "dropped"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Store Hint"
           }
         },
         "required": [
@@ -26977,6 +27196,115 @@
         "summary": "Unconfirmed",
         "tags": [
           "catalog"
+        ]
+      }
+    },
+    "/api/v1/capture/hello": {
+      "post": {
+        "description": "Proves to a phone that this is its server, before it sends its token.\n\nOpen to anyone, because the phone must ask before it says who it is. This\nstops accidents on a network with the same addresses, not someone listening.",
+        "operationId": "hello_api_v1_capture_hello_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CaptureHelloIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaptureHelloOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Hello",
+        "tags": [
+          "capture"
+        ]
+      }
+    },
+    "/api/v1/capture/phones": {
+      "post": {
+        "description": "Makes a phone's token and the QR code that carries it, shown once.\n\nTakes no Idempotency-Key: a kept answer would keep the token in the clear. A\nrepeat makes a second token, listed with the others and revoked there.",
+        "operationId": "connect_phone_api_v1_capture_phones_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CapturePhoneIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CapturePhoneOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Connect Phone",
+        "tags": [
+          "capture"
+        ]
+      }
+    },
+    "/api/v1/capture/stores": {
+      "get": {
+        "description": "Every store a receipt can be filed under, in one answer, with an ETag.",
+        "operationId": "list_stores_api_v1_capture_stores_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaptureStoreList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "304": {
+            "description": "Nothing changed since the ETag in If-None-Match"
+          }
+        },
+        "summary": "List Stores",
+        "tags": [
+          "capture"
         ]
       }
     },

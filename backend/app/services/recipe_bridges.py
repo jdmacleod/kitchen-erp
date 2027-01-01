@@ -32,6 +32,8 @@ from app.units import UnitParseFailure, parse_unit
 from app.units.convert import PIECE_LABELS
 from app.units.table import units_by_code
 
+_UNITS = units_by_code()
+
 _LEADING_AMOUNT = re.compile(r"^[\d./\s]+")
 # The failures a USDA portion can mend; a missing price or mapping it can't.
 _MENDABLE = frozenset({"no_density", "unknown_measure"})
@@ -131,7 +133,7 @@ def _offer(group: ReviewGroup, failure: str, line: RecipeIngredient) -> LineOffe
     said = _said(group, from_unit, line)
     if said is not None:
         return said
-    unit = units_by_code().get(from_unit)
+    unit = _UNITS.get(from_unit)
     if failure == "no_density" and unit is not None and unit.dimension == "volume":
         # A density converts every volume; failing one, the only cup there is, unless
         # the line says it was cut some other way.
