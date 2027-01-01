@@ -106,6 +106,11 @@ private struct RecoveryNotice: View {
           "^[\(recovery.incomplete.count) scan](inflect: true) couldn't be saved. Scan again if you still have the paper.",
           systemImage: "exclamationmark.triangle")
       }
+      if !recovery.waiting.isEmpty {
+        Label(
+          "^[\(recovery.waiting.count) saved scan](inflect: true) can't be listed yet. Free up space on this phone, then open the app again.",
+          systemImage: "clock")
+      }
       Button("OK", action: onDone)
         .buttonStyle(.borderless)
         .frame(minWidth: 44, minHeight: 44)

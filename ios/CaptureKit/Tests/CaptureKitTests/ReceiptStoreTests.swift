@@ -112,6 +112,33 @@ private let stepsInASave = 5
     #expect(try await store.recover() == Recovery())
   }
 
+  /// A whole scan that can't be moved for now is kept, and never offered for deletion.
+  @Test func aWholeSaveThatCannotMoveWaits() async throws {
+    let saved = try await save(ReceiptStore(root: root))
+    try interrupt(saved)
+    let full = try ReceiptStore(
+      root: root, files: FailingFiles(allowed: 0, error: CocoaError(.fileWriteOutOfSpace)))
+    #expect(try await full.recover() == Recovery(waiting: [saved.id]))
+    #expect(try await ReceiptStore(root: root).recover() == Recovery(recovered: [saved.id]))
+  }
+
+  /// A locked phone refuses to read the files. That says nothing about what is in them.
+  @Test(arguments: ["receipt.json", "image.jpg"])
+  func filesThatCannotBeReadAreNotJudged(file: String) async throws {
+    let store = try ReceiptStore(root: root)
+    let saved = try await save(store)
+    try setMode(0o000, path(saved, file))
+    await #expect(throws: CocoaError.self) { try await ReceiptStore(root: self.root).contents() }
+    try interrupt(saved)
+    await #expect(throws: CocoaError.self) { try await store.recover() }
+    try setMode(0o600, path(saved, file, in: "incoming"))
+    #expect(try await store.recover() == Recovery(recovered: [saved.id]))
+  }
+
+  private func setMode(_ mode: Int, _ file: URL) throws {
+    try FileManager.default.setAttributes([.posixPermissions: mode], ofItemAtPath: file.path)
+  }
+
   private func interrupt(_ receipt: Receipt) throws {
     try FileManager.default.moveItem(
       at: path(receipt, ""), to: root.appending(path: "incoming/\(receipt.id.uuidString)"))
@@ -137,6 +164,8 @@ private let stepsInASave = 5
     let saved = try await save(store)
     try Data("the joined imagE".utf8).write(to: path(saved, "image.jpg"))
     #expect(await store.image(of: saved) == nil)
+    // The same length, so only the bytes can tell.
+    #expect(try await ReceiptStore(root: root).contents() == Shelf(damaged: [saved.id]))
   }
 
   @Test func refilingChangesTheLabelAndNotTheImage() async throws {

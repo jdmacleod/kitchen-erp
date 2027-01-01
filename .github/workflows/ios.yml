@@ -9,6 +9,7 @@ on:
       - "ios/**"
       - "docs/api/openapi.json"
       - ".github/workflows/ios.yml"
+      - "Makefile"
   pull_request:
     paths: *paths
 

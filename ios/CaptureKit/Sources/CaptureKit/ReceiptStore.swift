@@ -26,10 +26,14 @@ public struct Recovery: Equatable, Sendable {
   public var recovered: [UUID]
   /// Too little was written to make a receipt. The person is told, then these go.
   public var incomplete: [UUID]
+  /// Complete or possibly so, but not on the shelf yet, as when the disk is full. Kept, and
+  /// tried again when the app next opens.
+  public var waiting: [UUID]
 
-  public init(recovered: [UUID] = [], incomplete: [UUID] = []) {
+  public init(recovered: [UUID] = [], incomplete: [UUID] = [], waiting: [UUID] = []) {
     self.recovered = recovered
     self.incomplete = incomplete
+    self.waiting = waiting
   }
 }
 
@@ -47,6 +51,8 @@ public actor ReceiptStore {
   private let shelf: URL
   private let incoming: URL
   private let files: any FileWriting
+  /// Images whose bytes were found to match their record since the app opened.
+  private var verified: Set<UUID> = []
 
   /// `root` is the app's own folder. Both parts of it stay out of device backups (R5).
   public init(root: URL) throws {
@@ -97,15 +103,24 @@ public actor ReceiptStore {
     return receipt
   }
 
-  /// Settles saves that were cut short. Call once, before the first `contents()`.
+  /// Settles saves that were cut short. Call once, before the first `contents()`. Throws
+  /// when files can't be read for now, as on a locked phone, so that nothing is judged
+  /// incomplete, and so offered for deletion, only because it could not be seen.
   public func recover() throws -> Recovery {
     var found = Recovery()
     for id in try folders(in: incoming) {
       let folder = incoming.folder(id)
-      if Self.whole(folder, id: id) != nil, (try? files.move(folder, to: shelf.folder(id))) != nil {
-        found.recovered.append(id)
-      } else {
-        found.incomplete.append(id)
+      do {
+        if try Self.isWhole(folder, id: id) {
+          try files.move(folder, to: shelf.folder(id))
+          found.recovered.append(id)
+        } else {
+          found.incomplete.append(id)
+        }
+      } catch CocoaError.fileReadNoPermission {
+        throw CocoaError(.fileReadNoPermission)
+      } catch {
+        found.waiting.append(id)
       }
     }
     return found
@@ -118,22 +133,40 @@ public actor ReceiptStore {
 
   // MARK: Reading
 
-  /// Everything kept, newest first. Throws when the folder can't be read, which is not
-  /// the same as having no receipts.
+  /// Everything kept, newest first. Throws when it can't be read for now, which is not the
+  /// same as having no receipts or damaged ones.
   public func contents() throws -> Shelf {
     var found = Shelf()
     for id in try folders(in: shelf) {
-      let folder = shelf.folder(id)
-      if let receipt = Self.record(in: folder, id: id),
-        Self.size(of: folder.image) == receipt.byteCount
-      {
-        found.receipts.append(receipt)
-      } else {
+      do {
+        if let receipt = try intact(id) {
+          found.receipts.append(receipt)
+        } else {
+          found.damaged.append(id)
+        }
+      } catch CocoaError.fileReadNoPermission {
+        throw CocoaError(.fileReadNoPermission)
+      } catch {
         found.damaged.append(id)
       }
     }
     found.receipts.sort { ($0.scannedAt, $0.name) > ($1.scannedAt, $1.name) }
     return found
+  }
+
+  /// A receipt whose image is the one that was saved. The bytes are read once after the
+  /// app opens, and the size is checked every time.
+  private func intact(_ id: UUID) throws -> Receipt? {
+    let folder = shelf.folder(id)
+    guard let receipt = try Self.record(in: folder, id: id),
+      Self.size(of: folder.image) == receipt.byteCount
+    else { return nil }
+    if !verified.contains(id) {
+      guard let image = try Self.read(folder.image), Self.digest(image) == receipt.sha256
+      else { return nil }
+      verified.insert(id)
+    }
+    return receipt
   }
 
   /// The saved image, or nil when its bytes are no longer the ones that were saved.
@@ -149,7 +182,7 @@ public actor ReceiptStore {
   /// Files a receipt under another date or store. The label follows; the image never changes.
   public func refile(_ id: UUID, day: String, store: StoreChoice?) throws -> Receipt {
     let folder = shelf.folder(id)
-    guard var receipt = Self.record(in: folder, id: id) else { throw SaveError.failed }
+    guard var receipt = try Self.record(in: folder, id: id) else { throw SaveError.failed }
     receipt.day = day
     receipt.store = store
     receipt.name = ReceiptName.make(
@@ -184,8 +217,10 @@ public actor ReceiptStore {
     return encoder
   }()
 
+  /// Labels in use, a damaged receipt's among them.
   private func takenNames(except id: UUID? = nil) throws -> Set<String> {
-    Set(try contents().receipts.filter { $0.id != id }.map(\.name))
+    let others = try folders(in: shelf).filter { $0 != id }
+    return Set(try others.compactMap { try Self.record(in: shelf.folder($0), id: $0)?.name })
   }
 
   private func folders(in parent: URL) throws -> [UUID] {
@@ -193,20 +228,28 @@ public actor ReceiptStore {
       .compactMap(UUID.init(uuidString:)).sorted { $0.uuidString < $1.uuidString }
   }
 
-  private static func record(in folder: URL, id: UUID) -> Receipt? {
-    guard let data = try? Data(contentsOf: folder.record),
+  /// Nil when there is no such file. Any other trouble is thrown, since the file may be fine.
+  private static func read(_ file: URL) throws -> Data? {
+    do {
+      return try Data(contentsOf: file, options: .mappedIfSafe)
+    } catch CocoaError.fileReadNoSuchFile {
+      return nil
+    }
+  }
+
+  private static func record(in folder: URL, id: UUID) throws -> Receipt? {
+    guard let data = try read(folder.record),
       let receipt = try? JSONDecoder().decode(Receipt.self, from: data), receipt.id == id
     else { return nil }
     return receipt
   }
 
-  /// A record whose image and every page are there, the image byte for byte.
-  private static func whole(_ folder: URL, id: UUID) -> Receipt? {
-    guard let receipt = record(in: folder, id: id),
-      let image = try? Data(contentsOf: folder.image), digest(image) == receipt.sha256,
-      (1...max(receipt.pageCount, 1)).allSatisfy({ size(of: folder.page($0)) ?? 0 > 0 })
-    else { return nil }
-    return receipt
+  /// Has its record, its image byte for byte, and every page.
+  private static func isWhole(_ folder: URL, id: UUID) throws -> Bool {
+    guard let receipt = try record(in: folder, id: id),
+      let image = try read(folder.image), digest(image) == receipt.sha256
+    else { return false }
+    return (1...max(receipt.pageCount, 1)).allSatisfy { size(of: folder.page($0)) ?? 0 > 0 }
   }
 
   private static func size(of file: URL) -> Int? {

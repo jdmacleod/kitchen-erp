@@ -18,13 +18,18 @@ final class ShelfModel {
 
   private let open: () async throws -> ReceiptStore
   private var store: ReceiptStore?
+  /// Two attempts at once would each settle the same interrupted saves.
+  private var isStarting = false
 
   init(open: @escaping () async throws -> ReceiptStore) {
     self.open = open
   }
 
   func start() async {
-    guard store == nil else { return }
+    guard store == nil, !isStarting else { return }
+    isStarting = true
+    defer { isStarting = false }
+    phase = .opening
     do {
       let store = try await open()
       recovery = try await store.recover()
