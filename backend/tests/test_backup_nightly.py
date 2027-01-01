@@ -243,3 +243,45 @@ async def test_the_wait_is_cut_into_short_sleeps(monkeypatch):
     await sleep_until(datetime(2026, 12, 27, 3, 30, tzinfo=UTC))
 
     assert slept == [MAX_SLEEP_SECONDS] * 3
+
+
+# --- a run that stopped before its row ------------------------------------------------------
+
+
+async def _unrecorded_backup(slot: Path) -> None:
+    """What a run leaves when it dies after the manifest: the files, and no row."""
+    from app.core.db import get_sessionmaker
+
+    async with get_sessionmaker()() as db:
+        await backup(db, slot)
+
+
+async def test_an_unrecorded_backup_is_checked_and_gets_its_row(
+    target: Path, owner_conn: asyncpg.Connection
+):
+    slot = _today(target)
+    await _unrecorded_backup(slot)
+    assert await backup_nightly._unfinished(target) is True
+
+    assert (await run_pass(root=target)).code == "ok"
+
+    [row] = await owner_conn.fetch("SELECT code, path, finished_at FROM backup_run")
+    assert (row["code"], row["path"]) == ("ok", slot.name)
+    # Dated when the backup was made, not when it was found.
+    assert row["finished_at"] == sched.manifest_created_at(slot)
+    assert await backup_nightly._unfinished(target) is False
+    assert (await run_pass(root=target)).code == "skipped"
+
+
+async def test_an_unrecorded_backup_that_is_damaged_is_made_again(
+    target: Path, owner_conn: asyncpg.Connection
+):
+    slot = _today(target)
+    await _unrecorded_backup(slot)
+    (slot / "db.dump").write_bytes(b"cut short")
+
+    assert (await run_pass(root=target)).code == "ok"
+
+    assert (target / f"{slot.name}{sched.BAD_SUFFIX}").is_dir()
+    assert (slot / "db.dump").read_bytes() != b"cut short"
+    assert [r["code"] for r in await _rows(owner_conn)] == ["ok"]

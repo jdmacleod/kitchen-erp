@@ -104,6 +104,10 @@ safe.
 runs at the next minute that does. One that happens twice on a fall-back night
 runs once, at the first occurrence.
 
+**A run that is cut short** after writing its files is finished by the next one,
+or by the service's own restart: the backup is checked again and recorded, or set
+aside as `.bad` and made again.
+
 **A failed night is not retried until the next night**, or until the service
 restarts: on start-up, a newest backup over 24 hours old triggers a catch-up run.
 
@@ -124,7 +128,9 @@ owner and is useless to the application. That is the step most worth checking an
 the least likely to be noticed.
 
 Afterwards the server is removed and its data directory deleted, whatever
-happened, so a crashed drill leaves nothing behind on the drive.
+happened, so a crashed drill leaves nothing behind on the drive. If that cleanup
+itself fails, the drill says so: `.drill-pgdata` holds a copy of the database.
+Only one drill runs at a time.
 
 Passing looks like:
 

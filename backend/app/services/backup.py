@@ -29,9 +29,8 @@ import subprocess
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
-from urllib.parse import quote, urlsplit, urlunsplit
 
-from sqlalchemy import text
+from sqlalchemy import URL, make_url, text
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncSession, create_async_engine
 from sqlalchemy.pool import NullPool
 
@@ -54,10 +53,6 @@ COUNT_TABLES = (
 )
 
 
-def libpq_dsn(url: str) -> str:
-    return url.replace("postgresql+asyncpg://", "postgresql://", 1)
-
-
 def split_credentials(url: str) -> tuple[str, str | None]:
     """A libpq DSN with the password removed, and the password beside it.
 
@@ -66,17 +61,19 @@ def split_credentials(url: str) -> tuple[str, str | None]:
     command would carry it (CAP4). The user name stays in the DSN; only the
     password moves.
     """
-    dsn = libpq_dsn(url)
-    parts = urlsplit(dsn)
-    if not parts.password:
-        return dsn, None
-    host = f"[{parts.hostname}]" if parts.hostname and ":" in parts.hostname else parts.hostname
-    authority = f"{quote(parts.username or '', safe='')}@{host or ''}"
-    if parts.port:
-        authority = f"{authority}:{parts.port}"
-    return urlunsplit((parts.scheme, authority, parts.path, parts.query, parts.fragment)), (
-        parts.password
+    parsed = make_url(url)
+    # SQLAlchemy's own reading, so the tools connect with exactly what the app does:
+    # an escaped password decoded, and one holding a "/" not taken for a path.
+    bare = URL.create(
+        "postgresql",
+        username=parsed.username,
+        host=parsed.host,
+        port=parsed.port,
+        database=parsed.database,
+        query=parsed.query,
     )
+    password = str(parsed.password) if parsed.password else None
+    return bare.render_as_string(hide_password=False), password
 
 
 def subprocess_env(password: str | None) -> dict[str, str] | None:
@@ -149,6 +146,25 @@ async def table_counts(db: AsyncSession | AsyncConnection) -> dict[str, int]:
         if exists is None:
             continue
         counts[table] = int((await db.execute(text(f"SELECT count(*) FROM {table}"))).scalar_one())  # noqa: S608
+    return counts
+
+
+async def all_table_counts(db: AsyncSession | AsyncConnection) -> dict[str, int]:
+    """Row counts of every table, for the drill to compare: a table left out here is
+    one whose rows could be lost without the drill noticing. An extension's own
+    tables are not the household's (PostGIS refills its reference table itself)."""
+    tables = await db.execute(
+        text(
+            "SELECT c.relname, quote_ident(c.relname) FROM pg_class c "
+            "WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p') "
+            "AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.objid = c.oid "
+            "AND d.classid = 'pg_class'::regclass AND d.deptype = 'e') "
+            "ORDER BY c.relname"
+        )
+    )
+    counts = {}
+    for name, quoted in tables.all():
+        counts[name] = int((await db.execute(text(f"SELECT count(*) FROM {quoted}"))).scalar_one())  # noqa: S608
     return counts
 
 
@@ -235,6 +251,7 @@ async def backup(db: AsyncSession, out: Path, *, force: bool = False) -> dict[st
                 await conn.execute(text("SET LOCAL idle_in_transaction_session_timeout = 0"))
                 snapshot = (await conn.execute(text("SELECT pg_export_snapshot()"))).scalar_one()
                 counts = await table_counts(conn)
+                tables = await all_table_counts(conn)
                 revision = await database_revision(conn)
                 receipt_refs, photo_refs = await referenced_files(conn)
                 _dump(dump, snapshot)
@@ -258,7 +275,9 @@ async def backup(db: AsyncSession, out: Path, *, force: bool = False) -> dict[st
         "dump": {"file": "db.dump", "sha256": sha256_of(dump), "bytes": dump.stat().st_size},
         "receipts": copied,
         "media": photos,
+        # The headline counts, and every table's for the restore drill.
         "counts": counts,
+        "tables": tables,
     }
     (out / "manifest.json").write_text(json.dumps(manifest, indent=2))
     return manifest

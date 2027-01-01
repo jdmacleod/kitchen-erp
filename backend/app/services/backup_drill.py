@@ -15,8 +15,8 @@ database on a separate server, and checks four things that a hash alone cannot:
 
 It restores onto `drill-db`, whose data directory lives on the backup drive:
 a full copy of the database must never land on the internal disk the live one
-is on. Compose starts that server, and `make backup-drill` stops it and deletes
-its data directory afterwards even if the drill crashed.
+is on. `make backup-drill` (tools/backup_drill.py) starts that server, and stops
+it and deletes its data directory afterwards even if the drill crashed.
 
 One `backup_run` row of kind `drill` is written per run. The `backup` health
 check shows the latest drill's date and result in its summary and never lets it
@@ -30,9 +30,8 @@ import traceback
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
-from urllib.parse import urlsplit, urlunsplit
 
-from sqlalchemy import text
+from sqlalchemy import make_url, text
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.pool import NullPool
 
@@ -43,12 +42,12 @@ from app.core.logging import get_logger
 from app.services import backup_schedule as sched
 from app.services.backup import (
     VerifyFailed,
+    all_table_counts,
     database_revision,
     read_manifest,
     redact,
     split_credentials,
     subprocess_env,
-    table_counts,
     verify_dump,
     verify_files,
 )
@@ -100,8 +99,7 @@ class DrillResult:
 
 
 def _with_database(url: str, name: str) -> str:
-    parts = urlsplit(url)
-    return urlunsplit((parts.scheme, parts.netloc, f"/{name}", parts.query, parts.fragment))
+    return make_url(url).set(database=name).render_as_string(hide_password=False)
 
 
 async def _run_sql_on(url: str, statements: tuple[str, ...]) -> None:
@@ -213,12 +211,14 @@ async def drill(src: Path | None = None, *, root: Path = BACKUP_ROOT) -> DrillRe
         engine = create_async_engine(target, poolclass=NullPool)
         try:
             async with AsyncSession(engine) as db:
-                restored = await table_counts(db)
+                restored = await all_table_counts(db)
                 result.revision_found = await database_revision(db)
         finally:
             await engine.dispose()
         result.revision_expected = expected_migration_head()
-        for table, expected in (manifest.get("counts") or {}).items():
+        # A backup from before the manifest listed every table has the headline counts.
+        expected_counts = manifest.get("tables") or manifest.get("counts") or {}
+        for table, expected in expected_counts.items():
             actual = restored.get(table)
             if actual != expected:
                 result.count_mismatches.append(

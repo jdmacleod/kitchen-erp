@@ -38,6 +38,18 @@ def test_the_password_comes_out_of_the_dsn_and_into_the_environment():
     assert env is not None and env["PGPASSWORD"] == MARKER
 
 
+@pytest.mark.parametrize(
+    ("written", "real"),
+    [("p%40ss%2Fw", "p@ss/w"), ("a/b+c=", "a/b+c="), ("100%25", "100%")],
+)
+def test_the_tools_get_the_password_the_app_connects_with(written: str, real: str):
+    """Escaped in the URL, or a generated one with a slash: SQLAlchemy reads both."""
+    dsn, password = split_credentials(f"postgresql+asyncpg://kerp%40home:{written}@db:5432/kerp")
+    assert password == real
+    # The user name stays escaped once, not twice.
+    assert dsn == "postgresql://kerp%40home@db:5432/kerp"
+
+
 def test_a_dsn_without_a_password_needs_no_environment():
     dsn, password = split_credentials("postgresql+asyncpg://kerp_owner@db:5432/kerp")
     assert password is None

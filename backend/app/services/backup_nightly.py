@@ -97,6 +97,7 @@ async def record(
     *,
     kind: str,
     started_at: datetime,
+    finished_at: datetime | None = None,
     status: str,
     code: str,
     path: str | None = None,
@@ -109,7 +110,7 @@ async def record(
         BackupRun(
             kind=kind,
             started_at=started_at,
-            finished_at=datetime.now(UTC),
+            finished_at=finished_at or datetime.now(UTC),
             status=status,
             code=code,
             path=path,
@@ -132,6 +133,44 @@ async def _target_missing_recorded(db: AsyncSession, slot: str) -> bool:
         )
     )
     return found.first() is not None
+
+
+async def _recorded_ok(db: AsyncSession, slot: str) -> bool:
+    found = await db.execute(
+        select(BackupRun.id).where(
+            BackupRun.kind == "backup", BackupRun.code == "ok", BackupRun.path == slot
+        )
+    )
+    return found.first() is not None
+
+
+async def _recover(db: AsyncSession, path: Path) -> int | None:
+    """Finish a slot whose run stopped between writing the manifest and its row.
+
+    The manifest alone does not say the backup was checked. One that verifies gets
+    the row it is missing, dated when it was made; its size is returned. One that
+    does not is set aside, and None says the night still needs a backup.
+    """
+    try:
+        manifest = verify_backup(path)
+    except (VerifyFailed, KeyError, TypeError) as exc:
+        log.warning("unfinished backup set aside", extra={"slot": path.name, "why": str(exc)})
+        sched.keep_one_bad(path.parent, path)
+        return None
+    size = sched.dir_bytes(path)
+    made = sched.manifest_created_at(path) or datetime.now(UTC)
+    await record(
+        db,
+        kind="backup",
+        started_at=made,
+        finished_at=made,
+        status="ok",
+        code="ok",
+        path=path.name,
+        counts=manifest.get("counts"),
+        size=size,
+    )
+    return size
 
 
 async def _fallback_estimate(db: AsyncSession) -> int:
@@ -193,8 +232,8 @@ async def run_pass(*, root: Path = BACKUP_ROOT) -> PassResult:
     """One scheduled pass, with its row.
 
     Every failure is a row with a code, so the health check and the inbox row key
-    on a value rather than on message text. A slot that already holds a manifest
-    is skipped and writes nothing: the night is already covered.
+    on a value rather than on message text. A slot that holds a backup with its
+    row is skipped and writes nothing: the night is already covered.
     """
     settings = get_settings()
     tz = ZoneInfo(settings.household_timezone)
@@ -210,8 +249,13 @@ async def run_pass(*, root: Path = BACKUP_ROOT) -> PassResult:
                 raise AlreadyRunning
             try:
                 if sched.has_manifest(root / slot):
-                    log.info("backup slot already filled", extra={"slot": slot})
-                    return PassResult("skipped", slot)
+                    if await _recorded_ok(db, slot):
+                        log.info("backup slot already filled", extra={"slot": slot})
+                        return PassResult("skipped", slot)
+                    if sched.target_ready(root):
+                        recovered = await _recover(db, root / slot)
+                        if recovered is not None:
+                            return PassResult("ok", slot, size=recovered)
                 try:
                     manifest = await run_pipeline(db, slot, root=root)
                 except Exception as exc:
@@ -266,6 +310,23 @@ async def _catch_up_due(root: Path) -> bool:
     return sched.needs_catch_up(root, datetime.now(UTC), created)
 
 
+async def _unfinished(root: Path) -> bool:
+    """Whether the current night's slot was written but never recorded, which is
+    what a service that died in between leaves for its own restart to find."""
+    settings = get_settings()
+    slot = sched.slot_serving(
+        datetime.now(UTC), settings.backup_at, ZoneInfo(settings.household_timezone)
+    )
+    if not sched.has_manifest(root / slot):
+        return False
+    engine = _engine()
+    try:
+        async with AsyncSession(engine) as db:
+            return not await _recorded_ok(db, slot)
+    finally:
+        await engine.dispose()
+
+
 async def loop(*, root: Path = BACKUP_ROOT) -> None:
     """Run every night at ``BACKUP_AT``, catching up a missed one at start.
 
@@ -288,8 +349,8 @@ async def loop(*, root: Path = BACKUP_ROOT) -> None:
         extra={"at": settings.backup_at, "timezone": settings.household_timezone},
     )
     try:
-        if await _catch_up_due(root):
-            log.info("no recent backup; catching up now")
+        if await _catch_up_due(root) or await _unfinished(root):
+            log.info("no recent backup, or one left unfinished; catching up now")
             await run_once(root=root)
     except Exception:
         log.error("backup catch-up failed\n%s", redact(traceback.format_exc()))

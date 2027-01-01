@@ -94,3 +94,11 @@ async def test_a_file_tidied_away_during_the_copy(files: Path, admin_client, mon
     assert [entry["path"] for entry in copied] == ["kept.png"]
     with pytest.raises(VerifyFailed, match=r"missing: stale\.png"):
         backup_service._copy_tree([kept], [gone], root, files / "out")
+
+
+async def test_every_table_is_counted_but_not_an_extensions(admin_client, owner_conn):
+    async with get_sessionmaker()() as db:
+        counts = await backup_service.all_table_counts(db)
+    assert counts["app_user"] == await owner_conn.fetchval("SELECT count(*) FROM app_user") > 0
+    assert {"ingredient", "price_norm", "alembic_version", "backup_run"} <= set(counts)
+    assert "spatial_ref_sys" not in counts

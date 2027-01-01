@@ -93,6 +93,22 @@ async def test_a_revision_gap_is_a_failure(drilled: Path, monkeypatch):
     assert any("would need a migration first" in line for line in result.lines())
 
 
+async def test_rows_missing_from_any_table_fail(drilled: Path):
+    """Not only the headline tables: a lost user or ingredient is a loss too."""
+    slot = await _one_backup(drilled)
+    manifest = json.loads((slot / "manifest.json").read_text())
+    assert {"app_user", "ingredient", "product", "unit"} <= set(manifest["tables"])
+    assert "spatial_ref_sys" not in manifest["tables"]
+    manifest["tables"]["ingredient"] += 1
+    (slot / "manifest.json").write_text(json.dumps(manifest))
+
+    result = await drill(root=drilled)
+
+    assert result.ok is False
+    [(table, expected, actual)] = result.count_mismatches
+    assert (table, expected - actual) == ("ingredient", 1)
+
+
 async def test_a_tampered_receipt_fails_before_anything_is_restored(drilled: Path):
     """Files are checked first, so a bad backup never reaches the database."""
     slot = await _one_backup(drilled)
