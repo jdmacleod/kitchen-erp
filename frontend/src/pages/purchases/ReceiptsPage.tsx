@@ -29,7 +29,7 @@ import {
   sectionHeading,
 } from "../../components/ui";
 import { formatMoney } from "../../lib/decimal";
-import { formatDateTime } from "../../lib/format";
+import { formatDate, formatDateTime } from "../../lib/format";
 import { ingestErrorText } from "../../lib/ingestErrors";
 import { usePageTitle } from "../../lib/usePageTitle";
 
@@ -328,6 +328,14 @@ function receiptFacts(receipt: BatchReceipt): string | null {
   return facts.length > 0 ? facts.join(" · ") : null;
 }
 
+/** "Larkspur Market · scanned Dec 27", what the phone said, until it is read (19, 6A). */
+function scanFacts(receipt: BatchReceipt): string | null {
+  const facts: string[] = [];
+  if (receipt.hinted_store) facts.push(receipt.hinted_store);
+  if (receipt.captured_at) facts.push(`scanned ${formatDate(receipt.captured_at)}`);
+  return facts.length > 0 ? facts.join(" · ") : null;
+}
+
 /** "receipt 2 of 4", so the links of one upload don't all read the same (issue 457). */
 function positionInUpload(batch: UploadBatch, receipt: BatchReceipt): string | undefined {
   if (batch.receipts.length < 2) return undefined;
@@ -395,7 +403,7 @@ function JobRow({
   const error = job.last_error ? ingestErrorText(job.last_error, job.last_error_detail) : null;
   // When it was last sent to be read: a receipt uploaded again shows that day.
   const when = job.uploaded_at ?? job.created_at;
-  const facts = receipt ? receiptFacts(receipt) : null;
+  const facts = receipt ? (receiptFacts(receipt) ?? scanFacts(receipt)) : null;
   // Until the row can name the store, the picture has to: a wide crop of the top
   // of the page, where the store and date are printed, large enough to read (issue 457).
   const unnamed = !receipt?.store;

@@ -68,6 +68,14 @@ def relative_path(sha256: str, mime: str) -> str:
     return f"{sha256[:2]}/{sha256[2:4]}/{sha256}.{formats.EXTENSIONS[mime]}"
 
 
+@dataclass(frozen=True)
+class StoreHint:
+    """The store a phone filed a receipt under, and how it was chosen (19, 6A)."""
+
+    location_id: uuid.UUID
+    source: str
+
+
 @dataclass
 class UploadResult:
     document: ReceiptDocument
@@ -97,6 +105,7 @@ async def upload_receipt(  # noqa: PLR0915
     lat: Decimal | None,
     lon: Decimal | None,
     batch_id: uuid.UUID | None = None,
+    store: StoreHint | None = None,
 ) -> UploadResult:
     """Store and queue one receipt, counting it in its upload batch.
 
@@ -157,6 +166,9 @@ async def upload_receipt(  # noqa: PLR0915
         # the voided purchase stays as the record of the prices it voided, and
         # the earlier stage results stay (append-only) with the new ones after.
         moved_from = _restore(existing, data, mime, digest, upload_digest)
+        if store is not None:
+            existing.capture_location_id = store.location_id
+            existing.capture_location_source = store.source
         job.purchase_id = None
         job.status = "pending"
         job.stage = "captured"
@@ -188,6 +200,8 @@ async def upload_receipt(  # noqa: PLR0915
         bytes=len(data),
         captured_at=captured_at,
         capture_geo=point_expr(lat, lon) if lat is not None and lon is not None else None,
+        capture_location_id=None if store is None else store.location_id,
+        capture_location_source=None if store is None else store.source,
         client_ocr_text=ocr_text if ocr_text and ocr_text.strip() else None,
         uploaded_by=user.id,
     )

@@ -67,7 +67,7 @@ _RECEIPTS_SQL = text(
     """
     SELECT e.batch_id, e.outcome, j.id AS job_id, j.status AS job_status, j.purchase_id,
            p.status AS purchase_status, p.source, p.total, p.tax, p.flags, p.purchased_at,
-           v.name AS store,
+           v.name AS store, d.captured_at, hv.name AS hinted_store,
            (SELECT count(*) FROM purchase_line pl
              WHERE pl.purchase_id = p.id AND pl.removed_at IS NULL
                AND pl.line_kind = 'item') AS item_lines,
@@ -82,6 +82,9 @@ _RECEIPTS_SQL = text(
                AND 'not_in_scan' = ANY(pl.flags)) AS unscanned
     FROM upload_batch_receipt e
     JOIN ingest_job j ON j.id = e.job_id
+    JOIN receipt_document d ON d.id = j.receipt_document_id
+    LEFT JOIN vendor_location hl ON hl.id = d.capture_location_id
+    LEFT JOIN vendor hv ON hv.id = hl.vendor_id
     LEFT JOIN purchase p ON p.id = j.purchase_id
     LEFT JOIN vendor_location vl ON vl.id = p.vendor_location_id
     LEFT JOIN vendor v ON v.id = vl.vendor_id
@@ -96,6 +99,9 @@ class BatchReceipt:
     job: IngestJob
     outcome: str
     store: str | None = None
+    # Only until it is read, when the receipt itself says both (19, 6A).
+    hinted_store: str | None = None
+    captured_at: datetime | None = None
     total: Decimal | None = None
     item_lines: int | None = None
     lines_total: Decimal | None = None
@@ -128,6 +134,9 @@ class BatchSummary:
 
 def _receipt(r, job: IngestJob) -> BatchReceipt:
     item = BatchReceipt(job=job, outcome=r["outcome"])
+    if r["purchase_id"] is None or r["job_status"] in ("pending", "running"):
+        item.hinted_store = r["hinted_store"]
+        item.captured_at = r["captured_at"]
     if r["job_status"] == "failed":
         item.trust = "couldnt_read"
         return item

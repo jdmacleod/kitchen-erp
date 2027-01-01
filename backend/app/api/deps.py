@@ -31,7 +31,13 @@ DbSession = Annotated[AsyncSession, Depends(get_session)]
 
 
 FULL_SCOPE = "*"
-SCOPES = ("vendors:read", "vendors:suggest", "products:read", "products:suggest")
+SCOPES = (
+    "vendors:read",
+    "vendors:suggest",
+    "products:read",
+    "products:suggest",
+    "receipts:capture",
+)
 
 
 def token_scopes(request: Request) -> tuple[str, ...] | None:

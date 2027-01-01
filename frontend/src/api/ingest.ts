@@ -71,6 +71,9 @@ export interface BatchReceipt {
   job: IngestJob;
   outcome: "new" | "revived" | "already_seen";
   store: string | null;
+  /** Until it is read: the store the phone filed it under, and the scan time (19, 6A). */
+  hinted_store?: string | null;
+  captured_at?: string | null;
   total: string | null;
   item_lines: number | null;
   lines_total: string | null;

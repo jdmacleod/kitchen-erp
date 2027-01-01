@@ -204,8 +204,11 @@ async def upload(
     filename: str = "receipt.png",
     content_type: str = "image/png",
     batch_id: str | None = None,
+    store: tuple[str, str] | None = None,
 ) -> httpx.Response:
     form: dict[str, str] = {}
+    if store is not None:
+        form["store_id"], form["store_source"] = store
     if batch_id is not None:
         form["batch_id"] = batch_id
     if ocr_text is not None:

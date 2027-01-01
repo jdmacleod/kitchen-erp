@@ -81,6 +81,9 @@ class ReceiptUploadOut(ApiModel):
     revived: bool = False
     # The upload batch it was counted in (issue 122).
     batch_id: uuid.UUID
+    # What became of the store sent with it (19, 6A): "dropped" when the store is
+    # unknown or no longer active, or when the receipt was already here without it.
+    store_hint: Literal["kept", "dropped"] | None = None
 
 
 class UploadBatchCreate(ApiModel):
@@ -100,6 +103,10 @@ class BatchReceiptOut(ApiModel):
     job: IngestJobOut
     outcome: Literal["new", "revived", "already_seen"]
     store: str | None = None
+    # Until it is read: the store the phone filed it under, and when it was scanned
+    # (19, 6A), which tell waiting receipts apart.
+    hinted_store: str | None = None
+    captured_at: datetime | None = None
     total: DecimalStr | None = None
     item_lines: int | None = None
     lines_total: DecimalStr | None = None
