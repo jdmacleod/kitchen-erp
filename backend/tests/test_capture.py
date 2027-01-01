@@ -263,6 +263,12 @@ async def test_the_same_bytes_later_make_nothing_new(
     assert late.status_code == 200
     assert late.json()["document"]["id"] == first["document"]["id"]
     assert late.json()["store_hint"] == "kept"
+    # Its store has closed since: the duplicate still holds it, and matching won't use it.
+    await owner_conn.execute("DELETE FROM idempotency_key")
+    closed = await admin_client.post(f"/api/v1/vendor-locations/{lark}/deactivate")
+    assert closed.status_code == 200, closed.text
+    after = await upload(phone, png_bytes("late"), store=(lark, "person"), headers=key)
+    assert after.json()["store_hint"] == "dropped"
     assert await owner_conn.fetchval("SELECT count(*) FROM receipt_document") == 1
     assert await owner_conn.fetchval("SELECT count(*) FROM ingest_job") == 1
 

@@ -123,7 +123,9 @@ async def upload_receipt(
     )
     hint = None
     if store_id is not None:
-        hint = "kept" if result.document.capture_location_id == store_id else "dropped"
+        # A duplicate keeps the store it came with, even one that has closed since.
+        held = store is not None and result.document.capture_location_id == store_id
+        hint = "kept" if held else "dropped"
     body = ReceiptUploadOut(
         document=ReceiptDocumentOut.from_model(result.document),
         job=IngestJobOut.model_validate(result.job),

@@ -37,7 +37,8 @@ function mount() {
 }
 
 async function connect(user: ReturnType<typeof userEvent.setup>) {
-  await user.type(await screen.findByLabelText("Phone"), "Hall phone");
+  await user.click(await screen.findByRole("button", { name: "Connect a phone" }));
+  await user.type(screen.getByLabelText("Phone"), "Hall phone");
   const address = screen.getByLabelText("Server address");
   await user.clear(address);
   await user.type(address, "http://kitchen.local:8080");
@@ -64,6 +65,7 @@ describe("connect a phone (19, 6A)", () => {
 
     await user.click(screen.getByRole("button", { name: "Done" }));
     expect(screen.queryByRole("img", { name: /Connection code/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Connect a phone" }));
     expect(screen.getByLabelText("Phone")).toHaveValue("");
   });
 
@@ -78,10 +80,23 @@ describe("connect a phone (19, 6A)", () => {
     );
   });
 
+  it("asks before discarding what was typed", async () => {
+    mount();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Connect a phone" }));
+    await user.type(screen.getByLabelText("Phone"), "Hall phone");
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByText(/Discard this phone\?/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Discard" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Connect a phone" })).toHaveFocus();
+  });
+
   it("says when a phone could not reach the address", async () => {
     mount();
     const user = userEvent.setup();
-    const address = await screen.findByLabelText("Server address");
+    await user.click(await screen.findByRole("button", { name: "Connect a phone" }));
+    const address = screen.getByLabelText("Server address");
     await user.clear(address);
     await user.type(address, "http://localhost:8080");
     expect(screen.getByText(/A phone can't reach this address/)).toBeInTheDocument();

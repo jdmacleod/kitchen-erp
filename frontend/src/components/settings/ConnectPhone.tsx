@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState, type SyntheticEvent } from "react";
+import { useEffect, useRef, useState, type RefObject, type SyntheticEvent } from "react";
 import { useConnectPhone, type ConnectedPhone } from "../../api/capture";
 import { errorMessage } from "../../api/client";
-import { Alert, Button, Card, Field, sectionHeading } from "../ui";
+import type { FocusOnClose } from "../Dialog";
+import { Drawer } from "../Drawer";
+import { Alert, Button, Field, sectionHeading } from "../ui";
 
 /** Whether an address names the machine it is typed on, which a phone can't reach. */
 function onlyThisComputer(address: string): boolean {
@@ -13,55 +15,43 @@ function onlyThisComputer(address: string): boolean {
   }
 }
 
-/** "Connect a phone" (19, 6A): makes a phone's token and shows it once, as a code. */
-export function ConnectPhone({
-  phone,
+/** "Connect a phone" (19, 6A): makes a phone's token. The page then shows its code. */
+export function ConnectPhoneDrawer({
+  onClose,
   onConnected,
-  onDone,
+  returnFocus,
 }: {
-  phone: ConnectedPhone | null;
+  onClose: () => void;
   onConnected: (phone: ConnectedPhone) => void;
-  onDone: () => void;
+  /** Set to "caller" by the page, because the code takes the focus. */
+  returnFocus: RefObject<FocusOnClose>;
 }) {
   const connect = useConnectPhone();
   const [name, setName] = useState("");
   const [address, setAddress] = useState(window.location.origin);
 
-  if (phone) {
-    return <PhoneCode phone={phone} onDone={onDone} />;
-  }
-
   const onSubmit = (event: SyntheticEvent<HTMLFormElement>) => {
     event.preventDefault();
-    connect.mutate(
-      { name: name.trim(), address: address.trim() },
-      {
-        onSuccess: (made) => {
-          setName("");
-          // The code holds the token: once shown, it stays only on the screen.
-          connect.reset();
-          onConnected(made);
-        },
-      },
-    );
+    connect.mutate({ name: name.trim(), address: address.trim() }, { onSuccess: onConnected });
   };
 
   return (
-    <Card>
-      <form
-        onSubmit={onSubmit}
-        className="flex flex-col gap-4"
-        aria-labelledby="connect-phone-heading"
-      >
-        <div>
-          <h2 id="connect-phone-heading" className={sectionHeading}>
-            Connect a phone
-          </h2>
-          <p className="mt-1 text-sm text-neutral-600 dark:text-neutral-400">
-            For the receipt capture app, which is still being built. The phone can send receipts and
-            read your list of stores, and nothing else.
-          </p>
-        </div>
+    <Drawer
+      title="Connect a phone"
+      thing="phone"
+      dirty={name.trim() !== "" || address !== window.location.origin}
+      onClose={onClose}
+      returnFocus={returnFocus}
+      formId="connect-phone"
+      primaryLabel="Show the code"
+      busy={connect.isPending}
+      busyLabel="Making the code…"
+    >
+      <form id="connect-phone" onSubmit={onSubmit} className="flex flex-col gap-4">
+        <p className="text-sm text-neutral-600 dark:text-neutral-400">
+          For the receipt capture app, which is still being built. The phone can send receipts and
+          read your list of stores, and nothing else.
+        </p>
         {connect.isError ? <Alert tone="error">{errorMessage(connect.error)}</Alert> : null}
         <Field
           id="phone-name"
@@ -89,17 +79,13 @@ export function ConnectPhone({
               : "How the phone reaches this server at home."
           }
         />
-        <div>
-          <Button type="submit" disabled={connect.isPending}>
-            {connect.isPending ? "Making the code…" : "Show the code"}
-          </Button>
-        </div>
       </form>
-    </Card>
+    </Drawer>
   );
 }
 
-function PhoneCode({ phone, onDone }: { phone: ConnectedPhone; onDone: () => void }) {
+/** The new phone's code, on the page until dismissed, as a new token is. */
+export function PhoneCode({ phone, onDone }: { phone: ConnectedPhone; onDone: () => void }) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus(), []);
 
