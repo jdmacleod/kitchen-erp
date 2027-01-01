@@ -1,3 +1,16 @@
+# The checkout, for its commit only. Compose supplies it as a named context, which
+# replaces this empty stage; without one (`docker build backend`) it stays empty.
+FROM scratch AS repo
+
+# Its own stage, so no branch name or other git file reaches the final image.
+FROM python:3.12-slim AS identity
+WORKDIR /git
+# The brackets make it a pattern, and a pattern may match nothing (a download
+# without .git). The root .dockerignore lets through only HEAD and the refs.
+COPY --from=repo .gi[t] ./
+COPY docker/git-commit.sh /usr/local/bin/git-commit
+RUN git-commit /git > /commit
+
 FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -35,9 +48,12 @@ RUN uv sync --frozen
 
 # Build identity, last on purpose. These change on every commit, so anything
 # below them rebuilds each time; everything above — apt, the pgdg repo, tesseract
-# and both `uv sync` layers — stays cached. Defaults say "unknown" rather than
-# guessing: an image built without them (a bare `docker compose build`, a tarball
-# with no .git) genuinely does not know what it is.
+# and both `uv sync` layers — stays cached. The files are what the image found
+# out itself, and app/core/build_identity.py uses that commit only when the
+# arguments are missing (a bare `docker compose up --build`). With neither, the
+# defaults say "unknown" rather than guessing.
+COPY --from=identity /commit /etc/kerp-build/commit
+RUN date -u +%Y-%m-%dT%H:%M:%SZ > /etc/kerp-build/built-at
 ARG BUILD_COMMIT=unknown
 ARG BUILD_VERSION=dev
 ENV BUILD_COMMIT=${BUILD_COMMIT} \

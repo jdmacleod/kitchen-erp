@@ -192,9 +192,19 @@ jobs:
           pnpm lint
           pnpm typecheck
           pnpm format:check
+      - name: A plain compose build names its commit
+        # No BUILD_* here on purpose: this is `docker compose up --build` without
+        # make. The next step reuses its layers, so it costs seconds.
+        run: |
+          cp .env.example .env
+          docker compose build api
+          want=$(git rev-parse --short=8 HEAD)
+          got=$(docker run --rm kitchen-erp-api kerp --version)
+          echo "$got"
+          test "$got" = "kitchen-erp $want-unverified ($want)"
       - name: Start the stack
         # Compose cannot run git, so the build identity is resolved here. Without
-        # it every CI image reports "dev" and the build-identity e2e spec fails.
+        # it the image reports "-unverified" and the build-identity e2e spec fails.
         run: |
           cp .env.example .env
           BUILD_COMMIT=$(git rev-parse --short HEAD)

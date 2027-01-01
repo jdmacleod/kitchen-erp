@@ -1,7 +1,10 @@
+from pathlib import Path
+
 import httpx
 import pytest
 
 from app.api import health as health_api
+from app.core import build_identity
 from app.core.config import DEV_VERSION, UNKNOWN_COMMIT, Settings, get_settings, is_dev_build
 from app.schemas.health import Check
 from app.services import health as health_service
@@ -67,10 +70,11 @@ async def test_health_public_hides_the_build_identity(client: httpx.AsyncClient)
 
 
 async def test_health_reports_the_build_identity_when_authenticated(
-    admin_client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+    admin_client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ):
     # Pinned to the sentinels: `make up` bakes real args into the image, and this
     # test is about a build that honestly does not know (#32).
+    monkeypatch.setattr(build_identity, "RECORD_DIR", tmp_path)
     monkeypatch.setattr(
         health_api,
         "get_settings",

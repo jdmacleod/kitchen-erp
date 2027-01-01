@@ -46,7 +46,12 @@ tools/denylist.txt
 **/*.pem
 **/*.key
 .gstack/
-.git/
+# Only what names the checked-out commit (backend/Dockerfile, `identity` stage).
+# Not the config, which can hold a remote's credentials, nor any history.
+.git/*
+!.git/HEAD
+!.git/packed-refs
+!.git/refs
 .github/
 __pycache__/
 **/*.py[cod]

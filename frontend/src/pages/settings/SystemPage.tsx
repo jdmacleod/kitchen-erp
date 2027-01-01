@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { errorMessage, isApiError } from "../../api/client";
 import { useChangePassword, useHealth, useLogoutEverywhere } from "../../api/queries";
 import { Badge, type BadgeTone } from "../../components/catalog/fields";
-import { HealthStatus } from "../../components/HealthStatus";
+import { buildIdentity, HealthStatus } from "../../components/HealthStatus";
 import { useNotice } from "../../components/Notice";
 import { Alert, Button, Card, Field, PageHeader, sectionHeading } from "../../components/ui";
 import { usePageTitle } from "../../lib/usePageTitle";
@@ -44,6 +44,17 @@ function Checks() {
         </li>
       ))}
     </ul>
+  );
+}
+
+/** How to get a commit onto the page when this build has none. */
+function MissingCommitHint() {
+  const health = useHealth();
+  if (!health.isSuccess || buildIdentity(health.data)?.commitKnown !== false) return null;
+  return (
+    <p className="mb-3 text-sm text-neutral-600 dark:text-neutral-400">
+      To record the commit, rebuild from a git checkout with <code>make up</code>.
+    </p>
   );
 }
 
@@ -154,6 +165,7 @@ export function SystemPage() {
           <div className="mb-3">
             <HealthStatus />
           </div>
+          <MissingCommitHint />
           <Checks />
         </Card>
         <ChangePassword />
