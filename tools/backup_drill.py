@@ -68,8 +68,6 @@ def main() -> int:
             print("a drill is already running", file=sys.stderr)
             return 1
         signal.signal(signal.SIGTERM, _terminated)
-        status = 1
-        cleaned = False
         try:
             status = _run(START) or _run(DRILL)
         except KeyboardInterrupt:
