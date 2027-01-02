@@ -35,7 +35,7 @@ Where this package records a decision, treat it as settled unless implementation
 | `19-phase-6-ios-capture.md` | Phase 6, first pass: scanning receipts on an iPhone, naming them by date and store, syncing them at home, and proposing new stores (6A–6D); approved 2026-12-27; 6A built 2027-01-01, 6B–6D not started |
 | `20-price-changes.md` | Sub-phase 2Y: what was bought again and whether it cost more or less than last time, with the local and national CPI as context (#582); approved 2026-12-29, all three slices built |
 | `21-phase-6-kitchen-companion.md` | **Proposed 2027-01-01, not approved for building.** Later Phase 6 passes (6E–6J) and a first slice of Phase 5 (5A): recipes carried on the phone, what to make of an ingredient in a shop, cooking steps and timers, a guess of what is at home, the list offline, and wider capture |
-| `22-less-upkeep-and-dinner.md` | **Proposed 2027-01-01, not approved for building.** Receipts that file themselves after a trial (2Z), dinner this week on the web (5B), and a weekly review of about ten questions (UI-11); it rewords non-negotiable 8 |
+| `22-less-upkeep-and-dinner.md` | **Proposed 2027-01-01. The weekly review (UI-11) was approved for building on 2027-01-02; each other slice waits for its own approval.** Receipts that file themselves after a trial (2Z), dinner this week on the web (5B), and a weekly review of about ten questions (UI-11); it rewords non-negotiable 8 |
 | `assets/tier-a-ingredients.csv` | Draft source for the 1G standard list; untracked (`*.csv` is gitignored), superseded by `backend/app/catalog/standard_ingredients.yaml` |
 
 ## Roadmap

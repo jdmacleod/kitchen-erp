@@ -78,6 +78,7 @@ from app.models.recipes import (
 )
 from app.models.store_proposals import StoreProposal
 from app.models.units import UnitRow
+from app.models.weekly import WeeklyQuestion
 
 # Geography models (Phase 1D) register with Base on import.
 from app.models import geo as _geo  # noqa: F401  isort: skip
@@ -167,4 +168,5 @@ __all__ = [
     "UploadBatchReceipt",
     "UserSetting",
     "VendorListing",
+    "WeeklyQuestion",
 ]

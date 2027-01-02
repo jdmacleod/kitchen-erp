@@ -27351,6 +27351,100 @@
         "title": "VoidIn",
         "type": "object"
       },
+      "WeeklyQuestionOut": {
+        "additionalProperties": false,
+        "description": "One question to answer, as its own page knows it.",
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "identify",
+              "proposal",
+              "pack",
+              "recipe_name"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "subject": {
+            "title": "Subject",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "where": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Where"
+          },
+          "why": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Why"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "subject",
+          "title",
+          "where",
+          "why"
+        ],
+        "title": "WeeklyQuestionOut",
+        "type": "object"
+      },
+      "WeeklyReviewOut": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/WeeklyQuestionOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "more": {
+            "title": "More",
+            "type": "integer"
+          },
+          "older": {
+            "title": "Older",
+            "type": "integer"
+          },
+          "week": {
+            "format": "date",
+            "title": "Week",
+            "type": "string"
+          }
+        },
+        "required": [
+          "week",
+          "items",
+          "more",
+          "older"
+        ],
+        "title": "WeeklyReviewOut",
+        "type": "object"
+      },
       "WeighedLabel": {
         "additionalProperties": false,
         "description": "What a weighed-item label's digits say: its item code, and its price or weight.",
@@ -40419,6 +40513,87 @@
         "tags": [
           "geo",
           "vendors"
+        ]
+      }
+    },
+    "/api/v1/weekly-review": {
+      "get": {
+        "description": "This week's questions still open, chosen at the first look in the week.",
+        "operationId": "this_week_api_v1_weekly_review_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WeeklyReviewOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "This Week",
+        "tags": [
+          "weekly review"
+        ]
+      }
+    },
+    "/api/v1/weekly-review/more": {
+      "post": {
+        "description": "Add up to ten more questions to this week.",
+        "operationId": "ten_more_api_v1_weekly_review_more_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WeeklyReviewOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Ten More",
+        "tags": [
+          "weekly review"
+        ]
+      }
+    },
+    "/api/v1/weekly-review/{question_id}/skip": {
+      "post": {
+        "description": "Put a question off until the next week. Its own page still shows it.",
+        "operationId": "skip_api_v1_weekly_review__question_id__skip_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "question_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Question Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Skip",
+        "tags": [
+          "weekly review"
         ]
       }
     }

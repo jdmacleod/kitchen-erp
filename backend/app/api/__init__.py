@@ -34,6 +34,7 @@ from app.api import (
     units,
     users,
     vendor_suggestions,
+    weekly_review,
 )
 
 router = APIRouter(prefix="/api/v1")
@@ -61,6 +62,7 @@ router.include_router(recipes.router)
 router.include_router(plan.router)
 router.include_router(price_changes.router)
 router.include_router(inbox.router)
+router.include_router(weekly_review.router)
 router.include_router(search.router)
 router.include_router(vendor_suggestions.router)
 router.include_router(product_photos.router)
