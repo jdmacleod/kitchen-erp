@@ -191,6 +191,8 @@ class Settings(BaseSettings):
     backup_enabled: bool = False
     backup_at: str = "03:30"
     backup_keep: int = 7
+    # The newest good backup of each of this many past months is kept as well; 0 is off.
+    backup_keep_monthly: int = 3
     disk_warn_gb: int = 5
     # The throwaway server `kerp backup-drill` restores into, as an owner-role URL
     # on its maintenance database. Compose sets it for the `backup` service and

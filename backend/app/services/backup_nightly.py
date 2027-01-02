@@ -17,6 +17,10 @@ for the next one if pruning only happens at the end. Each pass first prunes down
 to ``BACKUP_KEEP - 1`` good slots (always keeping at least one, so a failure
 never leaves the household with nothing), then checks space, then writes.
 
+**Monthly backups.** Both prunes leave the newest good slot of each of the last
+``BACKUP_KEEP_MONTHLY`` months alone, even when the drive is short of room: a
+mistake noticed weeks later needs a backup from before it.
+
 Nothing here puts a host path into the database or a log: the row carries the
 slot's name, and every message about the target says "the backup drive".
 """
@@ -144,6 +148,24 @@ async def _recorded_ok(db: AsyncSession, slot: str) -> bool:
     return found.first() is not None
 
 
+def _intact(slot: Path) -> bool:
+    """Whether a backup already on the target still matches its manifest."""
+    try:
+        verify_backup(slot)
+    except (VerifyFailed, KeyError, TypeError, OSError) as exc:
+        log.warning("not kept as a month's backup", extra={"slot": slot.name, "why": str(exc)})
+        return False
+    return True
+
+
+def _with_held(counts: dict[str, Any] | None, root: Path) -> dict[str, Any]:
+    """A good run's counts plus what the target holds after it. The API cannot see
+    the target, so the row is where Settings > System reads this."""
+    settings = get_settings()
+    held = sched.held(root, settings.backup_keep, settings.backup_keep_monthly)
+    return {**(counts or {}), "held": held}
+
+
 async def _recover(db: AsyncSession, path: Path) -> int | None:
     """Finish a slot whose run stopped between writing the manifest and its row.
 
@@ -167,7 +189,7 @@ async def _recover(db: AsyncSession, path: Path) -> int | None:
         status="ok",
         code="ok",
         path=path.name,
-        counts=manifest.get("counts"),
+        counts=_with_held(manifest.get("counts"), path.parent),
         size=size,
     )
     return size
@@ -194,7 +216,8 @@ async def run_pipeline(db: AsyncSession, slot: str, *, root: Path = BACKUP_ROOT)
         raise TargetMissing
     # Pre-prune so a drive already holding BACKUP_KEEP backups can take the next
     # one; never below one, so a failure leaves the last good backup in place.
-    sched.prune(root, max(settings.backup_keep - 1, 1))
+    monthly = sched.monthly_slots(root, settings.backup_keep_monthly, slot, _intact)
+    sched.prune(root, max(settings.backup_keep - 1, 1), monthly)
     needed = sched.space_needed(root, await _fallback_estimate(db))
     free = shutil.disk_usage(root).free
     if free < needed:
@@ -209,7 +232,7 @@ async def run_pipeline(db: AsyncSession, slot: str, *, root: Path = BACKUP_ROOT)
     except VerifyFailed:
         sched.keep_one_bad(root, out)
         raise
-    sched.prune(root, settings.backup_keep)
+    sched.prune(root, settings.backup_keep, monthly)
     return manifest
 
 
@@ -281,7 +304,7 @@ async def run_pass(*, root: Path = BACKUP_ROOT) -> PassResult:
                     status="ok",
                     code="ok",
                     path=slot,
-                    counts=manifest.get("counts"),
+                    counts=_with_held(manifest.get("counts"), root),
                     size=size,
                 )
                 return PassResult("ok", slot, size=size)

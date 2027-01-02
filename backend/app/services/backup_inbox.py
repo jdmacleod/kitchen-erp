@@ -19,7 +19,7 @@ from app.services.health import BACKUP_REASONS, check_backup
 ADVICE = {
     "target_missing": "Plug in the backup drive, then run make up on the host.",
     "insufficient_space": (
-        "Free space on it, or lower BACKUP_KEEP in .env and run make up. "
+        "Free space on it, or lower BACKUP_KEEP or BACKUP_KEEP_MONTHLY in .env and run make up. "
         "Then run make backup-now on the host."
     ),
     "dump_failed": "Run make backup-now on the host. If it fails again, it says why.",

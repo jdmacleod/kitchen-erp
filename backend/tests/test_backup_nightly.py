@@ -13,8 +13,9 @@ already covered, and a manual `kerp backup`.
 from __future__ import annotations
 
 import asyncio
+import json
 import shutil
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -41,6 +42,7 @@ def target(tmp_path: Path, monkeypatch) -> Path:
     monkeypatch.setattr(get_settings(), "receipts_path", str(tmp_path / "receipts"))
     monkeypatch.setattr(get_settings(), "media_path", str(tmp_path / "media"))
     monkeypatch.setattr(get_settings(), "backup_keep", 7)
+    monkeypatch.setattr(get_settings(), "backup_keep_monthly", 0)
     return root
 
 
@@ -194,6 +196,65 @@ async def test_a_pass_prunes_to_backup_keep(
     assert len(kept) == 3
     assert _today(target).name in kept
     assert (target / sched.MARKER_NAME).is_file()
+
+
+def _month_ends(root: Path) -> list[str]:
+    """A good backup at the end of each of the three months before tonight's."""
+    night = date.fromisoformat(_today(root).name)
+    names = []
+    for _ in range(3):
+        night = night.replace(day=1) - timedelta(days=1)
+        names.append(night.isoformat())
+        (root / night.isoformat()).mkdir()
+        (root / night.isoformat() / "manifest.json").write_text(
+            '{"format": "kitchen-erp-backup/1"}'
+        )
+    return names
+
+
+async def test_a_pass_keeps_one_a_month_and_records_what_is_held(
+    target: Path, owner_conn: asyncpg.Connection, monkeypatch
+):
+    monkeypatch.setattr(get_settings(), "backup_keep", 1)
+    monkeypatch.setattr(get_settings(), "backup_keep_monthly", 2)
+    ends = _month_ends(target)
+
+    assert await run_once(root=target) is True
+
+    assert [p.name for p in sched.good_slots(target)] == [_today(target).name, *ends[:2]]
+    counts = json.loads((await _rows(owner_conn))[0]["counts"])
+    assert counts["held"] == {"nightly": 1, "monthly": 2, "oldest": ends[1]}
+
+
+async def test_a_half_written_backup_is_not_kept_for_the_month(
+    target: Path, owner_conn: asyncpg.Connection, monkeypatch
+):
+    """A run that dies while writing its manifest leaves one that does not parse."""
+    monkeypatch.setattr(get_settings(), "backup_keep", 1)
+    monkeypatch.setattr(get_settings(), "backup_keep_monthly", 1)
+    assert await run_once(root=target) is True
+    last = date.fromisoformat(_today(target).name).replace(day=1) - timedelta(days=1)
+    good, torn = target / (last - timedelta(days=1)).isoformat(), target / last.isoformat()
+    _today(target).rename(good)
+    torn.mkdir()
+    (torn / "manifest.json").write_text('{"format": "kitch')
+
+    await run_pass(root=target)
+
+    assert [p.name for p in sched.good_slots(target)] == [_today(target).name, good.name]
+
+
+async def test_a_full_drive_keeps_its_monthly_backups(
+    target: Path, owner_conn: asyncpg.Connection, monkeypatch
+):
+    monkeypatch.setattr(get_settings(), "backup_keep", 1)
+    monkeypatch.setattr(get_settings(), "backup_keep_monthly", 3)
+    ends = _month_ends(target)
+    monkeypatch.setattr(sched, "space_needed", lambda *_: 10**18)
+
+    assert (await run_pass(root=target)).code == "insufficient_space"
+
+    assert [p.name for p in sched.good_slots(target)] == ends
 
 
 # --- how a pass reports ---------------------------------------------------------------------
