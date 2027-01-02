@@ -22,7 +22,8 @@ It needs Xcode 27 and runs on iOS 26 and later.
 formats it. CI runs the first on a Mac when `ios/` changes.
 
 To look at the screens with invented receipts, run the app in a simulator with the
-argument `--sample-receipts` (debug builds only; they go in a temporary folder).
+argument `--sample-receipts` (debug builds only; they go in a temporary folder). Add
+`--first-run` for an empty phone and the introduction.
 "Scan a receipt" then adds an invented one, since a simulator has no camera.
 
 Files added under `App/` join the app by themselves. When Xcode does rewrite the project
@@ -45,5 +46,10 @@ changes show the same commit, so compare their times.
 Then connect it: in the web app open **Settings > API tokens > Connect a phone**, and in
 Receipts open its settings and scan the code. Plain `http://` works only for addresses on
 the home network.
+
+If the server's address changes, the app looks for it at the others it knows, and learns
+new ones each time it syncs. Two things make that dependable: give the server's computer
+a `.local` name (on a Mac, **System Settings > General > Sharing**, at the bottom), and
+reserve its address in your router. In the app, **Settings > Address** corrects it by hand.
 
 Never commit a scanned receipt or a screenshot of one: see `SECURITY.md`.

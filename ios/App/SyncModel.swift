@@ -39,6 +39,15 @@ final class SyncModel {
   /// The receipt being sent now.
   private(set) var sending: UUID?
   private(set) var storesUpdatedAt: Date?
+  /// Whether the server has answered since the app opened.
+  private var hasAnswered = false
+
+  /// iOS doesn't say, so this is what connecting has shown.
+  var localNetwork: Grant {
+    if absence == .notAllowed || joining?.step == .failed(.absent(.notAllowed)) { return .off }
+    if hasAnswered, connection?.isOnLocalNetwork == true { return .on }
+    return UserDefaults.standard.bool(forKey: Self.explained) ? .unknown : .notAsked
+  }
 
   private struct Files {
     let receipts: ReceiptStore
@@ -103,13 +112,14 @@ final class SyncModel {
     UserDefaults.standard.set(true, forKey: Self.explained)
     Task {
       do throws(Joining.Problem) {
-        try await prove(new)
+        let found = try await prove(new)
         guard joining?.connection == new else { return }  // given up meanwhile
         if files?.usesVault == true {
-          do { try ConnectionVault.save(new, as: .household) } catch { throw .notKept }
+          do { try ConnectionVault.save(found, as: .household) } catch { throw .notKept }
         }
         stopJoining()
-        connection = new
+        connection = found
+        hasAnswered = true
         clearTrouble()
         await sync()
       } catch {
@@ -124,15 +134,64 @@ final class SyncModel {
     if files?.usesVault == true { try? ConnectionVault.clear(.scanned) }
   }
 
-  private func prove(_ new: Connection) async throws(Joining.Problem) {
-    if let absence = await Self.absence(of: new) { throw .absent(absence) }
-    let server = Server(new)
+  /// Gives the connection with the address that answered first.
+  private func prove(_ new: Connection) async throws(Joining.Problem) -> Connection {
+    // Also waits while iOS asks about the local network.
+    let absence = await Self.absence(of: new)
+    if let absence, absence == .notAllowed || absence == .noWiFi, new.isOnlyOnLocalNetwork {
+      throw .absent(absence)
+    }
     do {
-      try await server.prove()
-      _ = try await server.stores()
+      let found = try await Server.find(new)
+      return found.learning(from: try await Server(found).stores())
     } catch .unreachable {
+      if let absence { throw .absent(absence) }
       throw .absent(await Self.absence(of: new) ?? .noAnswer)
     } catch { throw .server(error) }
+  }
+
+  /// Looks for the server at an address the person typed. It is kept only once the server
+  /// has answered there; a code still on its way is simply tried with it.
+  func move(to typed: String) async throws(MoveProblem) {
+    do {
+      if let joining {
+        let new = try joining.connection.moved(to: typed)
+        self.joining = Joining(connection: new, step: .ready, isKept: keep(new))
+        return tryJoining()
+      }
+      guard let old = connection else { return }
+      let new = try old.moved(to: typed)
+      let found: Connection
+      do { found = try await provenAtFirst(new) } catch { throw MoveProblem.server(error) }
+      guard connection?.tokenID == found.tokenID else { return }
+      remember(found)
+    } catch let problem as ConnectionError {
+      throw .address(problem)
+    } catch let problem as MoveProblem {
+      throw problem
+    } catch {
+      throw .server(.notKept)
+    }
+    await sync()
+  }
+
+  enum MoveProblem: Error, Equatable {
+    case address(ConnectionError)
+    case server(Joining.Problem)
+  }
+
+  /// The typed address itself, not another that happens to answer.
+  private func provenAtFirst(_ new: Connection) async throws(Joining.Problem) -> Connection {
+    if let absence = await Self.absence(of: new) { throw .absent(absence) }
+    do { try await Server(new).prove() } catch { throw .server(error) }
+    return new
+  }
+
+  private func remember(_ found: Connection) {
+    guard found != connection else { return }
+    connection = found
+    // If it can't be written now, as on a locked phone, the next round learns it again.
+    if files?.usesVault == true { try? ConnectionVault.save(found, as: .household) }
   }
 
   /// While iOS has a question on the screen, the app isn't active.
@@ -187,13 +246,20 @@ final class SyncModel {
     var quickTries = 3
     repeat {
       wantsAnother = false
+      // As it is now, with any address the last round learned.
+      let asked = self.connection ?? connection
       let round = Sync(
-        server: Server(connection), receipts: files.receipts, storeList: files.stores)
+        asked, receipts: files.receipts, storeList: files.stores)
       let report = await round.run(
         claim: { [weak self] id in await self?.claim(id, for: connection) ?? false },
         progress: { [weak self] in await self?.step() })
       // Disconnected meanwhile: what this round met no longer matters.
-      guard self.connection?.tokenID == connection.tokenID, !Task.isCancelled else { break }
+      guard let kept = self.connection, kept.tokenID == connection.tokenID, !Task.isCancelled
+      else { break }
+      if let found = report.connection {
+        hasAnswered = true
+        remember(kept.after(found, from: asked))
+      }
       trouble = report.trouble
       absence = await whyAbsent(connection)
       if let stores = report.stores {

@@ -60,13 +60,13 @@ Qualifying prices, the price a basis chooses and each line's cost live in
 from __future__ import annotations
 
 import uuid
+from collections.abc import Collection
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from decimal import ROUND_HALF_EVEN, Decimal
 
 from sqlalchemy import delete, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
 
 from app.core.ids import new_id
 from app.models import (
@@ -90,6 +90,8 @@ from app.services.recipe_cost_lines import (
     LineCost,
     OfferPrice,
     cost_line,
+    ingredient_row,
+    load_shared,
     qualifying_prices,
 )
 from app.services.recipe_cost_sources import (
@@ -99,6 +101,7 @@ from app.services.recipe_cost_sources import (
     recipe_graph,
     takes_route_b,
 )
+from app.services.run_cache import run_cache
 
 # Stamped on each snapshot computed; a snapshot of a recipe's current content with
 # another version is rebuilt by ``kerp migrate`` (``derived_versions``). 1: posted
@@ -118,14 +121,11 @@ def effective_window(basis: Basis, window_days: int | None) -> int | None:
 
 
 async def _survivor(db: AsyncSession, ingredient_id: uuid.UUID) -> Ingredient | None:
-    stmt = select(Ingredient).options(selectinload(Ingredient.measures))
-    ingredient = (await db.execute(stmt.where(Ingredient.id == ingredient_id))).scalar_one_or_none()
+    ingredient = await ingredient_row(db, ingredient_id)
     for _ in range(8):
         if ingredient is None or ingredient.merged_into is None:
             break
-        ingredient = (
-            await db.execute(stmt.where(Ingredient.id == ingredient.merged_into))
-        ).scalar_one_or_none()
+        ingredient = await ingredient_row(db, ingredient.merged_into)
     return ingredient
 
 
@@ -565,6 +565,18 @@ async def snapshot_keys(
     return keys
 
 
+async def load_shared_by(db: AsyncSession, recipe_ids: Collection[uuid.UUID]) -> None:
+    """Read at once what costing these recipes shares (``load_shared``)."""
+    rows = await db.execute(
+        select(RecipeIngredient.ingredient_id)
+        .where(
+            RecipeIngredient.recipe_id.in_(recipe_ids), RecipeIngredient.ingredient_id.is_not(None)
+        )
+        .distinct()
+    )
+    await load_shared(db, {i for i in rows.scalars() if i is not None})
+
+
 async def recompute_recipe_core(
     db: AsyncSession, recipe_id: uuid.UUID, *, graph: RecipeGraph | None = None
 ) -> int:
@@ -589,7 +601,9 @@ async def recompute_all(db: AsyncSession, *, graph: RecipeGraph | None = None) -
     await db.commit()
     recipes = (await db.execute(select(Recipe).order_by(Recipe.path))).scalars().all()
     graph = graph or await recipe_graph(db)
-    for recipe in recipes:
-        await compute_snapshot(db, recipe, "latest", commit=False, graph=graph)
+    with run_cache(db):
+        await load_shared_by(db, [r.id for r in recipes])
+        for recipe in recipes:
+            await compute_snapshot(db, recipe, "latest", commit=False, graph=graph)
     await db.commit()
     return len(recipes)

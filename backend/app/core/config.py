@@ -58,9 +58,14 @@ class Settings(BaseSettings):
     build_version: str = DEV_VERSION
     build_commit: str = UNKNOWN_COMMIT
 
-    # How other devices at home reach the web app. `make up` finds it
-    # (tools/server_address.py), since a container can't see the host's network.
+    # How other devices at home reach the web app, one or several with spaces between.
+    # `make up` finds them (tools/server_address.py), since a container can't see the
+    # host's network.
     server_address: str = ""
+
+    @property
+    def server_addresses(self) -> list[str]:
+        return self.server_address.split()
 
     ollama_base_url: str = "http://host.docker.internal:11434"
     # The one text model: receipts, naming, the product ranker, product reading.
