@@ -9,6 +9,7 @@ judgement and not a copy of it.
 
 from __future__ import annotations
 
+from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any
@@ -65,7 +66,11 @@ LINE_READING_FLAGS = frozenset(
 #    below that prints it (joined_row_below); a donation read as an item is a fee.
 # 9: a one-word row with no amount of its own ("PRODUCE") read as an item is a
 #    department heading, kept at zero (department_heading).
-LINE_RULES_VERSION = 9
+# 10: a copy of a repeated item row the model read once is put back when the receipt
+#    then adds up, and listed as not read when it does not (repeated_row_restored);
+#    a saving this store always printed for information counts for nothing on a
+#    receipt that does not add up (saving_in_price_by_habit).
+LINE_RULES_VERSION = 10
 
 
 @dataclass
@@ -88,11 +93,14 @@ def assess(
     header_tax: Decimal | None,
     *,
     unread_parts: list[int] | None = None,
+    in_price_wordings: AbstractSet[str] = frozenset(),
 ) -> Assessed:
     passes = (
         structure.PostPasses([])
         if result is None
-        else structure.post_passes(result, receipt_text, printed_total, header_tax)
+        else structure.post_passes(
+            result, receipt_text, printed_total, header_tax, in_price_wordings
+        )
     )
     parsed = passes.lines
     flags: list[str] = []

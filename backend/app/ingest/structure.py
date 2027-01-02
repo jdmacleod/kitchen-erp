@@ -14,6 +14,7 @@ reading benchmark calls it too, so its scores are the pipeline's own.
 from __future__ import annotations
 
 import re
+from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any
@@ -45,8 +46,10 @@ from app.ingest.printed_rows import (
     savings_in_price,
     savings_under_their_items,
 )
+from app.ingest.saving_habits import savings_by_habit
 from app.ingest.schemas import ReceiptLines
 from app.ingest.tax_rows import tax_from_print, tax_from_rate
+from app.ingest.unread_rows import LostRepeat, lost_repeats, rows_not_read, with_repeats
 
 # Flags set by the passes below. Each names what was changed and why.
 # qty_from_prefix: "2 QTY NAME" printed its count before the name (pattern 1).
@@ -91,8 +94,11 @@ from app.ingest.tax_rows import tax_from_print, tax_from_rate
 #   counts for nothing (app.ingest.heading_rows).
 # qty_from_text: an item takes the count or weight printed on the row beneath
 #   or above it, which the model left out (printed_rows.quantity_from_text).
+# repeated_row_restored: a copy of an item's row the model read fewer times than it
+#   is printed, put back because the receipt then adds up (app.ingest.unread_rows).
 STRUCTURE_FLAGS = frozenset(
     {
+        "repeated_row_restored",
         "qty_from_prefix",
         "no_amount_printed",
         "kind_from_wording",
@@ -133,9 +139,65 @@ def post_passes(
     receipt_text: str = "",
     printed_total: Decimal | None = None,
     header_tax: Decimal | None = None,
+    in_price_wordings: AbstractSet[str] = frozenset(),
 ) -> PostPasses:
-    """Every deterministic pass over the model's lines, in the stage's order."""
-    parsed = parse_model_lines(result)
+    """Every deterministic pass over the model's lines, in the stage's order.
+
+    A receipt that does not add up is read again with the lost copies of its
+    repeated rows put back, and that reading stands only when it adds up. Which
+    savings are already in the price depends on the lines being complete, so the
+    copies go in before any pass rather than after. ``in_price_wordings``: the
+    savings this store always printed for information (app.ingest.saving_habits).
+    """
+    against = (receipt_text, printed_total, header_tax, in_price_wordings)
+    passes = _passes(parse_model_lines(result), *against)
+    if _adds_up(passes.lines, printed_total, header_tax):
+        return passes
+    lost = lost_repeats(result, receipt_text)
+    if not lost:
+        return passes
+    whole, added = with_repeats(result, lost)
+    parsed = parse_model_lines(whole)
+    for at in added:
+        parsed[at].flags.append("repeated_row_restored")
+    restored = _passes(parsed, *against)
+    if _adds_up(restored.lines, printed_total, header_tax):
+        return restored
+    _list_repeats(passes, lost)
+    return passes
+
+
+def _adds_up(
+    lines: list[ParsedLine], printed_total: Decimal | None, header_tax: Decimal | None
+) -> bool:
+    return (
+        printed_total is not None
+        and _difference(lines, printed_total, header_tax) <= RECONCILE_TOLERANCE
+    )
+
+
+def _list_repeats(passes: PostPasses, lost: list[LostRepeat]) -> None:
+    """Name the lost copies among the rows not read, with how many of each were.
+
+    Review offers each row not read until a line with its text exists. A copy's
+    twin is such a line, so the count says how many to pass over.
+    """
+    passes.unread_rows.extend(copy.row for copy in lost)
+    passes.checks = {
+        **(passes.checks or {}),
+        "repeats_read": {
+            copy.row: sum(1 for line in passes.lines if line.raw_text == copy.row) for copy in lost
+        },
+    }
+
+
+def _passes(
+    parsed: list[ParsedLine],
+    receipt_text: str,
+    printed_total: Decimal | None,
+    header_tax: Decimal | None,
+    in_price_wordings: AbstractSet[str],
+) -> PostPasses:
     rows_at = anchor_rows(parsed, receipt_text)
     amount_from_row_below(parsed, receipt_text, rows_at)
     parsed = savings_under_their_items(parsed, receipt_text, rows_at)
@@ -165,6 +227,7 @@ def post_passes(
     department_headings(parsed, receipt_text, printed_total, header_tax)
     # Again, once a payment read as an item no longer hides the items' sum.
     tax_from_print(parsed, receipt_text, header_tax)
+    savings_by_habit(parsed, printed_total, header_tax, in_price_wordings)
     unread = rows_not_read(parsed, receipt_text, merged + dropped, printed_total)
     return PostPasses(_renumber(parsed), merged, dropped, unread, checks)
 
@@ -330,79 +393,6 @@ def rate_notes_not_discounts(lines: list[ParsedLine]) -> None:
         line.qty = line.unit = line.unit_price = None
         line.flags = [f for f in line.flags if f not in ("parent_inferred", "parent_rejected")]
         line.flags.append("rate_note")
-
-
-# --- 5. Rows the model skipped ---------------------------------------------
-
-# A row priced like a purchase: an amount at its end with at most a tax letter or
-# two after it, or digits that lost their decimal point followed by a tax letter.
-_PRICED_ROW = re.compile(r"(?:\d+[.,]\d{2}\s*[A-Za-z*]{0,2}|(?<![\d.,])\d{3,4}\s*[A-Z])\s*$")
-_WORD = re.compile(r"[A-Za-z]{3,}")
-# Rows that are not purchases even when priced: totals, tax, payment and change,
-# the store's own details, loyalty points and savings summaries. OCR's 0 for O
-# and 1 for l are allowed in the total words.
-_NOT_A_PURCHASE = re.compile(
-    r"\b(?:sub\s*t[o0]ta[l1]|t[o0]ta[l1]|tax|ba[l1]ance|bal|change|cash|visa|master|amex|debit|credit|"
-    r"tend\w*|amount|approv\w*|account|auth|payment|paid|store|term\w*|trans\w*|tel\w*|"
-    r"phone|points?|pts|reward\w*|sav\w*|you|card)\b"
-    r"|[#%=]|\(\d{3}\)|\d{3}-\d{4}|\d:\d{2}",
-    re.IGNORECASE,
-)
-_MAX_UNREAD = 20
-
-
-def _key(text: str) -> str:
-    return re.sub(r"\W+", "", text.lower())
-
-
-def rows_not_read(
-    lines: list[ParsedLine],
-    receipt_text: str,
-    taken: list[str],
-    printed_total: Decimal | None = None,
-) -> list[str]:
-    """Rows printed like a purchase that no line accounts for (pattern 5).
-
-    The model sometimes leaves a row out, most often one whose amount OCR
-    garbled. Nothing is invented for it: the rows are only listed, so review
-    can say that some printed rows were not read. A row counts when it lies
-    between the first and last rows that were read, has a word and an amount
-    (or the digits of one, with a tax letter) at its end, is not a total, tax,
-    payment, store-detail, points or savings row, does not print an amount
-    within a tenth of the receipt's total or at least everything read (the
-    total or a payment, under a name OCR garbled), and matches no line that was
-    read or row a pass took out.
-    """
-    rows = _rows(receipt_text)
-    if not rows or not lines:
-        return []
-    keys = [_key(row) for row in rows]
-    read = [_key(text) for text in [line.raw_text for line in lines] + taken]
-    read = [k for k in read if k]
-
-    def accounted(i: int) -> bool:
-        return any(k == keys[i] or (len(k) > 6 and (k in keys[i] or keys[i] in k)) for k in read)
-
-    read_items = sum((line.line_total for line in lines if line.line_kind == "item"), Decimal(0))
-    seen = [i for i in range(len(rows)) if accounted(i)]
-    if not seen:
-        return []
-    unread: list[str] = []
-    for i in range(seen[0] + 1, seen[-1]):
-        row = rows[i]
-        if accounted(i) or not _WORD.search(row) or not _PRICED_ROW.search(row):
-            continue
-        if _NOT_A_PURCHASE.search(row) or _REGULAR_PRICE.search(row) or quantity_only(row):
-            continue
-        amounts = _amounts(row)
-        if amounts and amounts[-1] >= read_items:
-            continue  # the total or a payment of it, under a name OCR garbled
-        if printed_total and any(abs(a - printed_total) * 10 <= printed_total for a in amounts):
-            continue  # a payment row: the total first, then the cash back
-        unread.append(row.strip())
-        if len(unread) == _MAX_UNREAD:
-            break
-    return unread
 
 
 # --- 4. A net price with its saving subtracted again ------------------------

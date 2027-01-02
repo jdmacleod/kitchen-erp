@@ -82,6 +82,39 @@ func code(
     #expect(throws: ConnectionError.notACode) { try connection.moved(to: "") }
   }
 
+  @Test func typedMistakesPushOutTheOldestAddress() throws {
+    var connection = try Connection(code: code("http://kitchen.local"))
+    for number in 1...9 { connection = try connection.moved(to: "192.168.1.\(number)") }
+    #expect(
+      connection.addresses.map(\.absoluteString)
+        == (5...9).reversed().map { "http://192.168.1.\($0)" })
+  }
+
+  /// Saved while a round was still sending, so the round's report is the older of the two.
+  @Test func aCorrectionOutlastsTheRoundItInterrupted() throws {
+    let old = try Connection(code: code("http://192.168.1.20"))
+    let found = old.learning(from: Data(#"{"addresses":["http://192.168.1.33"]}"#.utf8))
+    let corrected = try old.moved(to: "kitchen.local")
+    #expect(
+      corrected.after(found, from: old).addresses.map(\.absoluteString) == [
+        "http://kitchen.local", "http://192.168.1.20", "http://192.168.1.33",
+      ])
+    #expect(old.after(found, from: old) == found)
+  }
+
+  /// A refused Local Network permission must not stop one that doesn't need it.
+  @Test(arguments: [
+    ("http://192.168.1.20", nil, true), ("http://192.168.1.20", ["http://kitchen.local"], true),
+    ("http://192.168.1.20", ["https://kitchen.example.org"], false),
+    ("https://kitchen.example.org", ["http://kitchen.local"], false),
+  ])
+  func onlyHomeAddressesNeedTheLocalNetwork(
+    address: String, others: [String]?, isOnlyThere: Bool
+  ) throws {
+    let connection = try Connection(code: code(address, others: others))
+    #expect(connection.isOnlyOnLocalNetwork == isOnlyThere)
+  }
+
   /// What the first version of the app put in the Keychain.
   @Test func aConnectionKeptEarlierStillOpens() throws {
     let connection = try Connection(code: code("http://kitchen.local:8080"))
