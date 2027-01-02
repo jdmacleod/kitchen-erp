@@ -29,7 +29,7 @@ async def health(db: DbSession, user: OptionalUser, response: Response) -> Healt
             "commit": build.commit,
             "is_dev": is_dev_build(build.version, build.commit),
             "built_at": build.built_at,
-            "server_address": settings.server_address or None,
+            "server_address": next(iter(settings.server_addresses), None),
             "features": health_service.features(current),
         }
     )

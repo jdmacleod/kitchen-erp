@@ -7,12 +7,15 @@ import hmac
 import json
 import secrets
 import uuid
+from collections.abc import Sequence
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import get_settings
 from app.models import ApiToken, AppUser
 from app.models.geo import Vendor, VendorLocation
+from app.schemas.capture import phone_address
 from app.services import identity
 
 # Keys the answers about tokens that are not live. Made once per process, so that
@@ -73,12 +76,32 @@ async def prove(db: AsyncSession, token_id: uuid.UUID, nonce: str) -> str:
     return hmac.new((row or decoy).encode(), nonce.encode(), hashlib.sha256).hexdigest()
 
 
-def connection_text(address: str, token_id: uuid.UUID, plaintext: str) -> str:
-    """What the code holds: version 1 of the capture app's connection."""
-    return json.dumps(
-        {"v": 1, "address": address, "token_id": str(token_id), "token": plaintext},
-        separators=(",", ":"),
-    )
+def known_addresses() -> list[str]:
+    """Where phones can find this server, as far as it knows. A mistake in
+    ``SERVER_ADDRESS`` is left out here; typed into the form, it is explained."""
+    found = []
+    for text in get_settings().server_addresses:
+        try:
+            found.append(phone_address(text))
+        except ValueError:
+            continue
+    return list(dict.fromkeys(found))
+
+
+def connection_text(
+    address: str, token_id: uuid.UUID, plaintext: str, others: Sequence[str] = ()
+) -> str:
+    """What the code holds: version 1 of the capture app's connection. ``others`` are
+    tried when ``address`` doesn't answer; an app that doesn't know them ignores them."""
+    held: dict[str, object] = {
+        "v": 1,
+        "address": address,
+        "token_id": str(token_id),
+        "token": plaintext,
+    }
+    if more := [other for other in others if other != address]:
+        held["addresses"] = more
+    return json.dumps(held, separators=(",", ":"))
 
 
 def qr_rows(text: str) -> list[str]:
@@ -100,4 +123,4 @@ async def connect_phone(
 ) -> tuple[ApiToken, list[str]]:
     """A new receipts:capture token and the code that carries it to the phone."""
     token, plaintext = await identity.create_api_token(db, user, name, ["receipts:capture"])
-    return token, qr_rows(connection_text(address, token.id, plaintext))
+    return token, qr_rows(connection_text(address, token.id, plaintext, known_addresses()))

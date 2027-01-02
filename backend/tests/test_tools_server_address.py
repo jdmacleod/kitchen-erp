@@ -35,7 +35,18 @@ HOME = "192.168.1.20"
     ],
 )
 def test_the_address_offered(env: dict[str, str], found: str | None, expected: str) -> None:
-    assert server_address(env, lambda: found) == expected
+    assert server_address(env, lambda: found, lambda: None) == expected
+
+
+def test_the_computers_name_follows_its_address() -> None:
+    def both(env: dict[str, str], found: str | None = HOME) -> str:
+        return server_address(env, lambda: found, lambda: "kitchen.local")
+
+    assert both({}) == "http://192.168.1.20:8080 http://kitchen.local:8080"
+    # The name could lead to an address the web app isn't on, or to no network at all.
+    assert both({"WEB_BIND": "192.168.1.21"}) == "http://192.168.1.21:8080"
+    assert both({}, None) == ""
+    assert both({"SERVER_ADDRESS": "http://10.0.0.4"}) == "http://10.0.0.4"
 
 
 def test_settings_are_read_from_the_env_file(tmp_path: Path) -> None:
@@ -49,4 +60,4 @@ def test_the_shell_wins_over_the_env_file_as_in_compose(tmp_path: Path) -> None:
     file = tmp_path / ".env"
     file.write_text("WEB_PORT=8080\n")
     env = settings(file, {"WEB_PORT": "9000", "HOME": "elsewhere"})
-    assert server_address(env, lambda: HOME) == "http://192.168.1.20:9000"
+    assert server_address(env, lambda: HOME, lambda: None) == "http://192.168.1.20:9000"

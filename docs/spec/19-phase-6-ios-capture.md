@@ -230,6 +230,15 @@ expires, the file hash still prevents a second copy. One rare case remains: if
 the first answer is lost and the receipt is then removed on the web, the retry
 brings it back, as any re-upload does today.
 
+**Finding the server.** A router can give the server another address, so the phone
+keeps up to five (#646). The code may hold `addresses` beside `address`, and the store
+list's answer names them again at each sync, so a new one is usually known before the
+old one stops working. They come from `SERVER_ADDRESS`, which `make up` fills with the
+host's IP address and, where it has one, its `.local` name. The phone asks the address
+that last worked and, if it is slow, the others; the first to pass `hello` is used and
+remembered. Every address follows the same rule on plain HTTP. It can also be changed
+by hand in the app, keeping the token and the receipts.
+
 **Store list.** The last good list is used however old it is, and its age is
 shown in Settings. When a store has left the list, waiting receipts keep their
 label and the server drops the hint. A hint is worked out at scan time and not
