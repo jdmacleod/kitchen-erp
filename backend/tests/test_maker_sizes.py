@@ -216,6 +216,16 @@ def test_a_bundle_that_prints_its_total_is_not_counted_twice():
     assert found[1].pack == {"qty": "12", "unit": "oz"}
 
 
+def test_a_bundle_that_says_what_each_holds_keeps_it():
+    """12 oz is sold alone, and two of 24 oz aren't a printed total of two 12 oz."""
+    for over in ({}, {"size": "24 oz"}):
+        found = sizes.read(
+            URL, [json.dumps(group(SIZES[0], variant("2 x 24 oz", "44", "20.00", **over)))], set()
+        )
+        pair = next(s for s in found if s.item_number == "44")
+        assert (pair.pack, pair.bundle, pair.count) == ({"qty": "24", "unit": "oz"}, True, 2)
+
+
 def test_a_lone_product_sold_as_a_bundle_asks_too():
     assert sizes.asks(read({"@type": "Product", "name": "Plum jam, 2 jars"}))
     assert read({"@type": "Product", "name": "Plum jam 12 oz"}) == []
