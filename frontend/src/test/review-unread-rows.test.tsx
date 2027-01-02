@@ -47,6 +47,19 @@ describe("rows not read", () => {
     expect(screen.getByText("MOSSGLEN OATS 3.10 F")).toBeInTheDocument();
   });
 
+  it("offers a lost copy of a row that was read once", async () => {
+    const read = receiptPurchase.lines[0].raw_text ?? "";
+    render({
+      ...flagged,
+      printed_checks: { unread_rows: [`${read} 0.89 F`], repeats_read: { [`${read} 0.89 F`]: 1 } },
+      lines: receiptPurchase.lines.map((line, i) =>
+        i === 0 ? { ...line, raw_text: `${read} 0.89 F` } : line,
+      ),
+    });
+    await screen.findByTestId("review");
+    expect(screen.getByRole("button", { name: "Add it at $0.89" })).toBeInTheDocument();
+  });
+
   it("says one row in the singular", async () => {
     render({ ...flagged, printed_checks: { unread_rows: ["FERNLEAF BASIL 0.89 F"] } });
     await screen.findByTestId("review");
