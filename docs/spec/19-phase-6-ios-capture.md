@@ -1,7 +1,7 @@
 # 19 — Phase 6: Receipt Capture on iPhone
 
 **Status: approved 2026-12-27; 6A built 2027-01-01 (#631), 6B under way (#637),
-6C and 6D not started.**
+6C under way (#641), 6D not started.**
 The rulings are folded into the text and listed at the end. R1 waits for nightly
 backups (#551) to be running; they were merged on 2026-12-31, and 6A was built at
 the owner's word, since no paper depends on it until the phone syncs (6C).
@@ -205,6 +205,13 @@ the app on arriving home, is not asked for (R3).
 receipts oldest first, one at a time, through a background `URLSession` so an
 upload under way survives leaving the app. Failing to reach the server is normal
 away from home and shows as "Waiting for home", not as an error.
+
+`hello` doesn't say that a phone's access was removed. But an answer of the right
+form that doesn't verify comes from a Kitchen ERP server that doesn't know this
+phone, so the app asks for a new code; any other answer is another device. When
+the server answers `store_hint: dropped`, the app says so beside the receipt.
+Disconnecting stops a round at once, and what it hadn't sent waits for the next
+server.
 
 | Answer | What the phone does |
 |---|---|

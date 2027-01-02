@@ -4,18 +4,35 @@ import SwiftUI
 /// The app's first screen: what is on this phone, newest first.
 struct ReceiptListView: View {
   @Bindable var model: ShelfModel
-  @State private var opened: Receipt?
+  @State private var isShowingSettings = false
 
   var body: some View {
     NavigationStack {
       content
         .navigationTitle("Receipts")
+        .toolbar {
+          if model.phase == .open {
+            if model.sync.connection != nil {
+              ToolbarItem(placement: .topBarTrailing) { syncButton }
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+              Button("Settings", systemImage: "gearshape") { isShowingSettings = true }
+            }
+          }
+        }
         .safeAreaInset(edge: .bottom) {
           if model.phase == .open { ScanButton(model: model) }
         }
     }
-    .sheet(item: $model.justScanned) { ReceiptEditor(model: model, receipt: $0, isNew: true) }
-    .sheet(item: $opened) { ReceiptEditor(model: model, receipt: $0, isNew: false) }
+    .sheet(item: $model.justScanned, onDismiss: sendNow) {
+      ReceiptEditor(model: model, receipt: $0, isNew: true)
+    }
+    .sheet(item: $model.opened, onDismiss: sendNow) {
+      ReceiptEditor(model: model, receipt: $0, isNew: false)
+    }
+    .sheet(isPresented: $isShowingSettings) {
+      SettingsView(sync: model.sync, storeCount: model.stores.count)
+    }
     .alert(
       "The scan wasn't saved",
       isPresented: Binding {
@@ -31,6 +48,18 @@ struct ReceiptListView: View {
       Button("Discard scan", role: .destructive) {}
     } message: {
       Text(Self.explain($0.reason))
+    }
+  }
+
+  private func sendNow() {
+    Task { await model.sync.sync() }
+  }
+
+  @ViewBuilder private var syncButton: some View {
+    if model.sync.isSyncing {
+      ProgressView().accessibilityLabel("Syncing")
+    } else {
+      Button("Sync now", systemImage: "arrow.triangle.2.circlepath", action: sendNow)
     }
   }
 
@@ -70,8 +99,30 @@ struct ReceiptListView: View {
     model.shelf == Shelf() && model.recovery == Recovery()
   }
 
+  /// How many are only here is always in view, with what sending is waiting for.
+  private var header: some View {
+    let unsent = model.shelf.receipts.count { $0.state != .onServer }
+    return VStack(alignment: .leading) {
+      if unsent == 0 {
+        Text("All on the server")
+      } else {
+        Text("^[\(unsent) receipt](inflect: true) only on this phone")
+      }
+      if let trouble = model.sync.trouble, !model.sync.isSyncing {
+        Text(trouble.summary).font(.subheadline)
+      }
+    }
+  }
+
   private var list: some View {
     List {
+      if model.sync.connection == nil {
+        Section {
+          Button("Connect to your server", systemImage: "server.rack") { isShowingSettings = true }
+        } footer: {
+          Text("Until then, receipts are kept only here.").foregroundStyle(.caption)
+        }
+      }
       if model.recovery != Recovery() {
         Section {
           RecoveryNotice(recovery: model.recovery) {
@@ -93,16 +144,14 @@ struct ReceiptListView: View {
         Section {
           ForEach(model.shelf.receipts) { receipt in
             Button {
-              opened = receipt
+              model.opened = receipt
             } label: {
-              ReceiptRow(receipt: receipt)
+              ReceiptRow(receipt: receipt, isSending: model.sync.sending == receipt.id)
             }
             .buttonStyle(.plain)
           }
         } header: {
-          Text("^[\(model.shelf.receipts.count) receipt](inflect: true) only on this phone")
-            .textCase(nil)
-            .foregroundStyle(.caption)
+          header.textCase(nil).foregroundStyle(.caption)
         } footer: {
           ScanningTip().foregroundStyle(.caption)
         }
@@ -113,6 +162,7 @@ struct ReceiptListView: View {
 
 private struct ReceiptRow: View {
   let receipt: Receipt
+  let isSending: Bool
 
   var body: some View {
     VStack(alignment: .leading, spacing: 2) {
@@ -121,15 +171,48 @@ private struct ReceiptRow: View {
       Text(receipt.name)
         .font(.subheadline)
         .foregroundStyle(.caption)
-      if receipt.pageCount > 1 {
-        Text("\(receipt.pageCount) pages")
-          .font(.subheadline)
-          .foregroundStyle(.caption)
-      }
+      Label(words, systemImage: symbol)
+        .font(.subheadline)
+        .foregroundStyle(.caption)
     }
     .frame(maxWidth: .infinity, alignment: .leading)
     .contentShape(.rect)
     .accessibilityElement(children: .combine)
+  }
+
+  private var words: LocalizedStringKey {
+    receipt.isStoreDropped
+      ? "On the server, check its store" : receipt.state.words(isSending: isSending)
+  }
+
+  private var symbol: String {
+    if isSending { return "arrow.up.circle" }
+    return switch receipt.state {
+    case .waiting: "iphone"
+    case .onServer: "checkmark.circle"
+    case .needsAttention: "exclamationmark.triangle"
+    }
+  }
+}
+
+extension Receipt.State {
+  func words(isSending: Bool) -> LocalizedStringKey {
+    if isSending { return "Sending" }
+    return switch self {
+    case .waiting: "Waiting to sync"
+    case .onServer: "On the server"
+    case .needsAttention: "Needs attention"
+    }
+  }
+}
+
+extension RefusalReason {
+  var advice: LocalizedStringKey {
+    switch self {
+    case .tooLarge: "The server says this image is too large. Scan it again as two receipts."
+    case .notAnImage: "The server couldn't accept this image. Scan the receipt again."
+    case .invalid: "The server couldn't accept this receipt. Check the store, then try again."
+    }
   }
 }
 

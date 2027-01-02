@@ -35,22 +35,10 @@ struct ReceiptEditor: View {
     NavigationStack {
       Form {
         Section {
-          NavigationLink {
-            StorePicker(
-              nearest: isNew ? model.nearby.nearest : [], recent: model.shelf.recentStores,
-              all: model.stores, choice: $store)
-          } label: {
-            LabeledContent("Store") {
-              VStack(alignment: textSize.isAccessibilitySize ? .leading : .trailing) {
-                Text(store?.name ?? "Unknown store")
-                if let location = store?.location { Text(location).font(.footnote) }
-                if store?.source == .nearby { Text("Suggested from where you are").font(.footnote) }
-              }
-              .foregroundStyle(.caption)
-            }
-          }
+          storeField
           DatePicker("Date", selection: $date, in: ...Date.now, displayedComponents: .date)
         }
+        if !isNew { stateSection }
         Section {
           picture
         } footer: {
@@ -60,12 +48,16 @@ struct ReceiptEditor: View {
         }
         Section {
           Button("Delete receipt", role: .destructive) { isAskingToDelete = true }
+            .disabled(model.sync.sending == receipt.id)
             .confirmationDialog(
               "Delete this receipt?", isPresented: $isAskingToDelete, titleVisibility: .visible
             ) {
               Button("Delete receipt", role: .destructive) { delete() }
             } message: {
-              Text("It is only on this phone, so it can't be recovered.")
+              Text(
+                now.state == .onServer
+                  ? "This removes it from the phone. The server keeps its copy."
+                  : "It is only on this phone, so it can't be recovered.")
             }
         }
       }
@@ -102,6 +94,56 @@ struct ReceiptEditor: View {
     .task {
       let strips = await model.preview(of: receipt)
       image = strips.isEmpty ? .unreadable : .shown(strips)
+    }
+  }
+
+  /// Once the server has the receipt, its store is changed there.
+  private var isStoreFixed: Bool {
+    now.state == .onServer || model.sync.sending == receipt.id
+  }
+
+  private var now: Receipt { model.current(receipt) }
+
+  @ViewBuilder private var storeField: some View {
+    if isStoreFixed {
+      storeLabel
+    } else {
+      NavigationLink {
+        StorePicker(
+          nearest: isNew ? model.nearby.nearest : [], recent: model.shelf.recentStores,
+          all: model.stores, choice: $store)
+      } label: {
+        storeLabel
+      }
+    }
+  }
+
+  private var storeLabel: some View {
+    LabeledContent("Store") {
+      VStack(alignment: textSize.isAccessibilitySize ? .leading : .trailing) {
+        Text(store?.name ?? "Unknown store")
+        if let location = store?.location { Text(location).font(.footnote) }
+        if isNew, store?.source == .nearby { Text("Suggested from where you are").font(.footnote) }
+      }
+      .foregroundStyle(.caption)
+    }
+  }
+
+  @ViewBuilder private var stateSection: some View {
+    Section {
+      Text(now.state.words(isSending: model.sync.sending == receipt.id))
+      if case .needsAttention(let reason) = now.state {
+        Text(reason.advice)
+        Button("Try again") { Task { await model.tryAgain(receipt) } }
+      }
+    } footer: {
+      if now.state == .onServer {
+        Text(
+          now.isStoreDropped
+            ? "The server has this receipt, but didn't take this store for it. Open it on the server to check the store."
+            : "To change its store now, open it on the server."
+        ).foregroundStyle(.caption)
+      }
     }
   }
 

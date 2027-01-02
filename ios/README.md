@@ -3,9 +3,9 @@
 Scans paper receipts, names them by date and store, and keeps them until they reach
 the household's server. The specification is `docs/spec/19-phase-6-ios-capture.md`.
 
-It is being built in steps (#637): so far it scans, names and keeps receipts,
-and sends nothing anywhere. Suggesting a store from where you are is ready, and starts
-once syncing (6C) brings the household's stores to the phone.
+It is being built in steps: so far it scans, names and keeps receipts (#637), and sends
+them to the household's server while it is open (#641). Sending after you leave the app,
+and clearing old receipts from the phone, are still to come.
 
 | Folder | What it holds |
 |---|---|
@@ -33,5 +33,9 @@ file it drops the `pii-scan` comments on `buildActionMask`; put them back before
 2. Connect the phone with a cable and tap **Trust**.
 3. On the phone, turn on **Settings > Privacy & Security > Developer Mode**. It restarts.
 4. Open `KitchenCapture.xcodeproj`, choose the phone at the top, and press Run.
+
+Then connect it: in the web app open **Settings > API tokens > Connect a phone**, and in
+Receipts open its settings and scan the code. Plain `http://` works only for addresses on
+the home network.
 
 Never commit a scanned receipt or a screenshot of one: see `SECURITY.md`.

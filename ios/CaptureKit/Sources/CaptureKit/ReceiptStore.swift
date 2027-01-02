@@ -211,14 +211,40 @@ public actor ReceiptStore {
 
   // MARK: Changing
 
-  /// Files a receipt under another date or store. The label follows; the image never changes.
+  /// Files a receipt under another date or store. The label follows; the image never
+  /// changes. Once the server has it the store stays as sent, and is changed there.
   public func refile(_ id: UUID, day: String, store: StoreChoice?) throws -> Receipt {
+    try change(id) { receipt in
+      receipt.day = day
+      if receipt.document == nil { receipt.store = store }
+      receipt.name = ReceiptName.make(
+        day: day, storeName: receipt.store?.name, taken: try takenNames(except: id))
+    }
+  }
+
+  /// The server has it. Its separate pages are no longer needed; the joined image stays.
+  public func markSent(
+    _ id: UUID, document: UUID, storeDropped: Bool = false, at moment: Date
+  ) throws {
+    try change(id) {
+      $0.document = document
+      $0.sentAt = moment
+      $0.storeDropped = storeDropped ? true : nil
+      $0.refusal = nil
+    }
+    try? FileManager.default.removeItem(at: shelf.folder(id).pages)
+  }
+
+  /// The server won't take it, or with nil, it is to be tried again.
+  public func markRefused(_ id: UUID, _ reason: RefusalReason?) throws {
+    try change(id) { $0.refusal = reason }
+  }
+
+  @discardableResult
+  private func change(_ id: UUID, _ edit: (inout Receipt) throws -> Void) throws -> Receipt {
     let folder = shelf.folder(id)
     guard var receipt = try Self.record(in: folder, id: id) else { throw SaveError.failed }
-    receipt.day = day
-    receipt.store = store
-    receipt.name = ReceiptName.make(
-      day: day, storeName: store?.name, taken: try takenNames(except: id))
+    try edit(&receipt)
     do {
       try files.write(Self.encoder.encode(receipt), to: folder.record)
     } catch {
@@ -289,7 +315,7 @@ public actor ReceiptStore {
   }
 
   private static func digest(_ data: Data) -> String {
-    SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    SHA256.hash(data: data).hex
   }
 
   private static func isDiskFull(_ error: any Error) -> Bool {

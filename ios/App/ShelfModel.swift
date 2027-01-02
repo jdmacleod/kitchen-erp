@@ -24,8 +24,9 @@ final class ShelfModel {
   /// What opening the app's own storage gives.
   struct Contents {
     let receipts: ReceiptStore
-    /// The household's stores, empty until the app has been given a list.
-    let stores: [Store]
+    let stores: StoreList
+    /// False for samples, which must never touch the real connection.
+    var usesVault = true
   }
 
   struct SaveProblem {
@@ -40,6 +41,9 @@ final class ShelfModel {
   var problem: SaveProblem?
   /// The receipt just scanned, for the screen that names it.
   var justScanned: Receipt?
+  /// The receipt opened from the list.
+  var opened: Receipt?
+  let sync = SyncModel()
   private(set) var stores: [Store] = []
   /// Around the last scan. Held only until the next one, and never saved.
   private(set) var nearby = Nearby()
@@ -54,6 +58,13 @@ final class ShelfModel {
 
   init(open: @escaping () async throws -> Contents) {
     self.open = open
+    // A receipt being named, or not yet offered for naming, isn't sent under the wrong store.
+    sync.isHeld = { [weak self] id in
+      guard let self else { return true }
+      return isSaving || id == justScanned?.id || id == opened?.id
+    }
+    sync.onChange = { [weak self] in await self?.refresh() }
+    sync.onStores = { [weak self] in self?.stores = $0 }
   }
 
   func start() async {
@@ -66,7 +77,10 @@ final class ShelfModel {
       let store = contents.receipts
       recovery = try await store.recover()
       shelf = try await store.contents()
-      stores = contents.stores
+      // Stores only help to name a receipt, so a list that can't be read never stops the app.
+      stores = (try? contents.stores.read()) ?? []
+      try sync.open(
+        receipts: store, stores: contents.stores, usesVault: contents.usesVault)
       self.store = store  // only once read, so that "Try again" starts over
       phase = .open
     } catch {
@@ -128,6 +142,17 @@ final class ShelfModel {
     }
     await refresh()
     return true
+  }
+
+  /// Lets a refused receipt be sent again.
+  func tryAgain(_ receipt: Receipt) async {
+    try? await store?.markRefused(receipt.id, nil)
+    await refresh()
+  }
+
+  /// A receipt as it is now, which sending may have changed since it was opened.
+  func current(_ receipt: Receipt) -> Receipt {
+    shelf.receipts.first { $0.id == receipt.id } ?? receipt
   }
 
   /// False when the files are still there.
