@@ -30,6 +30,7 @@ import {
   type Proposal,
   type ProposalField,
 } from "../../api/proposals";
+import { BrandNote, brandEdits, useBrandOutcome } from "../../components/catalog/BrandNote";
 import { Badge } from "../../components/catalog/fields";
 import {
   IngredientPicker,
@@ -196,9 +197,9 @@ function Review({ proposal }: { proposal: Proposal }) {
   // A barcode under a store family's own prefix suggests a store brand too (2R-3); the
   // hint below the kind says so, and the person confirms or changes it.
   const byBarcode = !proposal.house_brand && (proposal.barcode_families?.length ?? 0) > 0;
-  const [kind, setKind] = useState<ProductKind>(
-    proposal.house_brand || byBarcode ? "private_label" : brandOrCode ? "branded" : "loose",
-  );
+  const startKind: ProductKind =
+    proposal.house_brand || byBarcode ? "private_label" : brandOrCode ? "branded" : "loose";
+  const [pickedKind, setKind] = useState<ProductKind | null>(null);
   const vendor = proposal.vendor;
   const [recordPrice, setRecordPrice] = useState(
     Boolean(proposal.price && vendor?.suggested_location_id),
@@ -350,6 +351,16 @@ function Review({ proposal }: { proposal: Proposal }) {
     return out;
   };
 
+  // Produce may lose its brand; say so before Accept, with the kind it then starts with.
+  const brandOutcome = useBrandOutcome({
+    proposalId: proposal.id,
+    ingredient: isNew && !readOnly ? ingredient : null,
+    brand: chosenValue("brand"),
+    edits: brandEdits(edits()),
+    price: recordPrice && priceValid ? priceEdit : null,
+  });
+  const kind = pickedKind ?? brandOutcome.kind ?? startKind;
+
   const goNext = async (notice: { message: string; productId?: string; undoMatch?: string }) => {
     const refreshed = await pending.refetch();
     const next = refreshed.data?.items.find((p) => p.id !== proposal.id);
@@ -393,6 +404,7 @@ function Review({ proposal }: { proposal: Proposal }) {
     };
     if (target === "new") {
       input.kind = kind;
+      input.keep_brand = brandOutcome.keeping;
       input.ingredient_id = ingredient
         ? await ingredientIdFor(ingredient, packByVolume ? "ml" : undefined)
         : undefined;
@@ -580,6 +592,7 @@ function Review({ proposal }: { proposal: Proposal }) {
                 .map(([name]) => showValue(name, chosenValue(name)))
                 .join(" · ")}
             </p>
+            {isNew ? <BrandNote outcome={brandOutcome} /> : null}
             {taken ? (
               <TakenPanel
                 code={showValue("gtin", chosenValue("gtin"))}

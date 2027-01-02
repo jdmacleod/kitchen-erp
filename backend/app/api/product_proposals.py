@@ -15,6 +15,8 @@ from app.schemas.geo import BrandFamilyRef
 from app.schemas.product_photos import ProductPhotoOut
 from app.schemas.proposals import (
     AcceptIn,
+    BrandCheckIn,
+    BrandCheckOut,
     CaptureOut,
     ClipMatchList,
     MakerPageList,
@@ -27,6 +29,7 @@ from app.schemas.proposals import (
     SizeIn,
 )
 from app.services import (
+    brand_check,
     brands,
     clip_undo,
     identify_queue,
@@ -140,6 +143,16 @@ async def choose_size(
     """Say which size of a maker's page is bought: only its details are then offered."""
     return await proposal_out(
         db, await page_sizes.choose(db, proposal_id, payload.size, payload.count)
+    )
+
+
+@router.post("/product-proposals/{proposal_id}/brand-check", response_model=BrandCheckOut)
+async def check_brand(
+    proposal_id: uuid.UUID, payload: BrandCheckIn, _: CurrentUser, db: DbSession
+) -> BrandCheckOut:
+    """What accepting as a new product would do with the brand (03, 1H). Saves nothing."""
+    return BrandCheckOut.model_validate(
+        await brand_check.of_proposal(db, proposal_id, payload.model_dump())
     )
 
 

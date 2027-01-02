@@ -226,6 +226,8 @@ export interface AcceptInput {
   action: "new" | "update";
   product_id?: string;
   ingredient_id?: string;
+  /** Keep a brand that would be dropped from produce. */
+  keep_brand?: boolean;
   kind?: ProductKind;
   edits?: Record<string, unknown>;
   record_price?: boolean;
@@ -321,6 +323,33 @@ export function useAcceptProposal(id: string) {
         body: input,
       }),
     onSuccess: done,
+  });
+}
+
+/** Why a brand would be dropped from produce (03, 1H; issue 694). */
+export type BrandDropped = "not_a_brand" | "store_name" | "loose";
+
+export interface BrandCheckInput {
+  ingredient_id?: string;
+  ingredient_name?: string;
+  ingredient_category?: string | null;
+  /** Only the brand and the pack are read. */
+  edits: Record<string, unknown>;
+  price?: PriceBasis | null;
+}
+
+/** What accepting as a new product would do with the brand. Saves nothing. */
+export function useBrandCheck(id: string, input: BrandCheckInput | null) {
+  return useQuery({
+    queryKey: [...proposalKeys.detail(id), "brand-check", input],
+    queryFn: () =>
+      api<{ dropped: BrandDropped | null; kind: ProductKind }>(
+        `/product-proposals/${encodeURIComponent(id)}/brand-check`,
+        { method: "POST", body: input },
+      ),
+    enabled: input !== null,
+    // Typing another brand or pack keeps the last answer until the next one.
+    placeholderData: (previous) => previous,
   });
 }
 

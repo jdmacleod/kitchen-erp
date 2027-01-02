@@ -262,11 +262,32 @@ class PriceIn(ApiModel):
     unit: Annotated[str, Field(min_length=1, max_length=16)] = "each"
 
 
+class BrandCheckIn(ApiModel):
+    """What review would accept: the ingredient, by id or as it will be made, and the
+    person's brand, pack and price so far."""
+
+    ingredient_id: uuid.UUID | None = None
+    ingredient_name: Annotated[str, Field(max_length=200)] | None = None
+    ingredient_category: Annotated[str, Field(max_length=100)] | None = None
+    edits: dict[str, Any] = {}  # noqa: RUF012
+    price: PriceIn | None = None
+
+
+class BrandCheckOut(ApiModel):
+    """Why accepting would drop the brand, or null when it is kept, and the kind a new
+    product then starts with."""
+
+    dropped: Literal["not_a_brand", "store_name", "loose"] | None
+    kind: ProductKind
+
+
 class AcceptIn(ApiModel):
     action: Literal["new", "update"]
     product_id: uuid.UUID | None = None
     ingredient_id: uuid.UUID | None = None
     kind: ProductKind | None = None
+    # Keep the brand on produce even where it would be dropped (see BrandCheckOut).
+    keep_brand: bool = False
     edits: dict[str, Any] = {}  # noqa: RUF012
     record_price: bool = False
     # Overrides the page's price and what it is for; it also settles a price conflict.

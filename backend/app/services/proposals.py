@@ -728,6 +728,7 @@ class AcceptInput:
     product_id: uuid.UUID | None = None
     ingredient_id: uuid.UUID | None = None
     kind: str | None = None
+    keep_brand: bool = False  # on produce, one that would be dropped
     edits: dict[str, Any] = field(default_factory=dict)
     record_price: bool = False
     # The reviewer's price {amount, qty, unit}, over the page's.
@@ -1054,10 +1055,9 @@ async def _product_for(
         raise ApiError(404, "not_found", "No such ingredient.")
     if not str(merging.value(fields, "title") or "").strip():
         raise ApiError(422, "name_required", "Give the product a name.")
-    # The kind, and for produce no store's brand and no retail filler (issue 371).
     price = data.price or proposal.price
     begin, fields = await new_products.from_fields(
-        db, ingredient, fields, kind=data.kind, price=price
+        db, ingredient, fields, kind=data.kind, price=price, keep_brand=data.keep_brand
     )
     product = Product(
         id=new_id(),

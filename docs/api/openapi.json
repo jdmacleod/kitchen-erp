@@ -70,6 +70,11 @@
             ],
             "title": "Ingredient Id"
           },
+          "keep_brand": {
+            "default": false,
+            "title": "Keep Brand",
+            "type": "boolean"
+          },
           "kind": {
             "anyOf": [
               {
@@ -1586,6 +1591,105 @@
         "title": "BoughtAt",
         "type": "object"
       },
+      "BrandCheckIn": {
+        "additionalProperties": false,
+        "description": "What review would accept: the ingredient, by id or as it will be made, and the\nperson's brand, pack and price so far.",
+        "properties": {
+          "edits": {
+            "additionalProperties": true,
+            "default": {},
+            "title": "Edits",
+            "type": "object"
+          },
+          "ingredient_category": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ingredient Category"
+          },
+          "ingredient_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ingredient Id"
+          },
+          "ingredient_name": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ingredient Name"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PriceIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "BrandCheckIn",
+        "type": "object"
+      },
+      "BrandCheckOut": {
+        "additionalProperties": false,
+        "description": "Why accepting would drop the brand, or null when it is kept, and the kind a new\nproduct then starts with.",
+        "properties": {
+          "dropped": {
+            "anyOf": [
+              {
+                "enum": [
+                  "not_a_brand",
+                  "store_name",
+                  "loose"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dropped"
+          },
+          "kind": {
+            "enum": [
+              "branded",
+              "private_label",
+              "random_weight",
+              "loose",
+              "unbranded_vendor"
+            ],
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "dropped",
+          "kind"
+        ],
+        "title": "BrandCheckOut",
+        "type": "object"
+      },
       "BrandCompletions": {
         "additionalProperties": false,
         "description": "Known brand names for a row's Brand field (#390).",
@@ -2972,6 +3076,7 @@
               "ingredient_merge",
               "product_name",
               "product_brand",
+              "product_page_brand",
               "product_pack",
               "product_move",
               "unit_mismatch",
@@ -33566,6 +33671,60 @@
           }
         },
         "summary": "Accept Proposal",
+        "tags": [
+          "product proposals"
+        ]
+      }
+    },
+    "/api/v1/product-proposals/{proposal_id}/brand-check": {
+      "post": {
+        "description": "What accepting as a new product would do with the brand (03, 1H). Saves nothing.",
+        "operationId": "check_brand_api_v1_product_proposals__proposal_id__brand_check_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "proposal_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Proposal Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BrandCheckIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrandCheckOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Check Brand",
         "tags": [
           "product proposals"
         ]

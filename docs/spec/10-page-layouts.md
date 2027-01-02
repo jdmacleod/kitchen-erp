@@ -539,7 +539,7 @@ Reached from the inbox at `/catalog/products/review/:id`; no nav item. Laid out 
 - **Right, one surface, sections divided by space and Fraunces headings (no stacked cards):**
   - **Header:** h1 "New product: {title}" or "Update {product}", with the meta line "From {vendor} · {how it arrived} · {date}".
   - **Match:** neutral radio rows, "Update {product}" (preselected on a strong match) or "Create new product".
-  - **Summary:** name, brand, pack and barcode on one line. A field with alternatives or a conflict opens beneath it with its choices as radio rows, each with a neutral source badge; a model's guess carries a squash outline. Identity conflicts are squash, side by side, with no default.
+  - **Summary:** name, brand, pack and barcode on one line. A field with alternatives or a conflict opens beneath it with its choices as radio rows, each with a neutral source badge; a model's guess carries a squash outline. Identity conflicts are squash, side by side, with no default. For a new produce product whose brand would not be kept (03, 1H, #694), a line beneath says so and why, with "Keep the brand"; the kind shown is then the one it will start with, unless the person picked one.
   - **Ingredient:** the ingredient picker (1G).
   - **Images:** photo tiles (08) as a radio group for the main photo, each with its size in pixels, a role select and a Hide checkbox.
     - On an update whose product has a main photo, that photo leads the group as a "Current" tile with "Keep as main photo". It stays preselected unless a photo with more pixels arrived, so a lower-resolution photo never replaces it by default. Keeping it holds it: if the main-photo rule (03) would pick an arrived photo instead, accepting pins the kept one, as "Use as main photo" does.

@@ -16,7 +16,9 @@ sticks until the data changes. Kinds:
 - ``product_brand``: a brand that only says "none" or describes the food
   ("Organic"), a brand on loose produce (cleared: produce is sold by weight, the
   bunch or the piece, and the store's name is the vendor), or a brand on another
-  loose product (which is then a branded or private-label one);
+  loose product, packed produce included (which is then a branded or private-label one);
+- ``product_page_brand``: packed produce whose accepted page named a brand that was
+  dropped, offered it back (issue 694, ``cleanup_brands``);
 - ``product_pack``: produce whose name says "bunch" and whose pack doesn't, offered
   the pack "1 bunch" (issue 371, ``cleanup_packs``);
 - ``product_move``: a product under a generic ingredient whose name says it is a
@@ -42,6 +44,7 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass, field, replace
+from typing import Any
 
 from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert
@@ -60,12 +63,14 @@ from app.schemas.catalog import IngredientUpdate, ProductUpdate
 from app.schemas.catalog_cleanup import CleanupSuggestionOut
 from app.services import (
     catalog,
+    cleanup_brands,
     cleanup_ingredients,
     cleanup_moves,
     cleanup_packs,
     cleanup_parents,
     ingredient_duplicates,
     ingredient_reconcile,
+    new_products,
     unit_switch,
 )
 from app.services.cleanup_suggestion import Kind, Suggestion, as_out, parse_key, suggestion_key
@@ -78,6 +83,7 @@ KINDS: tuple[Kind, ...] = (
     "ingredient_name",
     "product_name",
     "product_brand",
+    "product_page_brand",
     "product_pack",
     "product_move",
     "unit_mismatch",
@@ -191,7 +197,16 @@ async def _product_rows(db: AsyncSession) -> list:
     return list(rows)
 
 
-def _products(rows: list, keys: set[str]) -> list[Suggestion]:
+def _keeps_brand(p: Any, stores: set[str]) -> bool:
+    """Whether produce filed as loose keeps its brand: it is packed (issue 694)."""
+    packed = new_products.is_packed(p.pack_qty, p.pack_unit, per_weight=p.kind == "random_weight")
+    house = p.brand_id is not None
+    return packed and not new_products.why_dropped(
+        p.brand, stores, house=house, packed=True, typed=True
+    )
+
+
+def _products(rows: list, keys: set[str], stores: set[str]) -> list[Suggestion]:
     proper = proper_noun_words()
     out = []
     for p in rows:
@@ -210,7 +225,7 @@ def _products(rows: list, keys: set[str]) -> list[Suggestion]:
                     "",
                 )
             )
-        elif p.brand and loose and produce:
+        elif p.brand and loose and produce and not _keeps_brand(p, stores):
             out.append(
                 Suggestion(
                     suggestion_key("product_brand", p.id, ""),
@@ -289,6 +304,7 @@ async def suggestions(db: AsyncSession, *, guess: bool = True) -> list[Suggestio
     rows = await _ingredients(db)
     keys = await brand_keys(db)
     products = await _product_rows(db)
+    stores = await new_products.store_names(db)
     found = [
         *(await _merges(db) if guess else []),
         *await cleanup_ingredients.usda_links(db, rows, guess=guess),
@@ -296,7 +312,8 @@ async def suggestions(db: AsyncSession, *, guess: bool = True) -> list[Suggestio
         *_names(rows, keys),
         *await unit_switch.unit_mismatches(db, rows, guess=guess),
         *cleanup_parents.missing_parents(rows),
-        *_products(products, keys),
+        *_products(products, keys, stores),
+        *await cleanup_brands.page_brands(db, products, stores),
         *await cleanup_moves.product_moves(
             db, guess=guess, rows=[p for p in products if p.ingredient_live]
         ),
@@ -466,6 +483,8 @@ async def _apply_one(db: AsyncSession, s: Suggestion) -> dict[str, int] | None:
     elif s.kind == "product_brand":
         update_ = ProductUpdate(kind=s.value) if s.value else ProductUpdate(brand=None)
         await catalog.update_product(db, s.subject_id, update_)
+    elif s.kind == "product_page_brand":
+        await cleanup_brands.apply(db, s.subject_id, s.value)
     elif s.kind == "product_pack":
         await cleanup_packs.apply(db, s.subject_id)
     elif s.kind == "ingredient_parent":
