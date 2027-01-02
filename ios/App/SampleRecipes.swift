@@ -21,7 +21,8 @@
       {"seq":\#(seq),"section":\#(json(section)),"raw_name":"\#(name)",
        "qty_kind":"\#(qty == nil ? "none" : "number")","qty":\#(json(qty)),"qty_high":null,
        "qty_text":null,"unit_text":\#(json(unit)),"note":\#(json(note)),"negligible":false,
-       "resolution":"unmatched","ingredient_id":null,"ref_path":null,
+       "resolution":"unmatched","ingredient_id":null,
+       "ref_path":\#(recipe == nil ? "null" : #""../basics/plum-syrup""#),
        "ref_recipe_id":\#(json(recipe))}
       """#
     }
@@ -72,7 +73,8 @@
 
     private static let plain = [
       ("Bramble crumble", "desserts"), ("Crème of leek soup", "soups"),
-      ("Lantern stew", "mains"), ("Thistle salad with a very long name for a small bowl", "sides"),
+      ("Lantern stew", "private/family"),
+      ("Thistle salad with a very long name for a small bowl", "sides"),
     ].map { title, folder in
       #"""
       {"id":"\#(UUID().uuidString)","title":"\#(title)","path":"\#(folder)/sample.cook",

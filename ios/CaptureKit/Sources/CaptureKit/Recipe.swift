@@ -57,6 +57,9 @@ public struct RecipeLine: Decodable, Equatable, Identifiable, Sendable {
 
   public var id: Int { seq }
 
+  /// Whether it uses another recipe, here or not.
+  var isRecipe: Bool { refPath != nil || refRecipeId != nil }
+
   /// "2 cups", "1–2 tsp", "a handful", or nothing.
   public var amount: String {
     let number =

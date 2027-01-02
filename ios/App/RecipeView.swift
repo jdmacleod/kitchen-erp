@@ -4,11 +4,22 @@ import SwiftUI
 /// One recipe: what goes in, then what to do.
 struct RecipeView: View {
   let model: RecipesModel
+  let sync: SyncModel
   let id: UUID
 
+  @State private var isSharing = false
+
   var body: some View {
-    if let recipe = model.book?[id] {
-      page(recipe)
+    if let book = model.book, let recipe = book[id] {
+      page(recipe, book)
+        .toolbar {
+          ToolbarItem(placement: .topBarTrailing) {
+            Button("Share this recipe", systemImage: "square.and.arrow.up") { isSharing = true }
+          }
+        }
+        .sheet(isPresented: $isSharing) {
+          ShareView(recipe: SharedRecipe(recipe, in: book, server: sync.connection))
+        }
     } else {
       ContentUnavailableView {
         Label("This recipe isn't here any more", systemImage: "book")
@@ -18,28 +29,31 @@ struct RecipeView: View {
     }
   }
 
-  private func page(_ recipe: Recipe) -> some View {
+  private func page(_ recipe: Recipe, _ book: RecipeBook) -> some View {
     List {
       Section { RecipeHeader(recipe: recipe) }
-      ForEach(Self.groups(recipe.lines)) { group in
+      ForEach(recipe.groups) { group in
         Section {
           ForEach(group.lines) { line in
-            if let other = line.refRecipeId, model.book?[other] != nil {
-              NavigationLink(value: other) { LineRow(line: line) }
+            let row = LineRow(line: line, name: book.name(of: line))
+            if let other = line.refRecipeId, book[other] != nil {
+              NavigationLink(value: other) { row }
             } else {
-              LineRow(line: line)
+              row
             }
           }
         } header: {
-          SectionTitle(group.name.map { "\($0) ingredients" } ?? "Ingredients")
+          SectionTitle(group.title)
         }
       }
       if let body = recipe.body {
         ForEach(Array(body.enumerated()), id: \.offset) { _, section in
           Section {
-            ForEach(section.numbered) { StepRow(step: $0) }
+            ForEach(section.numbered) { step in
+              StepRow(step: step) { book.name($0, in: recipe) }
+            }
           } header: {
-            SectionTitle(section.name ?? "Steps")
+            SectionTitle(section.title)
           }
         }
       } else {
@@ -51,23 +65,6 @@ struct RecipeView: View {
     }
     .navigationTitle(recipe.title)
     .navigationBarTitleDisplayMode(.inline)
-  }
-
-  private struct Group: Identifiable {
-    let id: Int
-    let name: String?
-    var lines: [RecipeLine]
-  }
-
-  /// Lines by section, in the recipe's own order.
-  private static func groups(_ lines: [RecipeLine]) -> [Group] {
-    lines.reduce(into: []) { groups, line in
-      if groups.last?.name == line.section, !groups.isEmpty {
-        groups[groups.count - 1].lines.append(line)
-      } else {
-        groups.append(Group(id: line.seq, name: line.section, lines: [line]))
-      }
-    }
   }
 }
 
@@ -87,8 +84,8 @@ private struct RecipeHeader: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
       Text(recipe.title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
-      if !facts.isEmpty {
-        Text(facts.joined(separator: " · ")).font(.subheadline).foregroundStyle(.caption)
+      if !recipe.facts.isEmpty {
+        Text(recipe.facts.joined(separator: " · ")).font(.subheadline).foregroundStyle(.caption)
       }
       if let source = recipe.source {
         Text("From \(source)").font(.subheadline).foregroundStyle(.caption)
@@ -101,17 +98,11 @@ private struct RecipeHeader: View {
       .accessibilityHint("Opens the recipe's web page")
     }
   }
-
-  private var facts: [String] {
-    [
-      recipe.serves.map { String(localized: "Serves \($0)") },
-      recipe.makesWords.map { String(localized: "Makes \($0)") }, recipe.time,
-    ].compactMap(\.self)
-  }
 }
 
 private struct LineRow: View {
   let line: RecipeLine
+  let name: String
 
   var body: some View {
     VStack(alignment: .leading, spacing: 2) {
@@ -124,7 +115,7 @@ private struct LineRow: View {
   }
 
   private var words: AttributedString {
-    var name = AttributedString(line.rawName)
+    var name = AttributedString(name)
     name.inlinePresentationIntent = .stronglyEmphasized
     return line.amount.isEmpty ? name : AttributedString("\(line.amount) ") + name
   }
@@ -132,6 +123,8 @@ private struct LineRow: View {
 
 private struct StepRow: View {
   let step: Step
+  /// A recipe used here goes by its title, not its file's name.
+  let naming: (String) -> String
 
   /// Holds a number and a note's symbol alike, so that the words line up.
   @ScaledMetric private var margin = 22
@@ -158,7 +151,7 @@ private struct StepRow: View {
       case .text(let words), .note(let words), .cookware(let words):
         text += AttributedString(words)
       case .ingredient(let name, let amount, let note, _):
-        text += Self.strong(name)
+        text += Self.strong(naming(name))
         if !amount.isEmpty { text += Self.quiet(" \(amount)") }
         if let note { text += Self.quiet(" (\(note))") }
       case .timer(let name, let amount):

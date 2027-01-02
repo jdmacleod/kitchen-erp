@@ -15,7 +15,7 @@ struct RecipesView: View {
     NavigationStack(path: $opened) {
       content
         .navigationTitle("Recipes")
-        .navigationDestination(for: UUID.self) { RecipeView(model: model, id: $0) }
+        .navigationDestination(for: UUID.self) { RecipeView(model: model, sync: sync, id: $0) }
     }
     // One that went at a sync takes its filter with it.
     .onChange(of: model.book) { _, book in

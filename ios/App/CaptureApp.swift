@@ -14,7 +14,10 @@ struct CaptureApp: App {
       }
       // The asset catalogue's accent colour alone isn't picked up on iOS 26.
       .tint(Color(.accent))
-      .task { await model.appOpened() }
+      .task {
+        SharedPage.clear()
+        await model.appOpened()
+      }
       .onChange(of: phase) { _, phase in
         switch phase {
         case .active: Task { await model.appReturned() }
