@@ -228,7 +228,8 @@ async def identify_for_proposal(db: AsyncSession, user: AppUser, proposal: Produ
         return 0
     if not proposal.for_raw_text_norm:
         return 0
-    # What Undo needs (``clip_undo``): the lines, and what the wording meant before.
+    # What Undo needs (``clip_undo``): the lines, those the wording had already
+    # matched, and what it meant before.
     lines = await queued_line_ids(db, proposal.for_vendor_id, proposal.for_raw_text_norm)
     alias = await db.scalar(
         select(ReceiptAlias).where(
@@ -242,6 +243,17 @@ async def identify_for_proposal(db: AsyncSession, user: AppUser, proposal: Produ
         "supply_category": alias.supply_category,
         "confirmed_count": alias.confirmed_count,
     }
+    older = await db.scalars(
+        select(PurchaseLine.id)
+        .join(Purchase, Purchase.id == PurchaseLine.purchase_id)
+        .join(VendorLocation, VendorLocation.id == Purchase.vendor_location_id)
+        .where(
+            VendorLocation.vendor_id == proposal.for_vendor_id,
+            PurchaseLine.raw_text_norm == proposal.for_raw_text_norm,
+            PurchaseLine.product_id.is_not(None),
+        )
+    )
+    older_ids = [str(i) for i in older]
     product = await db.get(Product, proposal.product_id)
     taught = line_words.align(proposal.for_raw_text_norm, product.name) if product else []
     applied = await apply_to_identify(
@@ -257,6 +269,7 @@ async def identify_for_proposal(db: AsyncSession, user: AppUser, proposal: Produ
         **(proposal.result or {}),
         "identified_lines": applied,
         "identified_line_ids": [str(i) for i in lines],
+        "older_line_ids": older_ids,
         "wording_before": before,
         "taught_words": [list(pair) for pair in taught],
     }
