@@ -13,8 +13,15 @@ struct ReceiptEditor: View {
   @State private var image = ImageState.loading
   @State private var isAskingToDelete = false
   @State private var failure: LocalizedStringKey?
+  @State private var suggestion = Suggestion.notAsked
   @Environment(\.dismiss) private var dismiss
   @Environment(\.dynamicTypeSize) private var textSize
+
+  private enum Suggestion {
+    case notAsked
+    case looking
+    case done
+  }
 
   private enum ImageState {
     case loading
@@ -38,7 +45,7 @@ struct ReceiptEditor: View {
           storeField
           DatePicker("Date", selection: $date, in: ...Date.now, displayedComponents: .date)
         }
-        if !isNew { stateSection }
+        if isNew { suggestionSection } else { stateSection }
         Section {
           picture
         } footer: {
@@ -126,6 +133,44 @@ struct ReceiptEditor: View {
         if isNew, store?.source == .nearby { Text("Suggested from where you are").font(.footnote) }
       }
       .foregroundStyle(.caption)
+    }
+  }
+
+  /// Asks for the location here, where the store it would suggest is missing.
+  @ViewBuilder private var suggestionSection: some View {
+    switch suggestion {
+    case .notAsked:
+      if model.canOfferSuggestions, store == nil {
+        Section {
+          Button("Suggest stores from where you are", systemImage: "location") { suggest() }
+        } footer: {
+          Text(
+            "iOS will ask for your location. It is compared with your stores on this phone, and never saved or sent."
+          )
+          .foregroundStyle(.caption)
+        }
+      }
+    case .looking:
+      Section {
+        LabeledContent("Looking for stores nearby") { ProgressView() }
+          .accessibilityElement(children: .combine)
+      }
+    case .done:
+      if store == nil, model.locationGrant == .on {
+        Section {
+          Text("No single store is clearly where you are. Choose one above.")
+            .foregroundStyle(.caption)
+        }
+      }
+    }
+  }
+
+  private func suggest() {
+    suggestion = .looking
+    Task {
+      await model.suggestStores()
+      if store == nil { store = model.nearby.suggested?.choice(.nearby) }
+      suggestion = .done
     }
   }
 
