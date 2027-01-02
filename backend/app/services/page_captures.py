@@ -25,6 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.catalog import extract as ladder
 from app.catalog import proposals as merging
+from app.catalog import sizes
 from app.catalog.listings import canonical_url
 from app.core.errors import ApiError
 from app.core.ids import new_id
@@ -245,10 +246,12 @@ async def capture_page(  # noqa: C901
     except ValueError:
         raise ApiError(422, "invalid_url", "That is not a web address.") from None
     vendor, maker = await _whose(db, data)
+    listed: list[sizes.Size] = []
     evidence = page_evidence(data, vendor, maker)
     if maker is not None:
         await maker_pages.one_at_a_time(db, canonical)
-        evidence.candidates = maker_pages.as_maker(evidence.candidates, maker, canonical)
+        listed = maker_pages.listed_on(data.page_url, data.structured_data, data.meta, maker)
+        evidence.candidates = maker_pages.as_maker(evidence.candidates, maker, canonical, listed)
     fields = merging.merge(evidence.candidates)
     listing = None
     if vendor is not None:
@@ -290,7 +293,9 @@ async def capture_page(  # noqa: C901
     )
     if result.created:
         if maker is not None:
-            await maker_pages.supersede_older(db, result.proposal)
+            if sizes.asks(listed) and (size := sizes.settled(listed)):
+                result.proposal.chosen_size = size.key
+            await maker_pages.supersede_older(db, result.proposal, canonical)
         if images:
             await product_photos.add_photos(
                 db,
@@ -384,6 +389,9 @@ async def run_job(db: AsyncSession, job: ProductJob) -> None:  # noqa: C901, PLR
             output["error"] = exc.code
         except IngestError as exc:
             output["error"] = exc.code
+    if sizes.asks(maker_pages.sizes_of(capture)):
+        # Read off the whole page, so which size these belong to can't be told.
+        found = [c for c in found if c.field not in sizes.SIZED]
     if found:
         proposal = await proposals.get_proposal(db, proposal.id, lock=True)
         if proposal.status == "pending":

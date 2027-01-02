@@ -45,6 +45,7 @@ import {
   OtherLinesWarning,
   StatusNotice,
 } from "../../components/catalog/ProposalStatusNotice";
+import { SizePicker, sizeBlocker } from "../../components/catalog/SizePicker";
 import { whose } from "../../components/catalog/StoreBrandBadge";
 import { UnitSelect } from "../../components/catalog/UnitSelect";
 import { useNavigateWithNotice } from "../../components/Notice";
@@ -123,7 +124,12 @@ export function ProductReviewPage() {
       </>
     );
   }
-  return <Review key={proposal.data.id} proposal={proposal.data} />;
+  return (
+    <Review
+      key={`${proposal.data.id} ${proposal.data.chosen_size ?? ""}`}
+      proposal={proposal.data}
+    />
+  );
 }
 
 interface Choice {
@@ -198,6 +204,7 @@ function Review({ proposal }: { proposal: Proposal }) {
     Boolean(proposal.price && vendor?.suggested_location_id),
   );
   const [location, setLocation] = useState<string | null>(vendor?.suggested_location_id ?? null);
+  const [sizeOpen, setSizeOpen] = useState(false);
   const [storeId, setStoreId] = useState(proposal.maker?.bought_at?.id ?? null);
   // A page that prices per different quantities (per lb and each) must be settled by a person.
   const priceConflict = Boolean(fields.price?.conflict);
@@ -300,7 +307,7 @@ function Review({ proposal }: { proposal: Proposal }) {
   const [confirmedNew, setConfirmedNew] = useState(false);
   const sameAs =
     isNew && !confirmedNew ? proposal.candidates?.find((c) => c.verdict === "same") : undefined;
-  const blocker = ((): string | null => {
+  const unsaid = ((): string | null => {
     if (readOnly) return null;
     if (!match) return "Choose whether to update a product or create one";
     if (conflicts.length > 0) return `Choose a ${conflicts[0][1].toLowerCase()} to accept`;
@@ -312,6 +319,7 @@ function Review({ proposal }: { proposal: Proposal }) {
     if (recordPrice && !priceValid) return "Give the posted price an amount and what it is for";
     return null;
   })();
+  const blocker = sizeBlocker(proposal, sizeOpen) ?? unsaid;
 
   const edits = (): Record<string, unknown> => {
     const out: Record<string, unknown> = {};
@@ -474,6 +482,13 @@ function Review({ proposal }: { proposal: Proposal }) {
           {nothingRead && !readOnly ? (
             <Alert tone="info">Nothing could be read from this photo. Fill in what you know.</Alert>
           ) : null}
+
+          <SizePicker
+            proposal={proposal}
+            readOnly={readOnly}
+            onOpen={setSizeOpen}
+            headingClass={reviewHeading}
+          />
 
           <fieldset ref={matchRef} disabled={readOnly}>
             <legend className={reviewHeading}>Match</legend>

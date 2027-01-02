@@ -24,6 +24,7 @@ from app.schemas.proposals import (
     ProposalList,
     ProposalOut,
     ProposalSummary,
+    SizeIn,
 )
 from app.services import (
     brands,
@@ -31,6 +32,7 @@ from app.services import (
     identify_queue,
     lookups,
     maker_pages,
+    page_sizes,
     product_short_names,
     product_updates,
     proposals,
@@ -61,6 +63,8 @@ async def proposal_out(db: AsyncSession, proposal: ProductProposal) -> ProposalO
         listing=proposal.listing,
         vendor=await proposals.vendor_context(db, proposal),  # type: ignore[arg-type]
         maker=await maker_pages.of_proposal(db, proposal),  # type: ignore[arg-type]
+        sizes=page_sizes.listed(capture),  # type: ignore[arg-type]
+        chosen_size=proposal.chosen_size,
         price=proposal.price,
         photos=[
             ProductPhotoOut.model_validate(p) for p in await proposals.photos_of(db, proposal.id)
@@ -127,6 +131,16 @@ async def edit_proposal(
 ) -> ProposalOut:
     """Set fields as a person; a new GTIN may supersede another pending proposal."""
     return await proposal_out(db, await proposals.edit(db, proposal_id, payload.edits))
+
+
+@router.put("/product-proposals/{proposal_id}/size", response_model=ProposalOut)
+async def choose_size(
+    proposal_id: uuid.UUID, payload: SizeIn, _: CurrentUser, db: DbSession
+) -> ProposalOut:
+    """Say which size of a maker's page is bought: only its details are then offered."""
+    return await proposal_out(
+        db, await page_sizes.choose(db, proposal_id, payload.size, payload.count)
+    )
 
 
 @router.post("/product-proposals/{proposal_id}/accept", response_model=ProposalOut)

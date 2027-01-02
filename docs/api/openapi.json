@@ -14635,6 +14635,74 @@
         "title": "PageCaptureIn",
         "type": "object"
       },
+      "PageSize": {
+        "additionalProperties": false,
+        "description": "One size a maker's page lists. A bundle's pack is what each one in it holds.",
+        "properties": {
+          "bundle": {
+            "title": "Bundle",
+            "type": "boolean"
+          },
+          "count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Count"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "on_page": {
+            "title": "On Page",
+            "type": "boolean"
+          },
+          "pack": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pack"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MakerPrice"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "pack",
+          "price",
+          "bundle",
+          "count",
+          "on_page"
+        ],
+        "title": "PageSize",
+        "type": "object"
+      },
       "ParentIn": {
         "additionalProperties": false,
         "properties": {
@@ -17612,6 +17680,17 @@
               }
             ]
           },
+          "chosen_size": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chosen Size"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -17784,6 +17863,14 @@
               }
             ],
             "title": "Short Title"
+          },
+          "sizes": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/PageSize"
+            },
+            "title": "Sizes",
+            "type": "array"
           },
           "status": {
             "enum": [
@@ -22150,6 +22237,36 @@
           "name"
         ],
         "title": "ShortNameOut",
+        "type": "object"
+      },
+      "SizeIn": {
+        "additionalProperties": false,
+        "description": "The size bought: its key, or \"other\" for none of those listed.",
+        "properties": {
+          "count": {
+            "anyOf": [
+              {
+                "maximum": 999.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Count"
+          },
+          "size": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Size",
+            "type": "string"
+          }
+        },
+        "required": [
+          "size"
+        ],
+        "title": "SizeIn",
         "type": "object"
       },
       "SkippedLine": {
@@ -33536,6 +33653,60 @@
           }
         },
         "summary": "Reject Proposal",
+        "tags": [
+          "product proposals"
+        ]
+      }
+    },
+    "/api/v1/product-proposals/{proposal_id}/size": {
+      "put": {
+        "description": "Say which size of a maker's page is bought: only its details are then offered.",
+        "operationId": "choose_size_api_v1_product_proposals__proposal_id__size_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "proposal_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Proposal Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SizeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProposalOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Choose Size",
         "tags": [
           "product proposals"
         ]

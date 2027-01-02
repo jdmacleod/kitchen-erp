@@ -17,7 +17,9 @@ from typing import Any, Literal
 from sqlalchemy import delete, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.catalog import extract as ladder
 from app.catalog import proposals as merging
+from app.catalog import sizes
 from app.core.errors import ApiError
 from app.models import MakerPage, MakerSite, Product, ProductCapture, ProductProposal
 from app.models.base import new_id
@@ -58,12 +60,9 @@ async def settle_site(
     return maker
 
 
-def as_maker(
-    candidates: list[merging.Candidate], maker: str, canonical: str
-) -> list[merging.Candidate]:
-    """The page's evidence, on the maker's word, with its address so that the page is
-    known again. The maker is the brand when the page names none."""
-    out = [
+def on_makers_word(candidates: list[merging.Candidate]) -> list[merging.Candidate]:
+    """What a page says, as the manufacturer's where the maker knows best."""
+    return [
         c
         if c.source not in _PAGE_SOURCES
         else replace(c, source="manufacturer")
@@ -71,10 +70,34 @@ def as_maker(
         else replace(c, via=VIA_MAKER)  # so that review doesn't call it a store's page
         for c in candidates
     ]
+
+
+def as_maker(
+    candidates: list[merging.Candidate], maker: str, canonical: str, listed: list[sizes.Size]
+) -> list[merging.Candidate]:
+    """The page's evidence, on the maker's word, with its address so that the page is
+    known again. The maker is the brand when the page names none. Of several sizes, only
+    the one that is settled counts."""
+    out = on_makers_word(sizes.only_of(sizes.settled(listed), None, listed, candidates, canonical))
     if not any(c.field == "brand" for c in out):
         out.append(merging.Candidate("brand", maker, "manufacturer"))
-    out.append(merging.Candidate("url", canonical, "page_data"))
     return out
+
+
+def sizes_of(capture: ProductCapture | None) -> list[sizes.Size]:
+    """The sizes a maker's page lists. A store's page is read as it always was."""
+    if capture is None or not capture.payload.get("maker"):
+        return []
+    page = capture.payload
+    return listed_on(
+        page["page_url"], page.get("structured_data") or [], page.get("meta") or {}, page["maker"]
+    )
+
+
+def listed_on(
+    page_url: str, blocks: list[str], meta: dict[str, str], maker: str
+) -> list[sizes.Size]:
+    return sizes.read(page_url, blocks, ladder.site_names(page_url, meta, maker))
 
 
 async def product_of(db: AsyncSession, fields: dict[str, Any]) -> uuid.UUID | None:
@@ -113,8 +136,12 @@ async def one_at_a_time(db: AsyncSession, canonical: str) -> None:
     )
 
 
-async def supersede_older(db: AsyncSession, proposal: ProductProposal) -> None:
-    """One waiting proposal for a maker's page, as for a store's (PR5). No commit."""
+async def supersede_older(
+    db: AsyncSession, proposal: ProductProposal, page: str | None = None
+) -> None:
+    """One waiting proposal for a maker's page, as for a store's (PR5). Each size has its
+    own; ``page`` names the whole page, which one nobody chose a size for is still about.
+    No commit."""
     url = merging.value(proposal.fields, "url")
     others = await db.scalars(
         select(ProductProposal)
@@ -123,7 +150,7 @@ async def supersede_older(db: AsyncSession, proposal: ProductProposal) -> None:
             ProductProposal.id != proposal.id,
             ProductProposal.listing.is_(None),
             ProductProposal.kind == "new_product",  # an update is a lookup's question
-            ProductProposal.fields["url"]["value"].astext == url,
+            ProductProposal.fields["url"]["value"].astext.in_({url, page or url}),
         )
         .with_for_update()
         .execution_options(populate_existing=True)
@@ -147,6 +174,9 @@ async def save(
     found = await of_proposal(db, proposal)
     if found is None:
         return
+    capture = await db.get(ProductCapture, proposal.capture_id) if proposal.capture_id else None
+    if proposal.chosen_size is None and sizes.asks(sizes_of(capture)):
+        raise ApiError(409, "size_not_chosen", "Say which size you buy first.")
     if isinstance(bought_at, uuid.UUID) and await db.get(Vendor, bought_at) is None:
         raise ApiError(404, "not_found", "No such vendor.")
     page = await db.scalar(

@@ -147,6 +147,28 @@ class MakerPageList(ApiModel):
     items: list[MakerPageOut]
 
 
+class PageSize(ApiModel):
+    """One size a maker's page lists. A bundle's pack is what each one in it holds."""
+
+    key: str
+    name: str
+    pack: dict[str, str] | None
+    price: MakerPrice | None
+    bundle: bool
+    # How many the bundle seems to hold, for a person to confirm.
+    count: int | None
+    # The page's own address names it.
+    on_page: bool
+
+
+class SizeIn(ApiModel):
+    """The size bought: its key, or "other" for none of those listed."""
+
+    size: Annotated[str, Field(min_length=1, max_length=64)]
+    # How many a bundle holds.
+    count: Annotated[int, Field(ge=1, le=999)] | None = None
+
+
 class ProposalOut(ApiModel):
     id: uuid.UUID
     kind: ProposalKind
@@ -165,6 +187,9 @@ class ProposalOut(ApiModel):
     listing: dict[str, Any] | None
     vendor: ProposalVendor | None = None
     maker: ProposalMaker | None = None
+    # For a maker's page with several sizes or a bundle: those it lists, and the one chosen.
+    sizes: list[PageSize] = []  # noqa: RUF012
+    chosen_size: str | None = None
     price: dict[str, Any] | None
     photos: list[ProductPhotoOut]
     jobs: list[ProductJobOut]

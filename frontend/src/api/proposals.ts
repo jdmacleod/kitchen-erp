@@ -113,6 +113,19 @@ export interface MakerPage {
   bought_at?: { id: string; name: string } | null;
 }
 
+/** One size a maker's page lists (issue 683); a bundle's pack is what each one holds. */
+export interface PageSize {
+  key: string;
+  name: string;
+  pack: Pack | null;
+  price: PriceBasis | null;
+  bundle: boolean;
+  /** How many the bundle seems to hold, for the person to confirm. */
+  count: number | null;
+  /** The page's own address names it. */
+  on_page: boolean;
+}
+
 export interface ProductJob {
   id: string;
   kind: string;
@@ -145,6 +158,9 @@ export interface Proposal {
   listing: { vendor_id: string; canonical_url: string; title?: string } | null;
   vendor: ProposalVendor | null;
   maker?: MakerPage | null;
+  /** For a maker's page with several sizes or a bundle: what it lists, and the one chosen. */
+  sizes?: PageSize[];
+  chosen_size?: string | null;
   price: { amount: string; qty?: string; unit?: string; is_promo?: boolean } | null;
   photos: ProductPhoto[];
   jobs: ProductJob[];
@@ -302,6 +318,19 @@ export function useAcceptProposal(id: string) {
     mutationFn: (input: AcceptInput) =>
       api<Proposal>(`/product-proposals/${encodeURIComponent(id)}/accept`, {
         method: "POST",
+        body: input,
+      }),
+    onSuccess: done,
+  });
+}
+
+/** Say which size of a maker's page is bought: the proposal comes back with its details. */
+export function useChooseSize(id: string) {
+  const done = useAfterDecision(id);
+  return useMutation({
+    mutationFn: (input: { size: string; count?: number }) =>
+      api<Proposal>(`/product-proposals/${encodeURIComponent(id)}/size`, {
+        method: "PUT",
         body: input,
       }),
     onSuccess: done,
