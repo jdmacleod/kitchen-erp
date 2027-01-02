@@ -105,17 +105,50 @@ describe("build identity line", () => {
   });
 });
 
+describe("the System page", () => {
+  it.each([
+    ["unknown", true],
+    ["abcdef12", false],
+  ])("with commit %s, shows the make up hint: %s", async (commit, shown) => {
+    mockApi({
+      "GET /auth/me": () => jsonResponse(200, adminUser),
+      "GET /health": () => jsonResponse(200, health({ version: "dev", commit, is_dev: true })),
+    });
+    renderApp("/settings/system");
+    await screen.findAllByTestId("build-identity");
+    expect(screen.queryAllByText("make up")).toHaveLength(shown ? 1 : 0);
+  });
+});
+
 describe("buildIdentity", () => {
   it("keeps both halves once a tag exists past the sha", () => {
     const result = buildIdentity(health({ version: "v0.2.0-5-gabc1234", commit: "abc1234" }));
     expect(result).toMatchObject({ primary: "abc1234", secondary: "v0.2.0-5-gabc1234" });
   });
 
-  it("reports the sentinels honestly rather than hiding them", () => {
-    // What a bare `docker compose up --build` produces: compose has no command
-    // substitution, so neither arg is set and the image says so.
-    const result = buildIdentity(health({ version: "dev", commit: "unknown", is_dev: true }));
-    expect(result).toMatchObject({ primary: "unknown", secondary: "dev", isDev: true });
+  it("says in words that no commit was recorded, with the build time", () => {
+    // A build outside a git checkout, or from a linked worktree without `make up`.
+    const result = buildIdentity(
+      health({
+        version: "dev",
+        commit: "unknown",
+        is_dev: true,
+        built_at: "2026-01-02T03:04:05Z",
+      }),
+    );
+    expect(result).toMatchObject({
+      primary: "Commit not recorded",
+      isDev: true,
+      commitKnown: false,
+    });
+    expect(result?.secondary).toMatch(/^built .*2026/);
+  });
+
+  it("shows a commit the image found itself once, marked unverified", () => {
+    const result = buildIdentity(
+      health({ version: "abcdef12-unverified", commit: "abcdef12", is_dev: true }),
+    );
+    expect(result).toMatchObject({ primary: "abcdef12-unverified", secondary: null });
   });
 
   it("returns null when either field is missing", () => {

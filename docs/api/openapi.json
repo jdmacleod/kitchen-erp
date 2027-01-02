@@ -5529,6 +5529,18 @@
       "HealthOut": {
         "additionalProperties": false,
         "properties": {
+          "built_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Built At"
+          },
           "checks": {
             "anyOf": [
               {
