@@ -31,9 +31,6 @@
   "src/api/purchases.ts": {
     "@typescript-eslint/no-redundant-type-constituents": {
       "count": 1
-    },
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 1
     }
   },
   "src/api/queries.ts": {
@@ -1111,11 +1108,6 @@
   },
   "src/test/ingredients.test.tsx": {
     "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/test/kitchen-switcher.test.tsx": {
-    "@typescript-eslint/no-unnecessary-condition": {
       "count": 1
     }
   },
