@@ -26,6 +26,8 @@ class CaptureStoreOut(ApiModel):
 
 class CaptureStoreList(ApiModel):
     items: list[CaptureStoreOut]
+    # Where else the phone can look for this server, should its address change.
+    addresses: list[str]
 
 
 class CaptureHelloIn(ApiModel):
@@ -50,6 +52,23 @@ def _only_this_computer(host: str) -> bool:
     return ip.is_loopback or ip.is_unspecified
 
 
+def phone_address(text: str) -> str:
+    """A server's address as a phone can use it: a scheme, a host and perhaps a port."""
+    text = text.strip().rstrip("/")
+    try:
+        parts = urlsplit(text)
+        port = parts.port
+    except ValueError:
+        raise ValueError("That isn't an address.") from None
+    if parts.scheme not in ("http", "https") or not parts.hostname:
+        raise ValueError("The address starts with http:// or https://.")
+    if port == 0 or text != f"{parts.scheme}://{parts.netloc}" or "@" in parts.netloc:
+        raise ValueError("The address is only the server's name and port.")
+    if _only_this_computer(parts.hostname):
+        raise ValueError("A phone can't reach this address. Use the one on your home network.")
+    return text
+
+
 class CapturePhoneIn(ApiModel):
     name: str = Field(min_length=1, max_length=200)
     # Where the phone finds this server: a scheme, a host and perhaps a port.
@@ -58,19 +77,7 @@ class CapturePhoneIn(ApiModel):
     @field_validator("address")
     @classmethod
     def _origin(cls, value: str) -> str:
-        text = value.strip().rstrip("/")
-        try:
-            parts = urlsplit(text)
-            port = parts.port
-        except ValueError:
-            raise ValueError("That isn't an address.") from None
-        if parts.scheme not in ("http", "https") or not parts.hostname:
-            raise ValueError("The address starts with http:// or https://.")
-        if port == 0 or text != f"{parts.scheme}://{parts.netloc}" or "@" in parts.netloc:
-            raise ValueError("The address is only the server's name and port.")
-        if _only_this_computer(parts.hostname):
-            raise ValueError("A phone can't reach this address. Use the one on your home network.")
-        return text
+        return phone_address(value)
 
 
 class CapturePhoneOut(ApiModel):

@@ -46,4 +46,9 @@ Then connect it: in the web app open **Settings > API tokens > Connect a phone**
 Receipts open its settings and scan the code. Plain `http://` works only for addresses on
 the home network.
 
+If the server's address changes, the app looks for it at the others it knows, and learns
+new ones each time it syncs. Two things make that dependable: give the server's computer
+a `.local` name (on a Mac, **System Settings > General > Sharing**, at the bottom), and
+reserve its address in your router. In the app, **Settings > Address** corrects it by hand.
+
 Never commit a scanned receipt or a screenshot of one: see `SECURITY.md`.
