@@ -60,7 +60,7 @@ const preview = (survivor: string, loser: string, name: string): MergeResult => 
 
 describe("an ingredient's own page", () => {
   it("merges into another ingredient after the link page's preview, keeping the other's name", async () => {
-    let current: Ingredient = flour;
+    let current = flour;
     const merges: RecordedCall[] = [];
     const calls = mockApi(
       routes(() => current, {
