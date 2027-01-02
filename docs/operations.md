@@ -173,13 +173,14 @@ From #640 the database runs on an image built here, for Intel and Apple silicon,
 in place of `postgis/postgis:16-3.5`, which was for Intel only. PostgreSQL stays at
 16 and PostGIS at 3.5, so the existing data is used as it is. The image's text
 sorting rules are newer, though, and indexes on text depend on them: `kerp migrate`
-notices and rebuilds the indexes, once.
+notices and rebuilds the indexes, once. Use `make up` for this, not a bare
+`docker compose up`: it keeps the app stopped until the indexes are right.
 
 ```sh
 make backup-now      # a good backup first, and proof that it restores
 make backup-drill
 git pull
-make up              # builds the image, restarts the database, migrates
+make up              # builds the image, stops the app, migrates, starts the app
 ```
 
 Expect a line like "Text sorts differently since the database image changed (2.31 to

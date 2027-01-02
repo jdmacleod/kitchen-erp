@@ -43,12 +43,13 @@ async def test_rebuilds_once_when_the_version_differs():
 async def test_template1_is_refreshed_so_databases_can_be_made():
     conn = await asyncpg.connect(OWNER_DSN)
     version = "SELECT datcollversion FROM pg_database WHERE datname = 'template1'"
+    change = "UPDATE pg_database SET datcollversion = $1 WHERE datname = 'template1'"
+    now = await conn.fetchval(version)
     try:
-        now = await conn.fetchval(version)
-        await conn.execute(
-            "UPDATE pg_database SET datcollversion = '2.31' WHERE datname = 'template1'"
-        )
+        await conn.execute(change, "2.31")
         await rebuild_if_changed(OWNER_DSN, lambda _: None)
         assert await conn.fetchval(version) == now
     finally:
+        # The server is shared: a wrong version here stops every later test run.
+        await conn.execute(change, now)
         await conn.close()
