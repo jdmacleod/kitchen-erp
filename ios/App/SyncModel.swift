@@ -27,6 +27,7 @@ final class SyncModel {
   }
 
   private var files: Files?
+  private var running: Task<SyncReport, Never>?
   private var wantsAnother = false
   private var retry: Task<Void, Never>?
   private var failures = 0
@@ -67,6 +68,7 @@ final class SyncModel {
       do { try ConnectionVault.clear() } catch { return false }
     }
     retry?.cancel()
+    running?.cancel()  // what it hasn't sent waits for the next server
     connection = nil
     trouble = nil
     return true
@@ -85,11 +87,16 @@ final class SyncModel {
       wantsAnother = false
       let round = Sync(
         server: Server(connection), receipts: files.receipts, storeList: files.stores)
-      let report = await round.run(
-        claim: { [weak self] id in await self?.claim(id) ?? false },
-        progress: { [weak self] in await self?.step() })
+      let work = Task {
+        await round.run(
+          claim: { [weak self] id in await self?.claim(id, for: connection) ?? false },
+          progress: { [weak self] in await self?.step() })
+      }
+      running = work
+      let report = await work.value
+      running = nil
       // Disconnected meanwhile: what this round met no longer matters.
-      guard self.connection == connection else { break }
+      guard self.connection?.tokenID == connection.tokenID else { break }
       trouble = report.trouble
       if let stores = report.stores {
         onStores(stores)
@@ -97,16 +104,22 @@ final class SyncModel {
       }
     } while wantsAnother && trouble == nil
     isSyncing = false
-    planRetry()
+    // Another server was connected while this was stopping, and has had no round yet.
+    if let current = self.connection, current.tokenID != connection.tokenID {
+      Task { await sync() }
+    } else {
+      planRetry()
+    }
   }
 
   func appLeft() {
     retry?.cancel()
   }
 
-  /// Takes a receipt for sending, in one step with the check that nobody is naming it.
-  private func claim(_ id: UUID) -> Bool {
-    guard connection != nil, !isHeld(id) else { return false }
+  /// Takes a receipt for sending, in one step with the check that nobody is naming it. A
+  /// round for a server that is no longer the connected one gets none.
+  private func claim(_ id: UUID, for server: Connection) -> Bool {
+    guard connection?.tokenID == server.tokenID, !isHeld(id) else { return false }
     sending = id
     return true
   }

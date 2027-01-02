@@ -12,17 +12,23 @@ private actor FakeServer {
   private(set) var paths: [String] = []
   private(set) var documents: [Data: UUID] = [:]
   private(set) var forms: [String] = []
+  private var stores: [UUID: String] = [:]
   private(set) var keys: [String] = []
   private(set) var wasGivenToken = false
   private var mishaps: [Mishap] = []
+  /// Another household's Kitchen ERP, or this one after the phone's access was removed.
   var isStranger = false
+  /// Another device altogether, such as a router with its own web page.
+  var isWebPage = false
   var isAway = false
   /// What the store list is answered with.
   var listStatus = 200
 
   func plan(_ next: Mishap...) { mishaps = next }
   func setList(status: Int) { listStatus = status }
-  func set(stranger: Bool = false, away: Bool = false) { (isStranger, isAway) = (stranger, away) }
+  func set(stranger: Bool = false, away: Bool = false, webPage: Bool = false) {
+    (isStranger, isAway, isWebPage) = (stranger, away, webPage)
+  }
 
   func answer(_ request: URLRequest, _ body: Data?) throws -> (Data, HTTPURLResponse) {
     if isAway { throw URLError(.cannotConnectToHost) }
@@ -37,6 +43,7 @@ private actor FakeServer {
       return (Data(text.utf8), try #require(response))
     }
     switch url.path() {
+    case _ where isWebPage: return try reply(200, "<html>Sign in</html>")
     case "/api/v1/capture/hello":
       let sent = try #require(body)
       let hello = try #require(JSONSerialization.jsonObject(with: sent) as? [String: String])
@@ -68,9 +75,14 @@ private actor FakeServer {
     keys.append(try #require(request.value(forHTTPHeaderField: "Idempotency-Key")))
     let isNew = documents[parts[1]] == nil
     let id = documents[parts[1]] ?? UUID()
+    // As the server does: a receipt it has already keeps the store it came with.
+    let store = forms.last?.firstMatch(of: /"store_id"\r\n\r\n([^\r]*)/).map { String($0.1) }
+    if isNew { stores[id] = store }
+    let hint = store.map { stores[id] == $0 ? #""kept""# : #""dropped""# } ?? "null"
     documents[parts[1]] = id
     if mishap == .answerLost { throw URLError(.networkConnectionLost) }
-    return try reply(isNew ? 201 : 200, #"{"document":{"id":"\#(id.uuidString.lowercased())"}}"#)
+    let document = #"{"id":"\#(id.uuidString.lowercased())"}"#
+    return try reply(isNew ? 201 : 200, #"{"document":\#(document),"store_hint":\#(hint)}"#)
   }
 }
 
@@ -142,6 +154,15 @@ private actor FakeServer {
     #expect(await server.documents.count == 1)
     // The server refuses a key used again with other fields.
     #expect(Set(await server.keys).count == 2)
+    // It came without a store the first time, and the server keeps it so.
+    #expect(try await receipts.contents().receipts.first?.isStoreDropped == true)
+  }
+
+  @Test func aStoreTheServerKeptIsNotCalledDropped() async throws {
+    try await scan(1, store: StoreChoice(id: UUID(), name: "Larkspur Market", source: .person))
+    try await scan(2)
+    try await sync()
+    #expect(try await receipts.contents().receipts.map(\.isStoreDropped) == [false, false])
   }
 
   @Test func anUnchangedRetryUsesTheSameKey() async throws {
@@ -154,10 +175,11 @@ private actor FakeServer {
   }
 
   /// 6C.4
-  @Test func aStrangerGetsNeitherTokenNorReceipt() async throws {
+  @Test(arguments: [(true, ServerTrouble.stranger), (false, .unknownPhone)])
+  func aStrangerGetsNeitherTokenNorReceipt(isWebPage: Bool, trouble: ServerTrouble) async throws {
     try await scan(1)
-    await server.set(stranger: true)
-    #expect(try await sync().trouble == .stranger)
+    await server.set(stranger: true, webPage: isWebPage)
+    #expect(try await sync().trouble == trouble)
     #expect(await server.paths == ["hello"])
     #expect(await server.wasGivenToken == false)
     #expect(try await states() == [.waiting])

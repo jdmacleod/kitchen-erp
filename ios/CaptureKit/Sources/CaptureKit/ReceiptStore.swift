@@ -223,10 +223,13 @@ public actor ReceiptStore {
   }
 
   /// The server has it. Its separate pages are no longer needed; the joined image stays.
-  public func markSent(_ id: UUID, document: UUID, at moment: Date) throws {
+  public func markSent(
+    _ id: UUID, document: UUID, storeDropped: Bool = false, at moment: Date
+  ) throws {
     try change(id) {
       $0.document = document
       $0.sentAt = moment
+      $0.storeDropped = storeDropped ? true : nil
       $0.refusal = nil
     }
     try? FileManager.default.removeItem(at: shelf.folder(id).pages)

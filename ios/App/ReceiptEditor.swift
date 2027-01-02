@@ -138,7 +138,11 @@ struct ReceiptEditor: View {
       }
     } footer: {
       if now.state == .onServer {
-        Text("To change its store now, open it on the server.").foregroundStyle(.caption)
+        Text(
+          now.isStoreDropped
+            ? "The server has this receipt, but didn't take this store for it. Open it on the server to check the store."
+            : "To change its store now, open it on the server."
+        ).foregroundStyle(.caption)
       }
     }
   }
