@@ -38,9 +38,12 @@ export function UnreadRows({ purchase, lines, busy, onAdd }: UnreadRowsProps) {
     );
   }
   // Each saved line answers one unread row, so a row printed twice and added once
-  // still offers the second.
+  // still offers the second. The lines a repeated row was already read into answer none.
   const saved = new Map<string | null, number>();
   for (const line of lines) saved.set(line.raw_text, (saved.get(line.raw_text) ?? 0) + 1);
+  for (const [row, read] of Object.entries(purchase.printed_checks?.repeats_read ?? {})) {
+    saved.set(row, (saved.get(row) ?? 0) - read);
+  }
   const added = rows.map((row) => {
     const left = saved.get(row) ?? 0;
     if (left > 0) saved.set(row, left - 1);
