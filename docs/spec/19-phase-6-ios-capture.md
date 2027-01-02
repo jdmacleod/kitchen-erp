@@ -254,6 +254,13 @@ that last worked and, if it is slow, the others; the first to pass `hello` is us
 remembered. Every address follows the same rule on plain HTTP. It can also be changed
 by hand in the app, keeping the token and the receipts.
 
+**Checking the connection.** "Check connection", in the settings and beside the
+list's message, goes through the network, the Local Network permission, an answer
+at any known address, a Kitchen ERP server, this phone's access and the store
+list. It stops at the first that fails and says what to do (#647). It sends no
+receipt. "Copy report" gives the steps, error codes and build, and never the
+key, the addresses, a store or anything from a receipt.
+
 **Store list.** The last good list is used however old it is, and its age is
 shown in Settings. When a store has left the list, waiting receipts keep their
 label and the server drops the hint. A hint is worked out at scan time and not
