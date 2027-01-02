@@ -47,6 +47,7 @@ from app.schemas.purchases import (
     RemovedOut,
     StoreCodeOfferOut,
     StoreCodeOfferResponse,
+    UnreadRowIn,
     VoidIn,
 )
 from app.services import (
@@ -520,6 +521,16 @@ async def add_line(
     purchase_id: uuid.UUID, payload: LineAdd, _: CurrentUser, db: DbSession
 ) -> PurchaseOut:
     return await purchase_out(db, await review.add_line(db, purchase_id, payload))
+
+
+@router.post("/purchases/{purchase_id}/unread-rows", response_model=PurchaseOut)
+async def settle_unread_row(
+    purchase_id: uuid.UUID, payload: UnreadRowIn, _: CurrentUser, db: DbSession
+) -> PurchaseOut:
+    """Answer a row the reader did not read as a line: not needed, or open again (#676)."""
+    return await purchase_out(
+        db, await review.settle_unread_row(db, purchase_id, payload.row, payload.not_needed)
+    )
 
 
 @router.put("/purchases/{purchase_id}/lines", response_model=PurchaseOut)

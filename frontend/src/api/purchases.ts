@@ -264,6 +264,8 @@ export interface PrintedChecks {
   unread_rows?: string[] | null;
   /** For an unread row that repeats one that was read: how many lines already have its text. */
   repeats_read?: Record<string, number> | null;
+  /** Unread rows a person said are not needed, one entry per row (issue 676). */
+  rows_not_needed?: string[] | null;
 }
 
 export interface RereadState {
@@ -366,6 +368,8 @@ export interface LineAddInput {
   parent_line_id?: string;
   product_id?: string;
   after_seq?: number;
+  /** A saving already in its item's price: counted as nothing (issue 676). */
+  in_price?: boolean;
 }
 
 export interface PurchaseHeaderInput {
@@ -611,6 +615,13 @@ export function useReplaceLines(purchaseId: string) {
 export function useAddLine(purchaseId: string) {
   return usePurchaseMutation(purchaseId, (input: LineAddInput) =>
     api<Purchase>(`/purchases/${enc(purchaseId)}/lines`, { method: "POST", body: input }),
+  );
+}
+
+/** Answer a row the reader did not read as a line: not needed, or open again (issue 676). */
+export function useSettleUnreadRow(purchaseId: string) {
+  return usePurchaseMutation(purchaseId, (input: { row: string; not_needed: boolean }) =>
+    api<Purchase>(`/purchases/${enc(purchaseId)}/unread-rows`, { method: "POST", body: input }),
   );
 }
 
