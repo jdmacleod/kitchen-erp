@@ -16,6 +16,7 @@ import asyncpg
 import httpx
 import pytest
 
+from app.core.config import get_settings
 from app.ingest import header
 from app.main import app
 from tests import geo_helpers as gh
@@ -354,6 +355,29 @@ async def test_a_phone_connects_from_its_code_alone(
     assert await owner_conn.fetchval("SELECT count(*) FROM idempotency_key") == 0
     listed = (await admin_client.get("/api/v1/api-tokens")).json()["items"]
     assert [t["name"] for t in listed] == ["hall phone"]
+
+
+async def test_a_phone_learns_every_address(
+    admin_client, client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+):
+    """#646. The one typed stays first, and a mistake in the setting reaches no phone."""
+    known = "http://192.168.1.20:8080 http://kitchen.local:8080 kitchen http://localhost:8080"
+    monkeypatch.setattr(get_settings(), "server_address", known)
+    made = await admin_client.post(
+        "/api/v1/capture/phones", json={"name": "phone", "address": "http://kitchen.local:8080"}
+    )
+    held = json.loads(scan(made.json()["code"]))
+    assert held["address"] == "http://kitchen.local:8080"
+    assert held["addresses"] == ["http://192.168.1.20:8080"]
+    signed = {"Authorization": f"Bearer {held['token']}"}
+    listed = await client.get("/api/v1/capture/stores", headers=signed)
+    assert listed.json()["addresses"] == ["http://192.168.1.20:8080", "http://kitchen.local:8080"]
+    # A new address is news, though no store changed.
+    monkeypatch.setattr(get_settings(), "server_address", "http://192.168.1.33:8080")
+    again = await client.get(
+        "/api/v1/capture/stores", headers=signed | {"If-None-Match": listed.headers["ETag"]}
+    )
+    assert again.status_code == 200 and again.json()["addresses"] == ["http://192.168.1.33:8080"]
 
 
 @pytest.mark.parametrize(

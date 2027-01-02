@@ -103,9 +103,7 @@ struct SettingsView: View {
 
   @ViewBuilder private func joining(_ joining: SyncModel.Joining) -> some View {
     Section {
-      LabeledContent("Address") {
-        Text(joining.connection.address.absoluteString).foregroundStyle(.caption)
-      }
+      addressRow(joining.connection)
       switch joining.step {
       case .explaining:
         Text(
@@ -143,6 +141,16 @@ struct SettingsView: View {
     }
   }
 
+  private func addressRow(_ connection: Connection) -> some View {
+    NavigationLink {
+      AddressView(sync: sync, addresses: connection.addresses)
+    } label: {
+      LabeledContent("Address") {
+        Text(connection.address.absoluteString).foregroundStyle(.caption)
+      }
+    }
+  }
+
   /// The app's own page, which lists the permissions it has asked for.
   private var settingsButton: some View {
     Button("Open the Settings app") {
@@ -152,9 +160,7 @@ struct SettingsView: View {
 
   @ViewBuilder private func connected(_ connection: Connection) -> some View {
     Section {
-      LabeledContent("Address") {
-        Text(connection.address.absoluteString).foregroundStyle(.caption)
-      }
+      addressRow(connection)
       LabeledContent("Stores") { Text(stores).foregroundStyle(.caption) }
     } header: {
       Text("Server").foregroundStyle(.caption)
