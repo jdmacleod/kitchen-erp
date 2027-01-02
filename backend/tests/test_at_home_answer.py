@@ -13,6 +13,7 @@ import pytest
 from app.catalog.at_home import Bought, Said, answer
 from app.core.db import get_sessionmaker
 from app.services import at_home
+from app.services.best_by import local_date
 from tests.catalog_helpers import make_ingredient, make_product
 from tests.pricebook_helpers import make_location
 from tests.resolution_helpers import make_receipt_purchase
@@ -88,7 +89,7 @@ async def home(admin_client: httpx.AsyncClient, admin, owner_conn: asyncpg.Conne
         )
         values = {
             "product_id": uuid.UUID(product["id"]),
-            "best_by": at.date() + timedelta(days=60),
+            "best_by": local_date(at) + timedelta(days=60),
             "best_by_source": "inferred",
             "stored_in": "room",
         } | set_
