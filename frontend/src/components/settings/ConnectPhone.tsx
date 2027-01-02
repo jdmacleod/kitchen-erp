@@ -11,7 +11,11 @@ function onlyThisComputer(address: string): boolean {
   try {
     const host = new URL(address).hostname;
     return (
-      host === "localhost" || host === "0.0.0.0" || host === "[::1]" || host.startsWith("127.")
+      host === "localhost" ||
+      host.endsWith(".localhost") ||
+      host === "0.0.0.0" ||
+      host === "[::1]" ||
+      host.startsWith("127.")
     );
   } catch {
     return false;

@@ -114,23 +114,26 @@ describe("connect a phone (19, 6A)", () => {
     expect(screen.getByLabelText("Server address")).toHaveValue("");
   });
 
-  it("makes no code for an address that means the phone itself", async () => {
-    const calls = mount("http://192.168.1.20:8080");
-    const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: "Connect a phone" }));
-    await user.type(screen.getByLabelText("Phone"), "Hall phone");
-    const address = screen.getByLabelText("Server address");
-    await user.clear(address);
-    await user.type(address, "http://localhost:8080");
-    expect(screen.getByText(/means the phone itself/)).toHaveTextContent(
-      "Use http://192.168.1.20:8080.",
-    );
-    await user.click(screen.getByRole("button", { name: "Show the code" }));
-    expect(calls.some((c) => c.path === "/capture/phones")).toBe(false);
-    await user.clear(address);
-    await user.type(address, "http://kitchen.local:8080");
-    expect(screen.queryByText(/means the phone itself/)).not.toBeInTheDocument();
-  });
+  it.each(["http://localhost:8080", "http://app.localhost:8080"])(
+    "makes no code for %s, which means the phone itself",
+    async (own) => {
+      const calls = mount("http://192.168.1.20:8080");
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole("button", { name: "Connect a phone" }));
+      await user.type(screen.getByLabelText("Phone"), "Hall phone");
+      const address = screen.getByLabelText("Server address");
+      await user.clear(address);
+      await user.type(address, own);
+      expect(screen.getByText(/means the phone itself/)).toHaveTextContent(
+        "Use http://192.168.1.20:8080.",
+      );
+      await user.click(screen.getByRole("button", { name: "Show the code" }));
+      expect(calls.some((c) => c.path === "/capture/phones")).toBe(false);
+      await user.clear(address);
+      await user.type(address, "http://kitchen.local:8080");
+      expect(screen.queryByText(/means the phone itself/)).not.toBeInTheDocument();
+    },
+  );
 
   it("says what to check until the phone connects, then that it has", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });

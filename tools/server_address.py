@@ -12,8 +12,9 @@ network with `WEB_PORT`, and nothing at all when there is no private address, or
 from __future__ import annotations
 
 import ipaddress
+import os
 import socket
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
 
 ENV_FILE = Path(__file__).resolve().parent.parent / ".env"
@@ -27,6 +28,12 @@ def read_env(path: Path) -> dict[str, str]:
         return {}
     pairs = (line.split("=", 1) for line in lines if "=" in line and not line.startswith("#"))
     return {name.strip(): value.split(" #", 1)[0].strip().strip("'\"") for name, value in pairs}
+
+
+def settings(path: Path, shell: Mapping[str, str]) -> dict[str, str]:
+    """The `.env` file with the shell's values over it, as Compose reads them."""
+    names = ("SERVER_ADDRESS", "WEB_BIND", "WEB_PORT")
+    return read_env(path) | {name: shell[name] for name in names if name in shell}
 
 
 def main_address() -> str | None:
@@ -54,4 +61,4 @@ def server_address(env: dict[str, str], find: Callable[[], str | None] = main_ad
 
 
 if __name__ == "__main__":
-    print(server_address(read_env(ENV_FILE)))
+    print(server_address(settings(ENV_FILE, os.environ)))

@@ -13,7 +13,7 @@ if not (REPO_ROOT / "tools" / "server_address.py").is_file():
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from tools.server_address import read_env, server_address  # noqa: E402
+from tools.server_address import read_env, server_address, settings  # noqa: E402
 
 HOME = "192.168.1.20"
 
@@ -43,3 +43,10 @@ def test_settings_are_read_from_the_env_file(tmp_path: Path) -> None:
     file.write_text("# WEB_PORT=1\nWEB_PORT=9000 # the usual is taken\nWEB_BIND='0.0.0.0'\n\n")
     assert read_env(file) == {"WEB_PORT": "9000", "WEB_BIND": "0.0.0.0"}  # noqa: S104
     assert read_env(tmp_path / "missing") == {}
+
+
+def test_the_shell_wins_over_the_env_file_as_in_compose(tmp_path: Path) -> None:
+    file = tmp_path / ".env"
+    file.write_text("WEB_PORT=8080\n")
+    env = settings(file, {"WEB_PORT": "9000", "HOME": "elsewhere"})
+    assert server_address(env, lambda: HOME) == "http://192.168.1.20:9000"
