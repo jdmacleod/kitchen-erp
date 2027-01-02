@@ -41,6 +41,7 @@ from app.services import (
     reread,
     resolution,
     row_boxes,
+    store_filling,
     waiting_lines,
 )
 
@@ -193,6 +194,17 @@ async def _fetch_cpi(sessionmaker: async_sessionmaker[AsyncSession]) -> None:
         log.error("cpi error", extra=loop_error_fields(exc))
 
 
+async def _fill_store_proposal(sessionmaker: async_sessionmaker[AsyncSession]) -> bool:
+    """One proposal at most. In a session of its own, so that one which can't be
+    filled never holds up the work after it."""
+    try:
+        async with sessionmaker() as db:
+            return await store_filling.fill_once(db)
+    except Exception as exc:
+        log.error("store proposal error", extra=loop_error_fields(exc))
+        return False
+
+
 async def _sweep_answers(sessionmaker: async_sessionmaker[AsyncSession]) -> None:
     """Delete answers kept for retries once past IDEMPOTENCY_TTL_HOURS (#635)."""
     try:
@@ -258,6 +270,9 @@ async def run(poll_seconds: float = 5.0) -> None:  # noqa: C901
                 # then one line for the naming pass (#88).
                 if not ran:
                     ran = await reread.run_read_once(db, locked_by=me)
+                # ...then what a new store's receipts say about it (19, 6D).
+                if not ran:
+                    ran = await _fill_store_proposal(sessionmaker)
                 if not ran:
                     ran = await row_boxes.run_once(db, unreadable_boxes)
                 if not ran:

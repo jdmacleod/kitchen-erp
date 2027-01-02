@@ -5,17 +5,19 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 from decimal import Decimal
+from typing import Any
 
 from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
     Index,
+    Integer,
     Numeric,
     String,
     UniqueConstraint,
 )
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, Timestamped, UUIDPrimaryKey
@@ -55,6 +57,10 @@ class StoreProposal(UUIDPrimaryKey, Timestamped, Base):
         CheckConstraint(
             f"{_in('status', PROPOSAL_OPEN)} OR lat IS NULL", name="ck_store_proposal_erased"
         ),
+        CheckConstraint(
+            f"{_in('status', PROPOSAL_OPEN)} OR (proposed -> 'pin') IS NULL",
+            name="ck_store_proposal_pin_erased",
+        ),
         Index("ix_store_proposal_status", "status"),
     )
 
@@ -68,6 +74,10 @@ class StoreProposal(UUIDPrimaryKey, Timestamped, Base):
     lon: Mapped[Decimal | None] = mapped_column(Numeric)
     accuracy_m: Mapped[Decimal | None] = mapped_column(Numeric)
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="waiting")
+    # What the server worked out, as {field: {"value", "source"}} (store_filling).
+    proposed: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+    # How many readings of its receipts that came from, so another one is noticed.
+    receipts_read: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     # The store it turned out to be, when accepted or matched.
     vendor_location_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("vendor_location.id", ondelete="SET NULL")
