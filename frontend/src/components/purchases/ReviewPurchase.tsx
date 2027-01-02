@@ -43,6 +43,7 @@ import {
   useSupplyCategories,
   type SupplyCategory,
 } from "../../api/supplies";
+import { commitEffect, commitProblem, PANEL, READY } from "../../lib/commitProblem";
 import {
   cmp,
   div,
@@ -54,8 +55,6 @@ import {
 import { fromDateTimeLocal, toDateTimeLocal } from "../../lib/openingHours";
 import {
   breakdown,
-  commitGapWords,
-  commitHint,
   linesMatch,
   purchasedItems,
   runningTotals,
@@ -68,10 +67,10 @@ import { Badge, Disclosure, SelectField, hintClass } from "../catalog/fields";
 import { UnitSelect } from "../catalog/UnitSelect";
 import { CategoryChip } from "../CategoryChip";
 import { useWidePage } from "../chrome";
-import { Dialog } from "../Dialog";
 import { useNotice } from "../Notice";
 import { SegmentedControl } from "../SegmentedControl";
 import { Alert, Button, Card, Field, focusRing, sectionHeading, tapTarget } from "../ui";
+import { CommitDialog, ReadyToCommit } from "./CommitDialog";
 import { commitWords } from "./commitWords";
 import { CorrectLines } from "./CorrectLines";
 import { SetAside, SupplyChoices } from "./KitchenSupply";
@@ -93,7 +92,7 @@ import { RememberCode } from "./RememberCode";
 import { RemovedLinesCaption } from "./RemovePurchase";
 import { PartialLines, RereadLines } from "./RereadLines";
 import { LineActions } from "./ReviewLineActions";
-import { ReadyToCommit, UnreadRows } from "./UnreadRows";
+import { UnreadRows } from "./UnreadRows";
 import { WhyOff } from "./WhyOff";
 
 const acceptedKindOf: Record<Suggestion["kind"], AcceptedKind> = {
@@ -116,6 +115,9 @@ const SHORTCUTS: [string, string][] = [
   ["c", "commit"],
   ["Esc", "close"],
 ];
+
+/** A panel the commit dialog can lead to takes focus, so it says where you landed. */
+const panelFocus = `rounded-md ${focusRing}`;
 
 function isEditable(el: HTMLElement): boolean {
   return (
@@ -182,7 +184,6 @@ export function ReviewPurchase({ purchase }: { purchase: Purchase }) {
   const [editing, setEditing] = useState<string | null>(null);
   const [packing, setPacking] = useState<string | null>(null); // the open pack editor (issue 592)
   const [confirming, setConfirming] = useState(false);
-  const commitButton = useRef<HTMLButtonElement>(null);
   // "Correct the lines" (issue 182): the whole draft in one table, saved at once.
   const [correcting, setCorrecting] = useState(false);
   const notice = useNotice();
@@ -373,6 +374,7 @@ export function ReviewPurchase({ purchase }: { purchase: Purchase }) {
       case "c":
         if (busy || lines.length === 0) return;
         event.preventDefault();
+        // A key is easily hit by mistake, so this asks even when nothing is left to settle.
         setConfirming(true);
         return;
       default:
@@ -395,6 +397,7 @@ export function ReviewPurchase({ purchase }: { purchase: Purchase }) {
     running: running?.get(line.id),
     line,
     attention: attends(line),
+    matched,
     itemLines,
     mergeInto: line.flags.includes("quantity_line")
       ? neighbours(line)
@@ -482,8 +485,22 @@ export function ReviewPurchase({ purchase }: { purchase: Purchase }) {
   const totalMissing = purchase.flags.includes("total_missing");
   // Committing lines that miss the receipt's total, or a receipt read only in part,
   // asks first: the prices it records would be missing lines.
-  const gapWords = commitGapWords(purchase, mismatch, linesPartial || rowsNotRead);
+  const problem = commitProblem(purchase, {
+    lines,
+    mismatch: whyOff,
+    partial: linesPartial,
+    rowsNotRead,
+  });
+  const effect = commitEffect(purchase, emitting, unresolved);
   const ready = needing.length === 0 && unresolved === 0 && readyToCommit(purchase);
+  const commitNow = () =>
+    commit.mutate(undefined, {
+      onSuccess: (committed) => {
+        setConfirming(false);
+        void announceCommit(committed);
+      },
+      onError: () => setConfirming(false),
+    });
   // The image transcriber was set up but could not read this receipt (04, 2O):
   // information, not a warning, and gone once the purchase is committed.
   const readFromTextScan =
@@ -542,7 +559,11 @@ export function ReviewPurchase({ purchase }: { purchase: Purchase }) {
         </Alert>
       ) : null}
       {ready ? <ReadyToCommit purchase={purchase} /> : null}
-      {whyOff ? <WhyOff purchase={purchase} onShowLine={showLine} /> : null}
+      {whyOff ? (
+        <div id={PANEL.whyOff} tabIndex={-1} className={panelFocus}>
+          <WhyOff purchase={purchase} onShowLine={showLine} />
+        </div>
+      ) : null}
       {decimalSuspects.length > 0 ? (
         <Alert tone="info">
           <span className="block">
@@ -567,15 +588,21 @@ export function ReviewPurchase({ purchase }: { purchase: Purchase }) {
           </Button>
         </Alert>
       ) : null}
-      {linesPartial ? <PartialLines purchase={purchase} disabled={busy} /> : null}
+      {linesPartial ? (
+        <div id={PANEL.partial} tabIndex={-1} className={panelFocus}>
+          <PartialLines purchase={purchase} disabled={busy} />
+        </div>
+      ) : null}
       {rowsNotRead && !linesPartial ? (
-        <UnreadRows
-          purchase={purchase}
-          lines={lines}
-          busy={busy}
-          onAdd={(input) => addLine.mutate(input)}
-          onSettle={(row, not_needed) => settleRow.mutate({ row, not_needed })}
-        />
+        <div id={PANEL.rows} tabIndex={-1} className={panelFocus}>
+          <UnreadRows
+            purchase={purchase}
+            lines={lines}
+            busy={busy}
+            onAdd={(input) => addLine.mutate(input)}
+            onSettle={(row, not_needed) => settleRow.mutate({ row, not_needed })}
+          />
+        </div>
       ) : null}
       {dateMissing ? (
         <Alert tone="info">
@@ -714,68 +741,36 @@ export function ReviewPurchase({ purchase }: { purchase: Purchase }) {
           {/* Below lg, Commit sits in the thumb zone just above the tab bar (G18). */}
           <div className="sticky bottom-[calc(6rem+env(safe-area-inset-bottom))] z-10 flex flex-wrap items-center gap-2 rounded-lg border border-neutral-200 bg-neutral-50/95 p-3 shadow-card backdrop-blur lg:bottom-4 dark:border-neutral-800 dark:bg-neutral-950/95">
             <Button
-              onClick={() => setConfirming(true)}
+              // Nothing left to settle: one click, and Reopen is the way back (issue 700).
+              onClick={() => (ready ? commitNow() : setConfirming(true))}
               disabled={busy || correcting || lines.length === 0}
               className="min-h-12 flex-1 text-base lg:min-h-10 lg:flex-none lg:text-sm"
             >
-              Commit purchase
+              {commit.isPending ? "Committing…" : "Commit purchase"}
             </Button>
             <span className={hintClass}>
               {correcting
                 ? "Save or cancel your corrections before committing."
                 : lines.length === 0
                   ? "Add the receipt's lines before committing."
-                  : commitHint(gapWords, unresolved)}
+                  : `${ready ? `${READY} ` : problem ? `${problem.words} ` : ""}${effect}`}
             </span>
           </div>
         </div>
       </div>
 
-      {/* The shared Dialog: focus stays inside, Escape or the scrim cancels, and
-          focus returns to Commit purchase (issue 314). */}
-      <Dialog
+      <CommitDialog
         open={confirming}
+        problem={problem}
+        effect={effect}
+        pending={commit.isPending}
+        onCommit={commitNow}
         onClose={() => setConfirming(false)}
-        labelledBy="commit-dialog-title"
-        placement="sheet"
-        initialFocus={commitButton}
-        className="p-5"
-      >
-        <h2 id="commit-dialog-title" className={sectionHeading}>
-          Commit this purchase?
-        </h2>
-        {gapWords ? (
-          <Alert tone="warn" className="mt-2">
-            {gapWords} Commit anyway, or go back and find the missing lines first.
-          </Alert>
-        ) : null}
-        <p className="mt-1 text-sm text-neutral-700 dark:text-neutral-300">
-          {emitting} {emitting === 1 ? "line emits" : "lines emit"} a price observation now.
-          {unresolved > 0
-            ? ` ${unresolved} unidentified ${unresolved === 1 ? "line waits" : "lines wait"} in the to-identify queue.`
-            : ""}
-        </p>
-        <div className="mt-4 flex flex-wrap gap-2">
-          <Button
-            ref={commitButton}
-            disabled={commit.isPending}
-            onClick={() =>
-              commit.mutate(undefined, {
-                onSuccess: (committed) => {
-                  setConfirming(false);
-                  void announceCommit(committed);
-                },
-                onError: () => setConfirming(false),
-              })
-            }
-          >
-            {commit.isPending ? "Committing…" : gapWords ? "Commit anyway" : "Commit"}
-          </Button>
-          <Button variant="secondary" onClick={() => setConfirming(false)}>
-            Cancel
-          </Button>
-        </div>
-      </Dialog>
+        onGoTo={(panel) => {
+          pendingFocus.current = panel;
+          setConfirming(false);
+        }}
+      />
     </div>
   );
 }
@@ -1006,6 +1001,8 @@ interface ReviewLineProps {
   line: PurchaseLine;
   /** Whether it needs a person: draws the eye to it. */
   attention: boolean;
+  /** The lines come to the printed total. */
+  matched: boolean;
   /** The lines' sum through this one, while the lines miss the total (2S). */
   running?: RunningTotal;
   itemLines: PurchaseLine[];
@@ -1409,7 +1406,7 @@ function ReviewLine(props: ReviewLineProps) {
       <td className={`${pad} pr-2 pl-1 tabular-nums`}>{line.seq}</td>
       <td className={`${pad} pr-2`}>
         <LineRaw line={line} compact={compact} />
-        <LineFlags line={line} itemLines={props.itemLines} />
+        <LineFlags line={line} itemLines={props.itemLines} matched={props.matched} />
       </td>
       <td className={`${pad} pr-2`}>
         {editing ? (
@@ -1520,7 +1517,7 @@ function ReviewCard(props: ReviewLineProps) {
           <LineRaw line={line} />
         </div>
         <div className="shrink-0 text-right text-xs text-neutral-600 dark:text-neutral-400">
-          <LineTags line={line} itemLines={props.itemLines} />
+          <LineTags line={line} itemLines={props.itemLines} matched={props.matched} />
         </div>
       </div>
       <div>

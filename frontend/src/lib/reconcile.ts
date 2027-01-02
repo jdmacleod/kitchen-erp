@@ -1,5 +1,5 @@
 import type { Purchase, PurchaseLine } from "../api/purchases";
-import { add, cmp, formatMoney, isDecimal, mul, roundTo, sub } from "./decimal";
+import { add, cmp, isDecimal, mul, roundTo, sub } from "./decimal";
 
 // Why a receipt's lines miss its printed total (2S, U1). Pure: the review page
 // renders what this finds, and each hint names the lines a fix would change.
@@ -308,33 +308,4 @@ export function totalHidingGap(purchase: Purchase, newTotal: string | undefined)
   if (newTotal === undefined || purchase.trust !== "check_lines") return null;
   const lines = purchase.lines_total ?? null;
   return lines !== null && isDecimal(newTotal) && cmp(newTotal, lines) === 0 ? newTotal : null;
-}
-
-/** What the commit dialog says about lines that miss the total, or none. */
-export function commitGapWords(
-  purchase: Purchase,
-  mismatch: boolean,
-  unread: boolean,
-): string | null {
-  const { gap } = breakdown(purchase);
-  const off = gap !== null && mismatch ? gap : null;
-  const words =
-    off === null
-      ? ""
-      : `The lines are ${formatMoney(off.replace("-", ""))} ${off.startsWith("-") ? "short of" : "over"} the receipt's total.`;
-  // Lines that come to the total have nothing missing, whatever row was passed over (issue 676).
-  if (unread && !linesMatch(purchase))
-    return `${words} Part of the receipt was not read, so some lines are missing.`.trim();
-  return words || null;
-}
-
-/** What the Commit bar says beside the button once the draft has lines: the gap
- * first, since "every item line has a product" read as all clear on a receipt
- * that was still short of its total. */
-export function commitHint(gapWords: string | null, unresolved: number): string {
-  const queued =
-    unresolved > 0
-      ? `${unresolved} unidentified ${unresolved === 1 ? "line" : "lines"} will go to the to-identify queue.`
-      : null;
-  return [gapWords, queued].filter(Boolean).join(" ") || "Every item line has a product.";
 }

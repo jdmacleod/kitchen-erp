@@ -5,6 +5,7 @@ import { cmp, formatMoney, isZero } from "../../lib/decimal";
 import { breakdown, type RunningTotal } from "../../lib/reconcile";
 import { Badge } from "../catalog/fields";
 import { Button } from "../ui";
+import { asksNothing } from "./settledFlags";
 
 // How a review line reads: its flags in words, what the receipt says and
 // prints, and what it was read as. Shared by the table and the cards.
@@ -265,8 +266,28 @@ export function flagLabel(flag: string): string {
   return FLAG_LABELS[flag] ?? flag.replaceAll("_", " ");
 }
 
+interface LineTagsProps {
+  line: PurchaseLine;
+  itemLines: PurchaseLine[];
+  /** The lines come to the printed total, which settles what some flags ask. */
+  matched: boolean;
+}
+
+/** A flag as a tag: amber while it asks something, neutral and without its "check" once settled. */
+function FlagBadge({ flag, matched }: { flag: string; matched: boolean }) {
+  // Wrapping: an unbroken "quantity from the print" made the # column
+  // wider than the text, pushing Product and Actions out of view.
+  return matched && asksNothing(flag, matched) ? (
+    <Badge wrap>{flagLabel(flag).replace(/: check$/, "")}</Badge>
+  ) : (
+    <Badge tone="warn" wrap>
+      {flagLabel(flag)}
+    </Badge>
+  );
+}
+
 /** The line's number, kind and flags. */
-export function LineTags({ line, itemLines }: { line: PurchaseLine; itemLines: PurchaseLine[] }) {
+export function LineTags({ line, itemLines, matched }: LineTagsProps) {
   return (
     <>
       <span className="tabular-nums">{line.seq}</span>
@@ -278,11 +299,7 @@ export function LineTags({ line, itemLines }: { line: PurchaseLine; itemLines: P
       ) : null}
       {shownFlags(line, itemLines).map((f) => (
         <span key={f} className="mt-1 block">
-          {/* Wrapping: an unbroken "quantity from the print" made the # column
-              wider than the text, pushing Product and Actions out of view. */}
-          <Badge tone="warn" wrap>
-            {flagLabel(f)}
-          </Badge>
+          <FlagBadge flag={f} matched={matched} />
         </span>
       ))}
     </>
@@ -290,16 +307,14 @@ export function LineTags({ line, itemLines }: { line: PurchaseLine; itemLines: P
 }
 
 /** In the table, a line's kind and flags sit under its receipt text, not under its number. */
-export function LineFlags({ line, itemLines }: { line: PurchaseLine; itemLines: PurchaseLine[] }) {
+export function LineFlags({ line, itemLines, matched }: LineTagsProps) {
   const flags = shownFlags(line, itemLines);
   if (line.line_kind === "item" && flags.length === 0) return null;
   return (
     <span className="mt-1 flex flex-wrap gap-1">
       {line.line_kind !== "item" ? <Badge>{line.line_kind}</Badge> : null}
       {flags.map((f) => (
-        <Badge key={f} tone="warn" wrap>
-          {flagLabel(f)}
-        </Badge>
+        <FlagBadge key={f} flag={f} matched={matched} />
       ))}
     </span>
   );

@@ -42,7 +42,7 @@ describe("receipt review counts", () => {
     expect(screen.getByText("4 items · 1 to identify")).toBeInTheDocument();
     expect(
       // The Commit bar leads with any gap to the total, then the count.
-      screen.getByText("1 unidentified line will go to the to-identify queue.", { exact: false }),
+      screen.getByText("1 line has no product and waits in To identify.", { exact: false }),
     ).toBeInTheDocument();
   });
 
@@ -63,7 +63,7 @@ describe("receipt review counts", () => {
     await user.keyboard("c");
     const dialog = await screen.findByRole("dialog", { name: "Commit this purchase?" });
     expect(dialog).toHaveTextContent(
-      "2 lines emit a price observation now. 1 unidentified line waits in the to-identify queue.",
+      "2 prices will be added to your price book. 1 line has no product and waits in To identify.",
     );
   });
 

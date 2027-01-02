@@ -4,21 +4,14 @@ import { formatMoney } from "../../lib/decimal";
 import {
   rowChoices,
   rowReading,
+  settledRowsWords,
   unreadRows,
   type RowChoice,
+  type RowReading,
   type UnreadRow,
 } from "../../lib/unreadRows";
+import { Disclosure } from "../catalog/fields";
 import { Alert, Button } from "../ui";
-
-/** Said first, so a finished receipt reads as finished (issue 676). */
-export function ReadyToCommit({ purchase }: { purchase: Purchase }) {
-  return (
-    <Alert tone="success">
-      The lines match the receipt's total of {formatMoney(purchase.total)}, and every item has a
-      product. Ready to commit.
-    </Alert>
-  );
-}
 
 interface UnreadRowsProps {
   purchase: Purchase;
@@ -51,25 +44,36 @@ export function UnreadRows({ purchase, lines, busy, onAdd, onSettle }: UnreadRow
       </Alert>
     );
   }
+  const items = (
+    <ul className="my-1 flex flex-col gap-2 pl-1">
+      {rows.map((row, i) => (
+        <RowItem
+          key={i}
+          row={row}
+          reading={rowReading(purchase, rows, row)}
+          choices={rowChoices(purchase, row)}
+          busy={busy}
+          onAdd={onAdd}
+          onSettle={onSettle}
+        />
+      ))}
+    </ul>
+  );
+  const settled = settledRowsWords(purchase, rows);
+  if (settled) {
+    return (
+      <Disclosure summary={settled} className="text-sm text-neutral-700 dark:text-neutral-300">
+        {items}
+      </Disclosure>
+    );
+  }
   const undecided = rows.some((r) => r.state === "open" && !rowReading(purchase, rows, r));
   return (
     <Alert tone="info">
       {rows.length === 1
         ? "This row on the receipt prints an amount but was not read as a line:"
         : "These rows on the receipt print an amount but were not read as lines:"}
-      <ul className="my-1 flex flex-col gap-2 pl-1">
-        {rows.map((row, i) => (
-          <RowItem
-            key={i}
-            row={row}
-            reading={rowReading(purchase, rows, row)}
-            choices={rowChoices(purchase, row)}
-            busy={busy}
-            onAdd={onAdd}
-            onSettle={onSettle}
-          />
-        ))}
-      </ul>
+      {items}
       {undecided ? "Check each against the receipt image before you choose." : null}
     </Alert>
   );
@@ -77,7 +81,7 @@ export function UnreadRows({ purchase, lines, busy, onAdd, onSettle }: UnreadRow
 
 interface RowItemProps {
   row: UnreadRow;
-  reading: string | null;
+  reading: RowReading | null;
   choices: RowChoice[];
   busy: boolean;
   onAdd: (input: LineAddInput) => void;
@@ -105,7 +109,7 @@ function RowItem({ row, reading, choices, busy, onAdd, onSettle }: RowItemProps)
       </li>
     );
   }
-  const nothingToAdd = reading?.endsWith("Nothing to add.") ?? false;
+  const nothingToAdd = reading?.settled !== undefined;
   const choosing = !nothingToAdd || anyway;
   return (
     <li className="flex flex-col gap-1">
@@ -117,7 +121,7 @@ function RowItem({ row, reading, choices, busy, onAdd, onSettle }: RowItemProps)
           </Button>
         )}
       </span>
-      {reading ? <span>{reading}</span> : null}
+      {reading ? <span>{reading.words}</span> : null}
       {choosing ? (
         <>
           <span className="flex flex-wrap items-center gap-2">
