@@ -149,8 +149,23 @@ rows scanned twice would be read as bought twice.
 within the server's limits, 32 MB and 50 megapixels, with margin. The separate
 pages are kept until the server has the receipt.
 
-**Naming.** When the scanner opens, the app asks for one location fix ("While
-Using"). It never tracks. The name is `{date}-{store}`:
+**First run.** A phone with no receipts and no server gets a short introduction
+(#648): what the app does, connecting, and the first scan. It can be left at any
+point, doesn't come back by itself, and can be opened again from the settings.
+
+**Permissions.** Each is asked for once, by itself, when the person has just chosen
+something that needs it, and never as a screen opens. The settings list all four,
+with what each is for.
+
+| Permission | Asked for |
+|---|---|
+| Camera | On the first scan, of a receipt or the server's code |
+| Local network | While connecting, after an explanation |
+| Location, "While Using" | On the naming screen, from "Suggest stores from where you are", or in the settings |
+| Badge | Once a receipt has reached the server, or in the settings |
+
+**Naming.** When the scanner opens, the app looks for one location fix, if that is
+allowed. It never tracks. The name is `{date}-{store}`:
 
 - The date is the scan's local date.
 - The store is the vendor's name in lower case with hyphens. A second receipt
@@ -198,7 +213,7 @@ A receipt on the server is removed from the phone after 30 days (R4).
 **When.** The app syncs when it is opened, after a scan, and on "Sync now". It
 also asks iOS for background refreshes. iOS decides whether and when those run,
 so the app never promises them: receipts may wait until it is next opened, and
-the icon's badge, once allowed in the app's settings, counts those still only on
+the icon's badge, once allowed, counts those still only on
 the phone. "Always" location, to wake
 the app on arriving home, is not asked for (R3).
 

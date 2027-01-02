@@ -9,6 +9,8 @@ struct CaptureApp: App {
   var body: some Scene {
     WindowGroup {
       ReceiptListView(model: model)
+        // The asset catalogue's accent colour alone isn't picked up on iOS 26.
+        .tint(Color(.accent))
         .task { await model.appOpened() }
         .onChange(of: phase) { _, phase in
           switch phase {
