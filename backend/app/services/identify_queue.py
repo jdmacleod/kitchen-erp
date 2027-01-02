@@ -242,6 +242,8 @@ async def identify_for_proposal(db: AsyncSession, user: AppUser, proposal: Produ
         "supply_category": alias.supply_category,
         "confirmed_count": alias.confirmed_count,
     }
+    product = await db.get(Product, proposal.product_id)
+    taught = line_words.align(proposal.for_raw_text_norm, product.name) if product else []
     applied = await apply_to_identify(
         db,
         user,
@@ -256,6 +258,7 @@ async def identify_for_proposal(db: AsyncSession, user: AppUser, proposal: Produ
         "identified_lines": applied,
         "identified_line_ids": [str(i) for i in lines],
         "wording_before": before,
+        "taught_words": [list(pair) for pair in taught],
     }
     await db.commit()
     return applied

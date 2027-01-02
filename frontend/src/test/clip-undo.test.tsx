@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { identifiedNote } from "../components/catalog/ProposalStatusNotice";
 import { flourProduct, flourProductId, units } from "./catalog-fixtures";
-import { adminUser, jsonResponse, mockApi, renderApp } from "./helpers";
+import { adminUser, errorResponse, jsonResponse, mockApi, renderApp } from "./helpers";
 
 const id = "0192a1b2-3c4d-7e5f-8a6b-1c2d3e4f9c02";
 const UNDO = `POST /product-proposals/${id}/undo-match`;
@@ -123,5 +123,29 @@ describe("undoing a clip's match", () => {
     expect(identifiedNote({ result, for_lines: lines }, "Aged Gouda")).toBe(
       " 2 lines reading PICKLED BEETS still wait in To identify.",
     );
+  });
+});
+
+describe("a card that didn't load", () => {
+  it("says so and can be tried again, rather than looking as if there were no matches", async () => {
+    let tries = 0;
+    mockApi({
+      "GET /auth/me": () => jsonResponse(200, adminUser),
+      "GET /health": () => jsonResponse(200, { status: "ok" }),
+      "GET /units": () => jsonResponse(200, { items: units }),
+      [`GET /products/${flourProductId}`]: () => jsonResponse(200, flourProduct),
+      [`GET /products/${flourProductId}/clip-matches`]: () =>
+        ++tries === 1
+          ? errorResponse(400, "http_error", "Not now.")
+          : jsonResponse(200, { items: [{ ...match, lines: 0 }] }),
+    });
+    renderApp(`/catalog/products/${flourProductId}`);
+    const alert = await screen.findByText(/load the lines matched from clipped pages/);
+    await userEvent.click(
+      within(alert.closest("[role=alert]")!).getByRole("button", {
+        name: "Try again",
+      }),
+    );
+    expect(await screen.findByText(/no lines now/)).toBeInTheDocument();
   });
 });
