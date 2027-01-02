@@ -2,25 +2,9 @@ import { isQuietLine, type Purchase, type PurchaseLine } from "../../api/purchas
 import { isSetAside } from "../../api/supplies";
 import { linesMatch } from "../../lib/reconcile";
 import { orphanSaving } from "./lineParts";
+import { asksNothing } from "./settledFlags";
 
 // What on a draft still needs a person, and when nothing does (issue 676).
-
-/** Flags that say what was done, not that anything needs a person (2S, U8). */
-const QUIET_FLAGS = ["parent_inferred", "saving_in_price", "left_waiting"];
-
-/**
- * Questions about amounts that the receipt's total answers once the lines come to
- * it: whether a saving is in the price, and which item a weight belongs to (issue 676).
- */
-const SETTLED_BY_TOTAL = [
-  "saving_in_price_by_total",
-  "saving_in_price_by_habit",
-  "saving_already_netted",
-  "savings_summary",
-  "saving_amount_from_row",
-  "qty_from_line_above",
-  "qty_from_line_below",
-];
 
 /**
  * A line that needs a person: flagged, or an item with no product or with
@@ -31,9 +15,7 @@ export function needsYou(line: PurchaseLine, matched = false): boolean {
   if (isQuietLine(line)) return false;
   const isItem = line.line_kind === "item";
   return (
-    line.flags.some(
-      (f) => !QUIET_FLAGS.includes(f) && !(matched && SETTLED_BY_TOTAL.includes(f)),
-    ) ||
+    line.flags.some((f) => !asksNothing(f, matched)) ||
     orphanSaving(line) ||
     (isItem && !isSetAside(line) && (!line.product || (line.suggestions?.length ?? 0) > 0))
   );

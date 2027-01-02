@@ -539,7 +539,7 @@ describe("receipt review", () => {
     await user.keyboard("c");
     const dialog = await screen.findByRole("dialog", { name: "Commit this purchase?" });
     expect(dialog).toHaveTextContent(
-      "2 lines emit a price observation now. 1 unidentified line waits in the to-identify queue.",
+      "2 prices will be added to your price book. 1 line has no product and waits in To identify.",
     );
     expect(within(dialog).getByRole("button", { name: "Commit anyway" })).toHaveFocus();
     await user.keyboard("{Enter}");
@@ -587,11 +587,13 @@ describe("receipt review", () => {
     rows[1].focus();
     await user.keyboard("c");
     const dialog = await screen.findByRole("dialog", { name: "Commit this purchase?" });
-    // The shared Dialog keeps Tab inside (issue 314): Commit, Cancel, then Commit again.
+    // The shared Dialog keeps Tab inside (issue 314): Commit, Cancel, the way to the problem, then Commit again.
     const commitButton = within(dialog).getByRole("button", { name: "Commit anyway" });
     expect(commitButton).toHaveFocus();
     await user.tab();
     expect(within(dialog).getByRole("button", { name: "Cancel" })).toHaveFocus();
+    await user.tab();
+    expect(within(dialog).getByRole("button", { name: "Show why it's off" })).toHaveFocus();
     await user.tab();
     expect(commitButton).toHaveFocus();
     await user.keyboard("{Escape}");

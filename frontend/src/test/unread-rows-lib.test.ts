@@ -21,7 +21,7 @@ function bought(total: string, extra: Partial<Purchase> = {}): Purchase {
 
 const read = (p: Purchase) => {
   const rows = unreadRows(p, p.lines);
-  return rowReading(p, rows, rows[0]);
+  return rowReading(p, rows, rows[0])?.words ?? null;
 };
 
 describe("rows not read", () => {

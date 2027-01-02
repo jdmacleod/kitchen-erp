@@ -48,8 +48,18 @@ export function unreadRows(purchase: Purchase, lines: PurchaseLine[]): UnreadRow
   }));
 }
 
+export interface RowReading {
+  words: string;
+  /** What a row that needs nothing added is; absent when adding it closes the gap. */
+  settled?: "saving" | "spare";
+}
+
 /** What the receipt's own figures say about one open row, or null when they don't. */
-export function rowReading(purchase: Purchase, rows: UnreadRow[], row: UnreadRow): string | null {
+export function rowReading(
+  purchase: Purchase,
+  rows: UnreadRow[],
+  row: UnreadRow,
+): RowReading | null {
   if (row.amount === null) return null;
   const { gap, savings, inPrice } = breakdown(purchase);
   if (linesMatch(purchase)) {
@@ -60,15 +70,34 @@ export function rowReading(purchase: Purchase, rows: UnreadRow[], row: UnreadRow
     const isSaving =
       missing !== null && (cmp(missing, row.amount) === 0 || cmp(missing, all) === 0);
     return isSaving
-      ? `This looks like a ${formatMoney(row.amount)} saving already in the price. Nothing to add.`
-      : "The lines already come to the receipt's total without it. Nothing to add.";
+      ? {
+          words: `This looks like a ${formatMoney(row.amount)} saving already in the price. Nothing to add.`,
+          settled: "saving",
+        }
+      : {
+          words: "The lines already come to the receipt's total without it. Nothing to add.",
+          settled: "spare",
+        };
   }
   if (gap === null || purchase.flags.includes("total_missing")) return null;
   if (cmp(add(gap, row.amount), "0") === 0)
-    return "Adding it as a purchase makes the lines match the receipt's total.";
+    return { words: "Adding it as a purchase makes the lines match the receipt's total." };
   if (cmp(gap, row.amount) === 0)
-    return "Adding it as a saving makes the lines match the receipt's total.";
+    return { words: "Adding it as a saving makes the lines match the receipt's total." };
   return null;
+}
+
+/** One line for rows that all need nothing, or null while any still does (issue 700). */
+export function settledRowsWords(purchase: Purchase, rows: UnreadRow[]): string | null {
+  const open = rows.filter((r) => r.state === "open");
+  const kinds = open.map((r) => rowReading(purchase, rows, r)?.settled);
+  if (rows.length === 0 || kinds.includes(undefined)) return null;
+  const n = open.length;
+  if (n === 0) return "Every printed row is accounted for.";
+  const what = n === 1 ? "1 printed row not added" : `${n} printed rows not added`;
+  if (kinds.includes("spare"))
+    return `${what}: the total matches without ${n === 1 ? "it" : "them"}.`;
+  return `${what}: ${n === 1 ? "a saving already in the price" : "savings already in the prices"}.`;
 }
 
 export interface RowChoice {
