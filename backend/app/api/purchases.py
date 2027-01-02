@@ -64,6 +64,7 @@ from app.services import (
     review,
     spelling,
     store_codes,
+    suggestion_products,
     supplies,
     unit_display,
     unit_switch,
@@ -289,6 +290,7 @@ async def purchase_out(
     if names is None:
         names = await purchases.resolver_names(db, [purchase])
     recorded = await purchases.recorded_lines(db, purchase.lines) if detail else None
+    offered = await suggestion_products.for_lines(db, purchase.lines) if detail else {}
     vocab = await spelling.vocabulary(db) if detail and purchase.status == "draft" else None
     lines = [
         LineOut(
@@ -326,7 +328,9 @@ async def purchase_out(
             spelling=spelling.suggest(line.raw_text, vocab)
             if vocab and line.line_kind == "item"
             else [],
-            suggestions=line.suggestions or [],
+            suggestions=(
+                suggestion_products.shown(line, offered) if detail else line.suggestions or []
+            ),
             recorded=None if recorded is None else line.id in recorded,
             code_offer=offers.get(line.id),  # type: ignore[arg-type]
             barcode=barcodes[line.id].barcode if line.id in barcodes else None,

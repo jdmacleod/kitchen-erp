@@ -3,7 +3,9 @@
 // The categories and their names come from the server; this file keeps no copy.
 
 import { useQuery } from "@tanstack/react-query";
+import { productTitle } from "./catalog";
 import { api } from "./client";
+import type { Suggestion } from "./purchases";
 
 export type SupplyCategory = "wraps" | "storage" | "cooking" | "filters" | "fuel";
 
@@ -42,10 +44,12 @@ export function isSetAside(line: { resolution: string | null }): boolean {
 
 /** What accepting a suggestion does, in words: a product, ignoring, or a kind of supply. */
 export function suggestionText(
-  s: { ignore: boolean; supply_category?: string | null; label: string },
+  s: Pick<Suggestion, "ignore" | "supply_category" | "label" | "product">,
   categories: SupplyCategoryInfo[] | undefined,
   ignoreText = "Ignore this line",
 ): string {
   if (s.supply_category) return `Kitchen supply: ${supplyLabel(categories, s.supply_category)}`;
-  return s.ignore ? ignoreText : s.label;
+  if (s.ignore) return ignoreText;
+  // A learned wording's label is the till's words; the product is what a person knows.
+  return s.product ? productTitle(s.product) : s.label;
 }
