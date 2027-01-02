@@ -4,9 +4,12 @@ import { useVendors } from "../../api/geo";
 import type { KnownProduct, Proposal } from "../../api/proposals";
 import { useLogin, useMe } from "../../api/queries";
 import {
+  checkLines,
   ClipForLinesChoice,
   clipSaved,
   linesFor,
+  type Mismatch,
+  MismatchChoice,
   usesTarget,
   UseKnownForLines,
 } from "../../components/capture/ClipForLines";
@@ -230,23 +233,32 @@ function Preview({
   // is that store's.
   const [target] = useState(() => readClipTarget());
   const [useFor, setUseFor] = useState<boolean | null>(null);
+  const [mismatch, setMismatch] = useState<Mismatch | null>(null);
   const storeId = preview?.vendor?.id ?? (vendorId || null);
   const forLines = usesTarget(target, useFor, storeId);
+  const warned = forLines ? mismatch : null;
 
   useEffect(() => {
     let live = true;
-    api<AddressPreview>("/product-captures/address", {
-      method: "POST",
-      body: { page_url: clip.page_url },
-    })
-      .then((p) => live && setPreview(p))
+    Promise.all([
+      api<AddressPreview>("/product-captures/address", {
+        method: "POST",
+        body: { page_url: clip.page_url },
+      }),
+      checkLines(target, clip),
+    ])
+      .then(([p, other]) => {
+        if (!live) return;
+        setMismatch(other);
+        setPreview(p);
+      })
       .catch((e) => live && setError(e));
     return () => {
       live = false;
     };
-  }, [clip.page_url]);
+  }, [clip, target]);
 
-  const save = async () => {
+  const save = async (withLines = forLines) => {
     setBusy(true);
     setError(null);
     try {
@@ -258,7 +270,7 @@ function Preview({
         channel: "clip",
         vendor_id: preview?.vendor ? preview.vendor.id : vendorId || undefined,
         without_store: !preview?.vendor && !vendorId && withoutStore,
-        for_lines: linesFor(target, forLines),
+        for_lines: linesFor(target, withLines),
       };
       const response = await fetch("/api/v1/product-captures", {
         method: "POST",
@@ -284,7 +296,7 @@ function Preview({
           err.details,
         );
       }
-      clipSaved(forLines);
+      clipSaved(withLines);
       onSaved(payload as Proposal, response.status === 200);
     } catch (e) {
       setError(e);
@@ -347,17 +359,27 @@ function Preview({
         </div>
       ) : null}
       {preview?.known ? <KnownNotice known={preview.known} /> : null}
+      {preview && target && warned ? (
+        <MismatchChoice
+          target={target}
+          mismatch={warned}
+          disabled={busy || needsChoice}
+          onSave={(withLines) => void save(withLines)}
+        />
+      ) : null}
       {preview?.known && target ? (
         <UseKnownForLines target={target} product={preview.known} />
       ) : null}
-      {target ? (
+      {preview && target && !warned ? (
         <ClipForLinesChoice target={target} checked={forLines} onChange={setUseFor} />
       ) : null}
       {error ? <Alert tone="error">{clipErrorMessage(error)}</Alert> : null}
       <div className="flex gap-2">
-        <Button disabled={busy || preview === null || needsChoice} onClick={() => void save()}>
-          {busy ? "Saving…" : "Save"}
-        </Button>
+        {warned ? null : (
+          <Button disabled={busy || preview === null || needsChoice} onClick={() => void save()}>
+            {busy ? "Saving…" : "Save"}
+          </Button>
+        )}
         <Button variant="secondary" onClick={() => window.close()}>
           Cancel
         </Button>

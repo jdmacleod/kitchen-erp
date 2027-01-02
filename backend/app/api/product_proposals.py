@@ -128,7 +128,7 @@ async def accept_proposal(
     proposal_id: uuid.UUID, payload: AcceptIn, user: CurrentUser, db: DbSession
 ) -> ProposalOut:
     """Create or update the product, its codes, listing, photos and posted price, together."""
-    data = proposals.AcceptInput(**payload.model_dump())
+    data = proposals.AcceptInput(**payload.model_dump(exclude={"match_lines"}))
     accepted = await proposals.accept(db, user, proposal_id, data)
     if accepted.product_id:
         # Proposals clipped before this product existed now see it (2P).
@@ -137,7 +137,8 @@ async def accept_proposal(
             # Receipt lines that print the new code and wait in the queue resolve now.
             await waiting_lines.match_waiting(db, user, accepted.product_id)
         # Clipped for waiting receipt lines: they are this product now (2D).
-        await identify_queue.identify_for_proposal(db, user, accepted)
+        if payload.match_lines:
+            await identify_queue.identify_for_proposal(db, user, accepted)
         accepted = await proposals.get_proposal(db, proposal_id)
     return await proposal_out(db, accepted)
 

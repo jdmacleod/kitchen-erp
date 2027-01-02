@@ -16,8 +16,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.catalog import proposals as merging
 from app.catalog import receipt_codes
 from app.ingest.lines import LEFT_WAITING, ZERO_ROW_FLAGS
-from app.models import AppUser, ProductProposal, Purchase, PurchaseLine
+from app.models import AppUser, Product, ProductProposal, Purchase, PurchaseLine
 from app.models.geo import Vendor, VendorLocation
+from app.services import line_words
 from app.services.resolution import decide_line
 
 
@@ -166,6 +167,10 @@ async def apply_to_identify(
 # --- clips for waiting lines (04, 2D) ------------------------------------------------
 
 
+# The fields of a page that say what it is about, for comparing with a line's words (#684).
+PAGE_WORDS = ("title", "brand", "category")
+
+
 async def waiting_proposals(db: AsyncSession) -> dict[tuple[str, str], dict[str, Any]]:
     """Per group, the newest pending proposal clipped for its lines, by its title."""
     rows = await db.scalars(
@@ -193,11 +198,19 @@ async def lines_for(db: AsyncSession, proposal: ProductProposal) -> dict[str, An
     if vendor is None:
         return None
     waiting = await queued_line_ids(db, vendor.id, proposal.for_raw_text_norm)
+    texts = [merging.value(proposal.fields, name) for name in PAGE_WORDS]
+    if strong := (proposal.match or {}).get("strong"):
+        # The product the page already is may be named as the receipt names it.
+        product = await db.get(Product, uuid.UUID(str(strong["product_id"])))
+        texts.append(product.name if product else None)
     return {
         "vendor_id": vendor.id,
         "vendor_name": vendor.name,
         "raw_text_norm": proposal.for_raw_text_norm,
         "waiting": len(waiting),
+        "shares_word": await line_words.page_shares_a_word(
+            db, vendor.id, proposal.for_raw_text_norm, texts
+        ),
     }
 
 

@@ -114,6 +114,8 @@ class ProposalForLines(ApiModel):
     vendor_name: str
     raw_text_norm: str
     waiting: int
+    # False when the page and the wording have no word in common: review warns (#684).
+    shares_word: bool
 
 
 class ProposalOut(ApiModel):
@@ -199,3 +201,5 @@ class AcceptIn(ApiModel):
     main_photo_id: uuid.UUID | None = None
     photo_roles: dict[uuid.UUID, PhotoRole] = {}  # noqa: RUF012
     hidden_photo_ids: list[uuid.UUID] = []  # noqa: RUF012
+    # False leaves the waiting lines it was clipped for in To identify (#684).
+    match_lines: bool = True

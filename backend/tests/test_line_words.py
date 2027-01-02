@@ -8,7 +8,7 @@ import pytest
 from hypothesis import assume, given
 from hypothesis import strategies as st
 
-from app.catalog.line_words import Vocabulary, align, suggest_words
+from app.catalog.line_words import Vocabulary, align, shares_a_word, suggest_words
 from app.catalog.names import singular_word
 
 
@@ -162,3 +162,25 @@ def test_with_two_vocabulary_words_fitting_no_vocabulary_change_is_made(case, ot
     assume(len({singular_word(w) for w in vocabulary.fits(word)}) > 1)
     changes = suggest_words([word.upper()], learned={}, spelled={}, vocabulary=vocabulary)
     assert [c for c in changes if c.source == "vocabulary"] == []
+
+
+# --- is a page about the line? (#684) ---------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("printed", "texts", "shares"),
+    [
+        ("PICKLED BEETS", ["Aged Gouda", "Hollow Creek", "Cheese"], False),
+        ("PICKLED BEETS", ["Beet salad"], True),  # one word, singular
+        ("HOLLOW CRK BEETS", ["Aged Gouda", "Hollow Creek"], True),  # the brand counts
+        ("CHKN BRST", ["Chicken breast"], True),  # plainly shortened, though not learned
+        ("CHOC BAR", ["Dark chocolate"], True),  # cut off
+        ("CAR WAX", ["Soft caramels"], False),  # too short to say so
+        ("ZZQ", ["Aged Gouda"], True),  # learned
+        ("MAC AND CHEESE", ["Salt and pepper"], False),  # "and" is nothing in common
+        ("4011 2.31 LB", ["Aged Gouda"], True),  # only a code: nothing to doubt
+        ("PICKLED BEETS", [None, ""], True),  # the page says nothing
+    ],
+)
+def test_a_line_and_a_page_with_no_word_in_common(printed, texts, shares):
+    assert shares_a_word(printed, texts, {"zzq": ["gouda"]}) is shares

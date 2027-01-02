@@ -41,7 +41,11 @@ function deliver(data: unknown, source: unknown) {
   });
 }
 
-function clipRoutes(storeId: string, known?: { product_id: string; name: string }) {
+function clipRoutes(
+  storeId: string,
+  known?: { product_id: string; name: string },
+  check: () => Response = () => jsonResponse(200, { title: "Rolled Oats 500g", shares_word: true }),
+) {
   return {
     "GET /auth/me": () => jsonResponse(200, adminUser),
     "GET /health": () => jsonResponse(200, { status: "ok" }),
@@ -53,6 +57,7 @@ function clipRoutes(storeId: string, known?: { product_id: string; name: string 
         item_number: "77123",
         known: known ? { ...known, reason: "listing" } : null,
       }),
+    "POST /product-captures/line-check": check,
     "POST /product-captures": () =>
       jsonResponse(201, { id: "0192a1b2-3c4d-7e5f-8a6b-1c2d3e4f9c01" }),
     "POST /to-identify/apply": () => jsonResponse(200, { applied: 2 }),
@@ -126,13 +131,74 @@ describe("a clip for marked lines", () => {
     await user.click(
       await screen.findByRole("button", { name: "Use Rolled oats for HC ROLLED OATS" }),
     );
-    expect(await screen.findByText("Identified 2 lines as Rolled oats.")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Matched 2 lines reading HC ROLLED OATS to Rolled oats."),
+    ).toBeInTheDocument();
     expect(calls.find((c) => c.path === "/to-identify/apply")?.body).toEqual({
       vendor_id: STORE,
       raw_text_norm: "HC ROLLED OATS",
       product_id: productId,
     });
     expect(calls.some((c) => c.path === "/product-captures")).toBe(false);
+  });
+});
+
+describe("a page about something else than the marked lines", () => {
+  const other = () => jsonResponse(200, { title: "Aged Gouda", shares_word: false });
+
+  it("says both and saves for the line only when told to", async () => {
+    setClipTarget(target);
+    const calls = mockApi(clipRoutes(STORE, undefined, other));
+    const user = await openClip(userEvent.setup());
+    const warning = await screen.findByRole("group", { name: /may be about something else/ });
+    expect(warning).toHaveTextContent("This page says Aged Gouda. The line says HC ROLLED OATS.");
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+    expect(screen.queryByRole("checkbox", { name: /Use for/ })).toBeNull();
+    await user.click(within(warning).getByRole("button", { name: "Save for this line anyway" }));
+    await screen.findByText(/Saved ·/);
+    expect(calls.find((c) => c.path === "/product-captures")?.body).toMatchObject({
+      for_lines: { vendor_id: STORE, raw_text_norm: "HC ROLLED OATS" },
+    });
+    expect(calls.find((c) => c.path === "/product-captures/line-check")?.body).toEqual({
+      page_url: PAGE,
+      title: "Rolled Oats 500g",
+      meta: {},
+      structured_data: [],
+      for_lines: { vendor_id: STORE, raw_text_norm: "HC ROLLED OATS" },
+    });
+  });
+
+  it("saves without the line, which stays marked", async () => {
+    setClipTarget(target);
+    const calls = mockApi(clipRoutes(STORE, undefined, other));
+    const user = await openClip(userEvent.setup());
+    await user.click(await screen.findByRole("button", { name: "Save without the line" }));
+    await screen.findByText(/Saved ·/);
+    const posted = calls.find((c) => c.path === "/product-captures");
+    expect((posted?.body as { for_lines?: unknown }).for_lines).toBeUndefined();
+    expect(readClipTarget()).not.toBeNull();
+  });
+
+  it("doesn't warn on another store's page until the lines are ticked", async () => {
+    setClipTarget(target);
+    mockApi(clipRoutes(OTHER, undefined, other));
+    const user = await openClip(userEvent.setup());
+    const box = await screen.findByRole("checkbox", { name: /Use for HC ROLLED OATS/ });
+    expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
+    await user.click(box);
+    expect(screen.getByRole("button", { name: "Save without the line" })).toBeEnabled();
+  });
+
+  it("saves as before when the check can't be made", async () => {
+    setClipTarget(target);
+    mockApi(
+      clipRoutes(STORE, undefined, () =>
+        jsonResponse(500, { error: { code: "internal", message: "" } }),
+      ),
+    );
+    await openClip(userEvent.setup());
+    expect(await screen.findByRole("checkbox", { name: /Use for HC ROLLED OATS/ })).toBeChecked();
+    expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
   });
 });
 
@@ -202,13 +268,104 @@ describe("a card's clip", () => {
   });
 });
 
-describe("after accepting a page clipped for lines", () => {
-  it("says how many receipt lines it identified", () => {
-    expect(identifiedNote({ result: { identified_lines: 2 } })).toBe(
-      " Identified 2 receipt lines.",
+describe("reviewing a page about something else than its lines", () => {
+  const id = "0192a1b2-3c4d-7e5f-8a6b-1c2d3e4f9c02";
+  const productId = "0192a1b2-3c4d-7e5f-8a6b-1c2d3e4f9c21";
+  const lines = {
+    vendor_id: STORE,
+    vendor_name: "Juniper Market",
+    raw_text_norm: "PICKLED BEETS",
+    waiting: 2,
+    shares_word: false,
+  };
+  const waiting = {
+    id,
+    kind: "product_update",
+    status: "pending",
+    product_id: productId,
+    capture: null,
+    fields: { title: { value: "Aged Gouda", source: "page_data", alternatives: [] } },
+    match: {
+      strong: { product_id: productId, reason: "listing" },
+      candidates: [],
+      preselect: `update:${productId}`,
+    },
+    listing: null,
+    price: null,
+    photos: [],
+    jobs: [],
+    decided_at: null,
+    result: null,
+    created_at: "2026-12-30T10:00:00Z",
+    for_lines: lines,
+  };
+  const reviewRoutes = (proposal: object) => ({
+    ...queueRoutes([]),
+    [`GET /product-proposals/${id}`]: () => jsonResponse(200, proposal),
+    "GET /product-proposals": () => jsonResponse(200, { items: [], counts: {} }),
+    [`POST /product-proposals/${id}/accept`]: () =>
+      jsonResponse(200, { ...waiting, status: "accepted", result: { product_id: productId } }),
+  });
+
+  it("warns beside Accept and leaves the lines alone unless told otherwise", async () => {
+    setOpener(null);
+    const calls = mockApi(reviewRoutes(waiting));
+    const user = userEvent.setup();
+    renderApp(`/catalog/products/review/${id}`);
+    const warning = await screen.findByRole("group", { name: /may be about something else/ });
+    expect(warning).toHaveTextContent(
+      "This page says Aged Gouda. The lines it was clipped for say PICKLED BEETS.",
     );
-    expect(identifiedNote({ result: { identified_lines: 1 } })).toBe(" Identified 1 receipt line.");
-    expect(identifiedNote({ result: { identified_lines: 0 } })).toBe("");
-    expect(identifiedNote({ result: null })).toBe("");
+    expect(screen.queryByText(/accepting also identifies/)).toBeNull();
+    const box = within(warning).getByRole("checkbox", {
+      name: "Match these 2 lines at Juniper Market to it anyway",
+    });
+    expect(box).not.toBeChecked();
+    await user.click(screen.getByRole("button", { name: "Accept" }));
+    await waitFor(() =>
+      expect(calls.find((c) => c.path.endsWith("/accept"))?.body).toMatchObject({
+        match_lines: false,
+      }),
+    );
+  });
+
+  it("matches them when told to, and without asking when a word is shared", async () => {
+    setOpener(null);
+    for (const shares_word of [false, true]) {
+      const calls = mockApi(reviewRoutes({ ...waiting, for_lines: { ...lines, shares_word } }));
+      const user = userEvent.setup();
+      const { unmount } = renderApp(`/catalog/products/review/${id}`);
+      const accept = await screen.findByRole("button", { name: "Accept" });
+      if (shares_word) expect(screen.getByText(/accepting also identifies/)).toBeInTheDocument();
+      else await user.click(screen.getByRole("checkbox", { name: /Match these 2 lines/ }));
+      await user.click(accept);
+      await waitFor(() =>
+        expect(calls.find((c) => c.path.endsWith("/accept"))?.body).toMatchObject({
+          match_lines: true,
+        }),
+      );
+      unmount();
+    }
+  });
+});
+
+describe("after accepting a page clipped for lines", () => {
+  const lines = {
+    vendor_id: STORE,
+    vendor_name: "Juniper Market",
+    raw_text_norm: "PICKLED BEETS",
+    waiting: 0,
+  };
+  it("says what was matched to what, or what still waits", () => {
+    const note = (n: number | undefined, waiting = 0) =>
+      identifiedNote(
+        { result: { identified_lines: n }, for_lines: { ...lines, waiting } },
+        "Aged Gouda",
+      );
+    expect(note(2)).toBe(" Matched 2 lines reading PICKLED BEETS to Aged Gouda.");
+    expect(note(1)).toBe(" Matched 1 line reading PICKLED BEETS to Aged Gouda.");
+    expect(note(0)).toBe("");
+    expect(note(undefined, 1)).toBe(" 1 line reading PICKLED BEETS still waits in To identify.");
+    expect(identifiedNote({ result: null, for_lines: null }, "Aged Gouda")).toBe("");
   });
 });

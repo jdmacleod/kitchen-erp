@@ -61,6 +61,45 @@ def align(raw_text_norm: str, product_name: str) -> list[tuple[str, str]]:
     return pairs
 
 
+# --- is a page about the line? (#684) --------------------------------------------
+
+# Words any two descriptions may have in common.
+_GLUE = frozenset({"and", "the", "with", "for", "from", "per", "our"})
+# A cut-off word is sure only at this length: "CHOC" is chocolate, "CAR" could be anything.
+_MIN_PREFIX = 4
+
+
+def _stands_for(word: str, other: str) -> bool:
+    """True when ``word`` is ``other`` shortened: half its letters, or its beginning."""
+    if len(word) * 2 >= len(other) and _abbreviates(word, other):
+        return True
+    return len(word) >= _MIN_PREFIX and other.startswith(word)
+
+
+def shares_a_word(
+    raw_text_norm: str, texts: Iterable[str | None], learned: Mapping[str, Iterable[str]]
+) -> bool:
+    """False when the line and the texts are, by their words, about different things.
+
+    One word in common is enough: itself, its singular, what it was learned to stand
+    for, or a word it plainly shortens. With nothing to compare on either side, such as
+    a line that is only a code, there is nothing to doubt, so the answer is True.
+    """
+    printed = [w for w in _printed_words(raw_text_norm) if w not in _GLUE]
+    found = {w for t in texts if t for w in _LETTERS.findall(t.lower())} - _GLUE
+    if not any(len(w) >= _MIN_EXPANSION for w in printed) or not found:
+        return True
+    found |= {singular_word(w) for w in found}
+    for word in printed:
+        meanings = {word, singular_word(word), *learned.get(word, ())}
+        meanings |= {singular_word(m) for m in meanings}
+        if meanings & found:
+            return True
+        if len(word) >= _MIN_EXPANSION and any(_stands_for(word, w) for w in found):
+            return True
+    return False
+
+
 # --- a suggested name from the printed words (#384) -----------------------------
 
 

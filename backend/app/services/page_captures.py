@@ -40,6 +40,8 @@ from app.models import (
 )
 from app.models.geo import Vendor
 from app.services import (
+    identify_queue,
+    line_words,
     lookups,
     page_reading,
     plugins,
@@ -155,6 +157,33 @@ def listing_from_fields(listing: dict[str, Any], fields: dict[str, Any]) -> dict
     }
 
 
+def page_evidence(data: PageCapture, vendor: Vendor | None) -> ladder.PageEvidence:
+    """What the page's own data, tags, address and tab title say about the product."""
+    evidence = ladder.extract(
+        data.page_url,
+        meta=data.meta,
+        structured_data=data.structured_data,
+        vendor_name=vendor.name if vendor else None,
+    )
+    names = ladder.site_names(data.page_url, data.meta, vendor.name if vendor else None)
+    # A tab title like "Product Detail" names the page, not the product: it is no title,
+    # so the adapter's or the model's name can win later.
+    if data.title and not ladder.placeholder_title(data.title[:200], names):
+        title = ladder.clean_title(data.title[:200], names)
+        evidence.candidates.append(merging.Candidate("title", title, "page_meta"))
+    return evidence
+
+
+async def line_check(db: AsyncSession, data: PageCapture) -> tuple[str | None, bool]:
+    """The page's title, and whether it has a word in common with the lines it is for.
+    Nothing is saved."""
+    check_sizes(data)
+    assert data.for_lines is not None  # the schema requires it  # noqa: S101
+    fields = merging.merge(page_evidence(data, await match_vendor(db, data.page_url)).candidates)
+    texts = [merging.value(fields, name) for name in identify_queue.PAGE_WORDS]
+    return texts[0], await line_words.page_shares_a_word(db, *data.for_lines, texts)
+
+
 async def capture_page(  # noqa: C901
     db: AsyncSession, user: AppUser, data: PageCapture
 ) -> proposals.CaptureResult:
@@ -180,18 +209,7 @@ async def capture_page(  # noqa: C901
             raise ApiError(404, "not_found", "No such vendor.")
     elif not data.without_store:
         vendor = await match_vendor(db, data.page_url)
-    evidence = ladder.extract(
-        data.page_url,
-        meta=data.meta,
-        structured_data=data.structured_data,
-        vendor_name=vendor.name if vendor else None,
-    )
-    names = ladder.site_names(data.page_url, data.meta, vendor.name if vendor else None)
-    # A tab title like "Product Detail" names the page, not the product: it is no title,
-    # so the adapter's or the model's name can win later.
-    if data.title and not ladder.placeholder_title(data.title[:200], names):
-        title = ladder.clean_title(data.title[:200], names)
-        evidence.candidates.append(merging.Candidate("title", title, "page_meta"))
+    evidence = page_evidence(data, vendor)
     fields = merging.merge(evidence.candidates)
     listing = None
     if vendor is not None:

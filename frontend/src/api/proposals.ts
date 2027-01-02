@@ -169,6 +169,8 @@ export interface Proposal {
     vendor_name: string;
     raw_text_norm: string;
     waiting: number;
+    /** False when the page and the wording have no word in common (issue 684). */
+    shares_word?: boolean;
   } | null;
 }
 
@@ -205,6 +207,8 @@ export interface AcceptInput {
   main_photo_id?: string;
   photo_roles?: Record<string, PhotoRole>;
   hidden_photo_ids?: string[];
+  /** False leaves the lines it was clipped for in To identify. */
+  match_lines?: boolean;
 }
 
 export const SOURCE_BADGES: Record<FieldSource, string> = {
