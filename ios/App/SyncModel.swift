@@ -38,9 +38,12 @@ final class SyncModel {
   private(set) var absence: Absence?
   /// The receipt being sent now.
   private(set) var sending: UUID?
+  /// When the store list last came. Settings shows it.
   private(set) var storesUpdatedAt: Date?
   /// Whether the server has answered since the app opened.
   private var hasAnswered = false
+  /// When the server last proved itself, even if the connection dropped right after.
+  private(set) var reachedAt: Date?
 
   /// iOS doesn't say, so this is what connecting has shown.
   var localNetwork: Grant {
@@ -68,7 +71,10 @@ final class SyncModel {
   @ObservationIgnored var onChange: () async -> Void = {}
   @ObservationIgnored var onStores: ([Store]) -> Void = { _ in }
 
-  func open(receipts: ReceiptStore, stores: StoreList, usesVault: Bool) throws {
+  func open(
+    receipts: ReceiptStore, stores: StoreList, usesVault: Bool, sample: Connection? = nil
+  ) throws {
+    if !usesVault { connection = sample }
     if usesVault {
       connection = try ConnectionVault.load(.household)
       if let scanned = try ConnectionVault.load(.scanned), joining == nil {
@@ -78,6 +84,9 @@ final class SyncModel {
     }
     files = Files(receipts: receipts, stores: stores, usesVault: usesVault)
     storesUpdatedAt = stores.updatedAt
+    // A phone from before this was kept has only the list to go by.
+    let kept = usesVault ? UserDefaults.standard.object(forKey: Self.reached) as? Date : nil
+    reachedAt = [kept, stores.updatedAt].compactMap(\.self).max()
   }
 
   /// Takes a scanned code. iOS asks about the local network the first time, so it is
@@ -119,7 +128,7 @@ final class SyncModel {
         }
         stopJoining()
         connection = found
-        hasAnswered = true
+        noteAnswer()
         clearTrouble()
         await sync()
       } catch {
@@ -185,6 +194,14 @@ final class SyncModel {
     if let absence = await Self.absence(of: new) { throw .absent(absence) }
     do { try await Server(new).prove() } catch { throw .server(error) }
     return new
+  }
+
+  private static let reached = "serverReachedAt"
+
+  private func noteAnswer() {
+    hasAnswered = true
+    reachedAt = .now
+    if files?.usesVault == true { UserDefaults.standard.set(reachedAt, forKey: Self.reached) }
   }
 
   private func remember(_ found: Connection) {
@@ -269,7 +286,7 @@ final class SyncModel {
       guard let kept = self.connection, kept.tokenID == connection.tokenID, !Task.isCancelled
       else { break }
       if let found = report.connection {
-        hasAnswered = true
+        noteAnswer()
         remember(kept.after(found, from: asked))
       }
       trouble = report.trouble

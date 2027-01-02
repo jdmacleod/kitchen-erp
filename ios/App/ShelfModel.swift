@@ -30,6 +30,8 @@ final class ShelfModel {
     var usesVault = true
     /// Shows the introduction, which otherwise only a phone with nothing on it gets.
     var isFirstRun = false
+    /// A sample's connection, which is never kept.
+    var connection: Connection?
   }
 
   struct SaveProblem {
@@ -96,7 +98,8 @@ final class ShelfModel {
       // Stores only help to name a receipt, so a list that can't be read never stops the app.
       stores = (try? contents.stores.read()) ?? []
       try sync.open(
-        receipts: store, stores: contents.stores, usesVault: contents.usesVault)
+        receipts: store, stores: contents.stores, usesVault: contents.usesVault,
+        sample: contents.connection)
       self.store = store  // only once read, so that "Try again" starts over
       // Before anything that waits for iOS, so the empty list doesn't show first.
       let isNew = shelf == Shelf() && recovery == Recovery() && sync.connection == nil
@@ -157,6 +160,15 @@ final class ShelfModel {
     cameraGrant = .camera
     locationGrant = location.grant
     badgeGrant = await Badge.permission()
+  }
+
+  /// When the server was last reached, if that is longer ago than being out explains. Only
+  /// on Wi-Fi: the app can't know that it is at home, and on mobile data it surely isn't.
+  var overdueSince: Date? {
+    guard sync.trouble == .unreachable,
+      sync.absence == .noAnswer || sync.absence == .nameNotFound
+    else { return nil }
+    return shelf.overdue(lastReached: sync.reachedAt, at: .now)
   }
 
   // MARK: Coming and going

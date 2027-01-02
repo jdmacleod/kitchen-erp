@@ -12,6 +12,10 @@
     /// A phone with nothing on it: add `--first-run`.
     private static let isFirstRun = CommandLine.arguments.contains("--first-run")
 
+    /// Scanned days ago by a phone that hasn't reached its server since: add `--overdue`,
+    /// with a code whose address nothing answers at.
+    private static let isOverdue = CommandLine.arguments.contains("--overdue")
+
     /// What "Scan the server's code" reads, from the environment, since a simulator can't.
     static let connectionCode = ProcessInfo.processInfo.environment["CONNECTION_CODE"]
 
@@ -25,14 +29,24 @@
       let samples: [(String?, pages: Int)] = [
         ("Larkspur Market", 1), ("Gullwing Grocer", 3), (nil, 1), ("Larkspur Market", 1),
       ]
+      let age: TimeInterval = isOverdue ? 5 * 24 * 3600 : 0
       for (hours, sample) in samples.enumerated() {
         _ = try await store.save(
-          pages: pages(sample.pages), scannedAt: .now.addingTimeInterval(-3600 * Double(hours)),
+          pages: pages(sample.pages),
+          scannedAt: .now.addingTimeInterval(-3600 * Double(hours) - age),
           timeZone: .current,
           store: sample.0.map { StoreChoice(id: nil, name: $0, source: .person) })
       }
       try stores.replace(with: storeList)
-      return .init(receipts: store, stores: stores, usesVault: false)
+      guard isOverdue, let connectionCode else {
+        return .init(receipts: store, stores: stores, usesVault: false)
+      }
+      try FileManager.default.setAttributes(
+        [.modificationDate: Date.now.addingTimeInterval(-age)],
+        ofItemAtPath: root.appending(path: "stores.json").path)
+      return .init(
+        receipts: store, stores: stores, usesVault: false,
+        connection: try Connection(code: connectionCode))
     }
 
     /// Invented stores in the open Atlantic. Set a simulator's location to 0.0005, -30 to be

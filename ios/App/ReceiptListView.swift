@@ -142,15 +142,27 @@ struct ReceiptListView: View {
         Text("^[\(unsent) receipt](inflect: true) only on this phone")
       }
       if let trouble = model.sync.trouble, !model.sync.isSyncing {
-        Text(trouble.summary(model.sync.absence)).font(.subheadline)
-        Button {
-          isChecking = true
-        } label: {
-          Text("Check connection").font(.subheadline).foregroundStyle(Color(.accent)).frame(
-            minHeight: 44
-          ).contentShape(.rect)
+        if let since = model.overdueSince {
+          Text(
+            "Your server hasn't been reached since \(since, format: .dateTime.day().month(.wide)). If this phone is at home, something may be wrong."
+          )
+          .font(.subheadline)
+          checkButton
+        } else {
+          Text(trouble.summary(model.sync.absence)).font(.subheadline)
+          // Being out needs no checking.
+          if trouble != .unreachable || model.sync.absence == .notAllowed { checkButton }
         }
       }
+    }
+  }
+
+  private var checkButton: some View {
+    Button {
+      isChecking = true
+    } label: {
+      Text("Check connection").font(.subheadline).foregroundStyle(Color(.accent))
+        .frame(minHeight: 44).contentShape(.rect)
     }
   }
 
