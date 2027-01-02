@@ -739,7 +739,7 @@ export async function fetchLastPurchaseUnit(productId: string): Promise<string |
     const result = await api<{ unit: string | null }>(
       `/products/${enc(productId)}/last-purchase-unit`,
     );
-    return result?.unit ?? null;
+    return result.unit;
   } catch (e) {
     if (isApiError(e) && e.status === 404) return null;
     throw e;
