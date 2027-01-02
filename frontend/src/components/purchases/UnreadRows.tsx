@@ -1,18 +1,23 @@
+import { useState } from "react";
 import type { LineAddInput, Purchase, PurchaseLine } from "../../api/purchases";
 import { formatMoney } from "../../lib/decimal";
+import {
+  rowChoices,
+  rowReading,
+  unreadRows,
+  type RowChoice,
+  type UnreadRow,
+} from "../../lib/unreadRows";
 import { Alert, Button } from "../ui";
 
-/**
- * The last amount a row prints ("FERNLEAF BASIL $0.89" gives 0.89, "1,234.56"
- * gives 1234.56), unless it is negative ("-2.50" or "2.50-").
- */
-export function rowAmount(row: string): string | null {
-  const amounts = [
-    ...row.matchAll(/(-?)\$?(?<![\d.,])(\d{1,3}(?:,\d{3})+|\d+)[.,](\d{2})(?![\d,])(-?)/g),
-  ];
-  const last = amounts.at(-1);
-  if (!last || last[1] === "-" || last[4] === "-") return null;
-  return `${last[2].replaceAll(",", "")}.${last[3]}`;
+/** Said first, so a finished receipt reads as finished (issue 676). */
+export function ReadyToCommit({ purchase }: { purchase: Purchase }) {
+  return (
+    <Alert tone="success">
+      The lines match the receipt's total of {formatMoney(purchase.total)}, and every item has a
+      product. Ready to commit.
+    </Alert>
+  );
 }
 
 interface UnreadRowsProps {
@@ -20,15 +25,24 @@ interface UnreadRowsProps {
   lines: PurchaseLine[];
   busy: boolean;
   onAdd: (input: LineAddInput) => void;
+  onSettle: (row: string, notNeeded: boolean) => void;
 }
 
+const ADD: Record<RowChoice["kind"], string> = {
+  purchase: "Add as a purchase",
+  saving: "Add as a saving",
+  saving_in_price: "Add as a saving in the price",
+};
+
+const rowButton = "min-h-11 px-2 text-xs lg:min-h-8";
+
 /**
- * Rows the scan prints like purchases that no line accounts for (issue 181),
- * each with a one-click "Add it" as an item at the amount it prints. A row
- * already added as a line says so instead.
+ * Rows the scan prints like purchases that no line accounts for (issue 181). Each
+ * says what the receipt's figures make of it, and what a purchase or a saving would
+ * do to the lines' total, before a person picks one or says it isn't needed (676).
  */
-export function UnreadRows({ purchase, lines, busy, onAdd }: UnreadRowsProps) {
-  const rows = purchase.printed_checks?.unread_rows ?? [];
+export function UnreadRows({ purchase, lines, busy, onAdd, onSettle }: UnreadRowsProps) {
+  const rows = unreadRows(purchase, lines);
   if (rows.length === 0) {
     return (
       <Alert tone="info">
@@ -37,47 +51,103 @@ export function UnreadRows({ purchase, lines, busy, onAdd }: UnreadRowsProps) {
       </Alert>
     );
   }
-  // Each saved line answers one unread row, so a row printed twice and added once
-  // still offers the second. The lines a repeated row was already read into answer none.
-  const saved = new Map<string | null, number>();
-  for (const line of lines) saved.set(line.raw_text, (saved.get(line.raw_text) ?? 0) + 1);
-  for (const [row, read] of Object.entries(purchase.printed_checks?.repeats_read ?? {})) {
-    saved.set(row, (saved.get(row) ?? 0) - read);
-  }
-  const added = rows.map((row) => {
-    const left = saved.get(row) ?? 0;
-    if (left > 0) saved.set(row, left - 1);
-    return left > 0;
-  });
+  const undecided = rows.some((r) => r.state === "open" && !rowReading(purchase, rows, r));
   return (
     <Alert tone="info">
       {rows.length === 1
         ? "This row on the receipt prints an amount but was not read as a line:"
         : "These rows on the receipt print an amount but were not read as lines:"}
-      <ul className="my-1 flex flex-col gap-1 pl-1">
-        {rows.map((row, i) => {
-          const amount = rowAmount(row);
-          return (
-            <li key={i} className="flex flex-wrap items-center gap-2">
-              <span className="font-mono text-xs">{row}</span>
-              {added[i] ? (
-                <span className="text-xs">Added</span>
-              ) : amount ? (
-                <Button
-                  variant="secondary"
-                  className="min-h-11 px-2 text-xs lg:min-h-8"
-                  disabled={busy}
-                  onClick={() => onAdd({ raw_text: row, line_kind: "item", line_total: amount })}
-                >
-                  Add it at {formatMoney(amount)}
-                </Button>
-              ) : null}
-            </li>
-          );
-        })}
+      <ul className="my-1 flex flex-col gap-2 pl-1">
+        {rows.map((row, i) => (
+          <RowItem
+            key={i}
+            row={row}
+            reading={rowReading(purchase, rows, row)}
+            choices={rowChoices(purchase, row)}
+            busy={busy}
+            onAdd={onAdd}
+            onSettle={onSettle}
+          />
+        ))}
       </ul>
-      Check each against the receipt image: add the ones that are purchases, here or with Add a
-      line.
+      {undecided ? "Check each against the receipt image before you choose." : null}
     </Alert>
+  );
+}
+
+interface RowItemProps {
+  row: UnreadRow;
+  reading: string | null;
+  choices: RowChoice[];
+  busy: boolean;
+  onAdd: (input: LineAddInput) => void;
+  onSettle: (row: string, notNeeded: boolean) => void;
+}
+
+function RowItem({ row, reading, choices, busy, onAdd, onSettle }: RowItemProps) {
+  const [anyway, setAnyway] = useState(false);
+  const text = <span className="font-mono text-xs">{row.row}</span>;
+  if (row.state !== "open") {
+    return (
+      <li className="flex flex-wrap items-center gap-2">
+        {text}
+        <span className="text-xs">{row.state === "added" ? "Added" : "Not needed"}</span>
+        {row.state === "not_needed" ? (
+          <Button
+            variant="ghost"
+            className={rowButton}
+            disabled={busy}
+            onClick={() => onSettle(row.row, false)}
+          >
+            Undo
+          </Button>
+        ) : null}
+      </li>
+    );
+  }
+  const nothingToAdd = reading?.endsWith("Nothing to add.") ?? false;
+  const choosing = !nothingToAdd || anyway;
+  return (
+    <li className="flex flex-col gap-1">
+      <span className="flex flex-wrap items-center gap-2">
+        {text}
+        {choosing ? null : (
+          <Button variant="ghost" className={rowButton} onClick={() => setAnyway(true)}>
+            Add it anyway
+          </Button>
+        )}
+      </span>
+      {reading ? <span>{reading}</span> : null}
+      {choosing ? (
+        <>
+          <span className="flex flex-wrap items-center gap-2">
+            {choices.map((choice) => (
+              <Button
+                key={choice.kind}
+                variant="secondary"
+                className={rowButton}
+                disabled={busy}
+                onClick={() => onAdd(choice.input)}
+              >
+                {ADD[choice.kind]} {formatMoney(row.amount)}
+              </Button>
+            ))}
+            <Button
+              variant="secondary"
+              className={rowButton}
+              disabled={busy}
+              onClick={() => onSettle(row.row, true)}
+            >
+              Not needed
+            </Button>
+          </span>
+          {choices.map((choice) => (
+            <span key={choice.kind} className="text-xs">
+              {choice.effect}
+            </span>
+          ))}
+        </>
+      ) : null}
+    </li>
   );
 }

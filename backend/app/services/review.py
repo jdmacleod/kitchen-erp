@@ -159,8 +159,32 @@ async def add_line(db: AsyncSession, purchase_id: uuid.UUID, payload: LineAdd):
     await db.flush()
     _parent_ok(purchase, line, payload.parent_line_id)
     line.parent_line_id = payload.parent_line_id
+    if payload.in_price:
+        _set_in_price(line, True)
     # A corrected line can settle (or raise) a mismatch with the printed total.
     purchase.flags = _rechecked_total(purchase)
+    await db.commit()
+    return await get_purchase(db, purchase_id)
+
+
+async def settle_unread_row(db: AsyncSession, purchase_id: uuid.UUID, row: str, not_needed: bool):
+    """Record that one of the rows not read is not needed, or that it is after all.
+
+    A row printed twice is listed twice, and each answer settles one of them.
+    """
+    purchase = await get_purchase(db, purchase_id, lock=True)
+    _editable(purchase)
+    checks = dict(purchase.printed_checks or {})
+    listed = (checks.get("unread_rows") or []).count(row)
+    if not listed:
+        raise ApiError(404, "not_found", "That row is not among the rows not read.")
+    settled = list(checks.get("rows_not_needed") or [])
+    if not_needed and settled.count(row) < listed:
+        settled.append(row)
+    elif not not_needed and row in settled:
+        settled.remove(row)
+    checks["rows_not_needed"] = settled
+    purchase.printed_checks = checks  # a new dict, so the change is seen
     await db.commit()
     return await get_purchase(db, purchase_id)
 
