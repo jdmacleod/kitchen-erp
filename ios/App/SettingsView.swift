@@ -111,6 +111,9 @@ struct SettingsView: View {
           "iOS will ask whether Receipts may find devices on your local network. Your server is one of them, so choose Allow."
         )
         Button("Continue") { sync.tryJoining() }
+      case .ready:
+        Text("This code was scanned earlier and hasn't connected yet.")
+        Button("Connect") { sync.tryJoining() }
       case .trying:
         LabeledContent("Connecting") { ProgressView() }.accessibilityElement(children: .combine)
       case .failed(let problem):
@@ -125,12 +128,16 @@ struct SettingsView: View {
     } header: {
       Text("Server").foregroundStyle(.caption)
     }
-    if case .failed = joining.step {
+    if joining.step != .trying {
       Section {
         Button("Use another code") { sync.stopJoining() }
       } footer: {
-        Text("This code is kept on the phone until it connects, so you don't need a new one.")
-          .foregroundStyle(.caption)
+        Text(
+          joining.isKept
+            ? "This code is kept on the phone until it connects, so you don't need a new one."
+            : "This code couldn't be kept on the phone. It works until the app closes, and then you need to scan it again."
+        )
+        .foregroundStyle(.caption)
       }
     }
   }
