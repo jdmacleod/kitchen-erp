@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { cleanup, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import type { Inbox, InboxItem } from "../api/inbox";
@@ -38,28 +38,32 @@ interface Routes {
   locations?: RouteHandler;
   purchases?: RouteHandler;
   inbox?: RouteHandler;
+  lastWeek?: RouteHandler;
 }
 
 const quietInbox = { items: [], reading: { count: 0, oldest_at: null, stalled: false } };
 
-function mount({ locations, purchases, inbox }: Routes = {}): RecordedCall[] {
+function mount({ locations, purchases, inbox, lastWeek }: Routes = {}): RecordedCall[] {
   const calls = mockApi({
     "GET /auth/me": () => jsonResponse(200, adminUser),
     "GET /health": () => jsonResponse(200, { status: "ok" }),
     "GET /vendor-locations": locations ?? (() => jsonResponse(200, { items: [] })),
     "GET /purchases": purchases ?? (() => jsonResponse(200, { items: [], next_cursor: null })),
     "GET /inbox": inbox ?? (() => jsonResponse(200, quietInbox)),
+    "GET /price-changes/last-week":
+      lastWeek ?? (() => jsonResponse(200, { week: "2026-09-14", rise: null })),
   });
   renderApp("/");
   return calls;
 }
 
 /** A set-up household: a location and a committed purchase. */
-function mountSetUp(inbox?: RouteHandler): RecordedCall[] {
+function mountSetUp(inbox?: RouteHandler, lastWeek?: RouteHandler): RecordedCall[] {
   return mount({
     locations: () => jsonResponse(200, { items: [chainLocation] }),
     purchases: () => jsonResponse(200, { items: [manualPurchase], next_cursor: null }),
     inbox,
+    lastWeek,
   });
 }
 
@@ -75,10 +79,15 @@ function item(overrides: Partial<InboxItem> = {}): InboxItem {
   };
 }
 
-function inboxOf(items: InboxItem[], reading: Partial<Inbox["reading"]> = {}): RouteHandler {
+function inboxOf(
+  items: InboxItem[],
+  reading: Partial<Inbox["reading"]> = {},
+  questions = { left: 0, more: 0 },
+): RouteHandler {
   return () =>
     jsonResponse(200, {
       items,
+      questions,
       reading: { count: 0, oldest_at: null, stalled: false, ...reading },
     });
 }
@@ -154,10 +163,10 @@ describe("home page, set up", () => {
       inboxOf([
         item(),
         item({
-          kind: "identify",
-          title: "23 receipt lines to identify",
-          action_label: "Review lines",
-          action_route: "/shop/receipts/identify",
+          kind: "receipt_held",
+          title: "The Sep 20 receipt needs a careful look",
+          action_label: "Review",
+          action_route: "/shop/purchases/2",
         }),
       ]),
     );
@@ -187,6 +196,7 @@ describe("home page, set up", () => {
       ]),
     );
 
+    await userEvent.click(await screen.findByRole("button", { name: "Can wait (1)" }));
     const rows = await screen.findAllByTestId("inbox-item");
     expect(rows).toHaveLength(2);
     expect(rows[0]).toHaveTextContent("Receipt");
@@ -221,6 +231,7 @@ describe("home page, set up", () => {
       ]),
     );
 
+    await userEvent.click(await screen.findByRole("button", { name: "Can wait (1)" }));
     const [row] = await screen.findAllByTestId("inbox-item");
     const badge = within(row).getByText("Recipe");
     expect(badge.className).toMatch(/bg-neutral-200/);
@@ -231,7 +242,9 @@ describe("home page, set up", () => {
       "/cook/recipes/resolve",
     );
     expect(
-      await within(await screen.findByRole("main")).findByText("1 thing needs you"),
+      await within(await screen.findByRole("main")).findByText("Nothing needs you", {
+        selector: "span",
+      }),
     ).toBeInTheDocument();
   });
 
@@ -284,6 +297,90 @@ describe("home page, set up", () => {
     ).not.toHaveLength(0);
   });
 
+  it("asks the week's questions in one row, and folds the other queues away (UI-11)", async () => {
+    mountSetUp(
+      inboxOf(
+        [item({ kind: "identify", title: "23 receipt lines to identify" })],
+        {},
+        { left: 1, more: 0 },
+      ),
+    );
+    const row = await screen.findByTestId("questions-row");
+    expect(row).toHaveTextContent("1 question this week");
+    expect(within(row).getByRole("link", { name: "Answer" })).toHaveAttribute("href", "/review");
+    expect(screen.queryByText("23 receipt lines to identify")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Can wait (1)" }));
+    expect(screen.getByText("23 receipt lines to identify")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Hide what can wait" }));
+    expect(screen.queryByText("23 receipt lines to identify")).not.toBeInTheDocument();
+  });
+
+  it("shows an unread receipt at once, whatever the week's questions (UI-11.6)", async () => {
+    mountSetUp(
+      inboxOf(
+        [item({ kind: "receipt_failed", title: "A receipt couldn't be read" })],
+        {},
+        { left: 10, more: 5 },
+      ),
+    );
+    expect(await screen.findByTestId("inbox-item")).toHaveTextContent("A receipt couldn't be read");
+  });
+
+  it("says the week's questions are done, with more for who wants them (UI-11.9)", async () => {
+    mountSetUp(inboxOf([], {}, { left: 0, more: 4 }));
+    const main = await screen.findByRole("main");
+    expect(await within(main).findByText(/This week's questions are done/)).toBeInTheDocument();
+    expect(within(main).getByRole("link", { name: "Answer more" })).toHaveAttribute(
+      "href",
+      "/review",
+    );
+  });
+
+  it("shows last week's biggest rise, and nothing when there was none", async () => {
+    const side = {
+      purchase_id: "p-1",
+      purchased_at: "2026-09-16T18:00:00Z",
+      store_name: "Juniper Market",
+      paid: "3.5000",
+      qty: "1",
+      unit: "each",
+      unit_price: "3.50",
+      display_unit: "each",
+    };
+    const rise = {
+      id: "o-1",
+      product: {
+        id: "pr-1",
+        name: "Quinces",
+        brand: null,
+        ingredient_id: "i-1",
+        ingredient_name: "quince",
+      },
+      group: "more",
+      now: side,
+      last: { ...side, paid: "2.0000", unit_price: "2.00" },
+      effect: "1.5000",
+      ratio: "1.7500",
+      same_store: true,
+      sale_now: false,
+      sale_then: false,
+    };
+    mountSetUp(undefined, () => jsonResponse(200, { week: "2026-09-14", rise }));
+    const card = await screen.findByRole("region", { name: "Last week" });
+    expect(card).toHaveTextContent("Quinces");
+    expect(card).toHaveTextContent("+$1.50");
+    cleanup();
+    mountSetUp();
+    await screen.findByRole("region", { name: "Recent purchases" });
+    expect(screen.queryByRole("region", { name: "Last week" })).not.toBeInTheDocument();
+  });
+
+  it("says so when last week's prices can't be loaded", async () => {
+    mountSetUp(undefined, () => errorResponse(500, "internal", "It broke."));
+    const card = await screen.findByRole("region", { name: "Last week" });
+    expect(card).toHaveTextContent("Couldn’t load last week's prices");
+  });
+
   it("lists recent purchases in the right column", async () => {
     mountSetUp();
     const recent = await screen.findByRole("region", { name: "Recent purchases" });
@@ -334,11 +431,15 @@ describe("home page, set up", () => {
 });
 
 describe("the Home nav badge", () => {
-  it("counts inbox rows, an aggregate once (G6)", async () => {
+  it("counts what shows at once and the week's questions, not what can wait (UI-11.7)", async () => {
     mountSetUp(
-      inboxOf([item(), item({ kind: "identify", title: "23 receipt lines to identify" })]),
+      inboxOf(
+        [item(), item({ kind: "identify", title: "23 receipt lines to identify" })],
+        {},
+        { left: 7, more: 20 },
+      ),
     );
-    expect((await screen.findAllByLabelText("2 things need you")).length).toBeGreaterThan(0);
+    expect((await screen.findAllByLabelText("8 things need you")).length).toBeGreaterThan(0);
   });
 
   it("stays hidden until the inbox answers (G16)", async () => {

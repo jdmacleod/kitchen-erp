@@ -5,7 +5,9 @@ from __future__ import annotations
 import json
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 
+from app.core.config import get_settings
 from tests.pricebook_helpers import make_location, make_product, shelf
 from tests.resolution_helpers import make_receipt_purchase
 
@@ -292,3 +294,37 @@ async def test_signing_in_is_required(client):
     assert (await client.get("/api/v1/price-changes")).status_code == 401
     assert (await client.get("/api/v1/price-changes/items")).status_code == 401
     assert (await client.get("/api/v1/price-changes/trend")).status_code == 401
+
+
+async def test_last_weeks_biggest_rise(admin_client):
+    """22, UI-11: one fact for the week, and the same one all week."""
+    loc = await make_location(admin_client, "Lantern Market", "Lantern Market")
+    other = await make_location(admin_client, "Harbour Foods", "Pier")
+    today = datetime.now(ZoneInfo(get_settings().household_timezone)).date()
+    sunday = today.weekday() + 1  # days ago
+    path = "/api/v1/price-changes/last-week"
+
+    async def rise() -> str | None:
+        r = await admin_client.get(path)
+        assert r.status_code == 200, r.text
+        assert r.json()["week"] == str(today - timedelta(days=sunday + 6))
+        return r.json()["rise"] and r.json()["rise"]["product"]["name"]
+
+    async def buy_twice(name, then, now, *, before=40, ago=sunday + 2, where=loc):
+        p = await make_product(admin_client, name, name)
+        await _buy(admin_client, loc, ago + before, (p, then, "1", "each"))
+        await _buy(admin_client, where, ago, (p, now, "1", "each"))
+
+    assert await rise() is None
+    await buy_twice("Cheaper pears", "4.00", "3.00")
+    await buy_twice("Pears elsewhere", "4.00", "9.00", where=other)
+    await buy_twice("Pears after years", "4.00", "8.00", before=500)
+    await buy_twice("Pears the week before", "4.00", "8.00", ago=sunday + 9)
+    assert await rise() is None
+    await buy_twice("Plums", "2.00", "2.50")
+    await buy_twice("Quinces", "2.00", "3.50")
+    assert await rise() == "Quinces"
+
+
+async def test_last_week_needs_signing_in(client):
+    assert (await client.get("/api/v1/price-changes/last-week")).status_code == 401

@@ -408,11 +408,11 @@ describe("review follow-ups on the shell", () => {
             ? jsonResponse(200, {
                 items: [
                   {
-                    kind: "identify",
-                    title: "1 receipt line to identify",
+                    kind: "receipt",
+                    title: "Finish the Sep 24 receipt",
                     detail: "",
-                    action_label: "Review lines",
-                    action_route: "/shop/receipts/identify",
+                    action_label: "Review",
+                    action_route: "/shop/purchases/1",
                     created_at: "2026-09-24T18:00:00Z",
                   },
                 ],

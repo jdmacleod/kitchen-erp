@@ -15,7 +15,7 @@ from sqlalchemy import update
 
 from app.core.config import get_settings
 from app.core.db import get_sessionmaker
-from app.models import IngestJob, Purchase
+from app.models import IngestJob, Purchase, PurchaseLine
 from app.schemas.inbox import InboxItem
 from app.services import inbox as inbox_service
 from app.services import pricebook
@@ -82,6 +82,7 @@ async def test_empty_inbox_is_empty_not_an_error(admin_client: httpx.AsyncClient
             "batch_of": None,
             "minutes_left": None,
         },
+        "questions": {"left": 0, "more": 0},
     }
 
 
@@ -365,6 +366,22 @@ async def test_a_failing_kind_fails_the_request_rather_than_hiding(
         # ASGITransport re-raises unhandled errors; in production this is a 500.
         await admin_client.get("/api/v1/inbox")
     assert any(r.message == "inbox.kind_failed" and r.kind == "bridge" for r in caplog.records)
+
+
+async def test_it_says_how_many_of_the_weeks_questions_are_left(admin_client, admin):
+    """22, UI-11.7: at most ten, whatever waits on the queues' own pages."""
+    assert (await get_inbox(admin_client))["questions"] == {"left": 0, "more": 0}
+    loc = await make_location(admin_client, "Tideline Market", "Tideline Market")
+    lines = [{"raw_text": f"THING {i:02}", "line_total": "1.00"} for i in range(13)]
+    pid = await make_receipt_purchase(admin.id, loc["id"], lines, total="13.00")
+    async with get_sessionmaker()() as db:
+        await db.execute(update(PurchaseLine).values(raw_text_norm=PurchaseLine.raw_text))
+        await db.commit()
+    assert (await admin_client.post(f"/api/v1/purchases/{pid}/commit")).status_code == 200
+    assert (await get_inbox(admin_client))["questions"] == {"left": 10, "more": 3}
+    [first, *_] = (await admin_client.get("/api/v1/weekly-review")).json()["items"]
+    await admin_client.post(f"/api/v1/weekly-review/{first['id']}/skip")
+    assert (await get_inbox(admin_client))["questions"] == {"left": 9, "more": 3}
 
 
 # --- held receipts (issue 121, ruling R2) ------------------------------------

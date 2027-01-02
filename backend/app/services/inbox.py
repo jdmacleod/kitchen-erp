@@ -58,7 +58,7 @@ from app.core.config import get_settings
 from app.core.logging import get_logger
 from app.models import LineReread
 from app.models.catalog import Ingredient
-from app.schemas.inbox import InboxItem, InboxOut, InboxReading
+from app.schemas.inbox import InboxItem, InboxOut, InboxQuestions, InboxReading
 from app.services import (
     backup_inbox,
     catalog_cleanup,
@@ -77,6 +77,7 @@ from app.services import (
     upload_batches,
     usda_review,
     vendor_suggestions,
+    weekly_review,
 )
 
 log = get_logger(__name__)
@@ -698,5 +699,11 @@ async def inbox(db: AsyncSession) -> InboxOut:
         items.extend(found)
     items.sort(key=lambda item: (_GROUP.get(item.kind, 1), item.created_at))
     reading = await _reading(db)
-    log.info("inbox", extra={"counts": counts, "reading": reading.count})
-    return InboxOut(items=items, reading=reading)
+    # The first look in a week chooses its questions, and Home is usually that look.
+    week = await weekly_review.review(db)
+    questions = InboxQuestions(left=len(week.items), more=week.more)
+    log.info(
+        "inbox",
+        extra={"counts": counts, "reading": reading.count, "questions": questions.left},
+    )
+    return InboxOut(items=items, reading=reading, questions=questions)

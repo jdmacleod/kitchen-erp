@@ -93,7 +93,15 @@ export interface PriceChangeTrend {
   min_for_bar: number;
 }
 
+/** What rose most last week, for the weekly summary (22, UI-11). */
+export interface LastWeek {
+  /** The Monday it started on. */
+  week: string;
+  rise: RepeatPurchase | null;
+}
+
 const keys = {
+  lastWeek: ["price-changes", "last-week"] as const,
   trend: ["price-changes", "trend"] as const,
   summary: ["price-changes", "summary"] as const,
   items: (filters: ChangeFilters) => ["price-changes", "items", filters] as const,
@@ -103,6 +111,13 @@ export function usePriceChanges() {
   return useQuery({
     queryKey: keys.summary,
     queryFn: () => api<PriceChanges>("/price-changes"),
+  });
+}
+
+export function useLastWeek() {
+  return useQuery({
+    queryKey: keys.lastWeek,
+    queryFn: () => api<LastWeek>("/price-changes/last-week"),
   });
 }
 

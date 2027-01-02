@@ -65,6 +65,7 @@ describe("re-check drafts read with older rules (issue 382)", () => {
   it("shows one inbox row that opens the re-check page", async () => {
     mockApi(routes());
     renderApp("/");
+    await userEvent.click(await screen.findByRole("button", { name: "Can wait (1)" }));
     const [row] = await screen.findAllByTestId("inbox-item");
     expect(within(row).getByText("3 drafts were read with older rules")).toBeInTheDocument();
     expect(within(row).getByText("Re-read")).toBeInTheDocument();

@@ -203,7 +203,9 @@ back. After weeks away it is still at most ten plus those.
 **The summary** sits on Home for the week: receipts filed for you, each with Undo;
 anything to check; and one useful fact, such as a price that rose on something bought
 often (2Y). It needs no outside service. Later the phone app can show it as one
-notification a week.
+notification a week. Until 2Z files receipts, it holds only the fact: last week's
+biggest rise (`10`, Home). Showing faded questions under "Older" on their own pages is
+still to come; they are already out of every count.
 
 ### Acceptance criteria
 

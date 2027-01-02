@@ -63,6 +63,37 @@ export interface InboxReading {
 export interface Inbox {
   items: InboxItem[];
   reading: InboxReading;
+  /** This week's questions (22, UI-11): how many are left, and how many more there are. */
+  questions?: { left: number; more: number };
+}
+
+/** Never held back (22, UI-11): these show and count at once. The rest can wait. */
+const AT_ONCE: ReadonlySet<InboxKind> = new Set<InboxKind>([
+  "receipt",
+  "receipt_held",
+  "receipt_failed",
+  "backups",
+]);
+
+export interface NeedsYou {
+  now: InboxItem[];
+  /** This week's questions still to answer. */
+  left: number;
+  /** Queues with pages of their own, which aren't counted. */
+  later: InboxItem[];
+  /** What Home and its badge say needs you. */
+  count: number;
+}
+
+export function needsYou(inbox: Inbox): NeedsYou {
+  const now = inbox.items.filter((i) => AT_ONCE.has(i.kind));
+  const left = inbox.questions?.left ?? 0;
+  return {
+    now,
+    left,
+    later: inbox.items.filter((i) => !AT_ONCE.has(i.kind)),
+    count: now.length + left,
+  };
 }
 
 export const inboxKey = ["inbox"] as const;

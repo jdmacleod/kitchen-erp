@@ -43,7 +43,7 @@ Keep the old paths as client-side redirects for at least one release, preserving
 | New route | Replaces |
 |---|---|
 | `/` | `/` |
-| `/review` | new in UI-11, `22`: this week's questions (reached from Home; no nav item) |
+| `/review` | new in UI-11, `22`: this week's questions (reached from Home's questions row; no nav item) |
 | `/shop/purchases`, `/shop/purchases/new`, `/shop/purchases/:id` | `/purchases`, `/purchases/new`, `/purchases/:id` |
 | `/shop/receipts` | `/receipts` |
 | `/shop/receipts/identify` | `/to-identify` (reached from the inbox; no nav item, T6) |
@@ -141,6 +141,8 @@ One entry point for getting data in, with four modes:
 
 Every queue of work the system could not finish on its own feeds one list on Home, with one count shown on the Home nav item and the phone Home tab.
 
+**What counts (22, UI-11; amended 2027-01-02).** Receipt, Careful look, Couldn't read and Backups rows show and count at once. The rest of the count is how many of this week's questions are left, shown as one row that opens `/review`. Every other kind below keeps its row and its page, folded under "Can wait" on Home and left out of the count, so the count after a long absence is at most ten questions plus what shows at once.
+
 | Kind | Source | Title (example) | Fix action |
 |---|---|---|---|
 | Receipt | Draft or reviewed purchase awaiting a location or commit; named by its store once one is set, so two from one day differ | "Finish the Tideline Market receipt from Sep 24" ("Finish the Sep 24 receipt" before a store is chosen) | Choose location / Review |
@@ -167,6 +169,7 @@ Every queue of work the system could not finish on its own feeds one list on Hom
 API (T5): `GET /api/v1/inbox`.
 
 - **Rows:** items with `kind`, `title`, `detail`, `action_label`, `action_route` and `created_at`. Receipts come first (`receipt`, `receipt_held`, `receipt_failed`, `identify`, `reread`, `older_rules`), then `backups`, then products and prices, then the catalog's backlog (`bridge`, `unconfirmed_bridges`, `usda`, `link`, `ingredient_duplicates`, `catalog_cleanup`, `recipe`), oldest first within each group, so the backlog never pushes a receipt off a phone's first screen (amended 2026-11-12). Each kind is computed from existing tables; no inbox table is required.
+- **Questions:** the response carries `questions: {left, more}`, this week's questions still to answer and how many more "Ten more" could add. The first inbox read in a week chooses that week's questions.
 - **Reading line:** the response also carries `reading: {count, oldest_at}` for receipts being read (pending or running ingest jobs, and pending or running re-reads, 2S), and the same for product pages and photos (2L). Home shows one line, "Reading 2 receipts and 1 product page…", above the list, and it is not counted in the badge (G1, PD7). While a batch of several is being read, `reading` also carries `batch_done`, `batch_of` and `minutes_left`, and the line reads "Reading 4 of 12 receipts · about 8 minutes left"; with no finished read to go by, it ends "…" with no estimate (issue 122).
 - **Receipt rows** carry `trust` and `gap`, so the row shows "Adds up" or "Check the lines · off by $0.30" beside its title (issue 122). Lookups waiting on the products helper get their own line only when overdue: "3 barcodes waiting for the lookup helper since 2 pm · Check System" (PD7).
 - **Stalled reading:** when `oldest_at` is older than `INGEST_STALL_MINUTES` (default 10), the line turns squash: "Reading is taking longer than usual · Check System" (D21).

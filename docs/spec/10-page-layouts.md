@@ -17,15 +17,16 @@ Main content is left-aligned beside the sidebar with 44–56px padding. List pag
 - **Header:** a time-of-day greeting without a name ("Good afternoon") and a one-line summary, "3 things need you" or "Nothing needs you" (G12), then how many items wait on the current kitchen's list, as a link to it: "2 things need you · 3 on the list" (amended 2026-12-29, #555). An empty list adds nothing. Its Capture button is secondary: the sidebar's Capture, or the phone tab bar's, is the one primary action (issue 247).
 - **Reading line:** when receipts, product pages or product photos are being read, one line sits above Needs you: "Reading 2 receipts and 1 product page…". It turns squash, "This is taking longer than usual · Check System", when reading has stalled (G1, D21, PD7).
 - **Layout:** two columns, roughly 1.65 : 1.
-- **Left, Needs you:** one card of inbox rows, receipts first, then backups when they need a person, then products and prices, then the catalog's backlog, oldest first within each (`09`; amended 2026-11-12). The footer reads "Anything the system can't finish on its own lands here, receipts first, and leaves once it's done."
+- **Left, Needs you** (amended 2027-01-02, `22`, UI-11): one card. First the rows that show at once: receipts, then backups when they need a person, oldest first within each. Then one row for the week's questions, "7 questions this week · Answer", which opens `/review`. Then "Can wait (5)", closed until asked for, with a row for each other queue in the server's order (`09`); these are not counted. The footer reads "Receipts come first and leave once they're done. Everything else is asked a few questions at a time, once a week."
   - Each row is a three-column grid: a kind badge, the title with a one-line explanation, and a soft action button. The badge column is as wide as the widest badge shown, with no fixed slot (UI-6.1, issue 247).
   - Kind badges are neutral pills, except "Couldn't read" in the tomato tint (G5) and "Careful look" in squash (#121).
   - Aggregate rows carry their size in the title (G6).
   - A footer line explains what the inbox is.
 - **Right column:** Recent purchases, with the "{kitchen} list" panel above it once Plan is built (Phase 4 review, 2026-10-12, L5; laid out under Plan below). The panel is desktop only. Once 2X is built, a "This week's offers" card sits between them (`18`, UI-9.1): the current kitchen's linked offers grouped by store, one line each with the price as printed and its dates, hidden when there are none. Each line ends in "Add to list", which adds that product with no amount and turns into "On the list" in place; a product already waiting there reads "On the list" from the start (amended 2026-12-29, #555).
+- **Last week** (`22`, UI-11), above Recent purchases: the biggest price rise last week, Monday to Sunday, on something also bought in the year before, at the same store, with both prices as on Price changes and a link there. A rise from a sale price is left out. Hidden when nothing rose; an error says so. Receipts filed for you join it with 2Z.
 - **States:**
   - Loading: skeleton rows, with the badge hidden.
-  - Empty: "Nothing needs you", a sentence of context, and a link to Capture.
+  - Empty: "Nothing needs you", a sentence of context, and a link to Capture. With the week's questions done and more waiting, it says so and offers "Answer more". "Can wait" stays below it.
   - Error: a tomato alert "Couldn't load what needs you" with Try again; the nav badge shows "!" (D6).
 - **First run (T11, G7):** until the first committed purchase, Home shows "Set up your kitchen" with two numbered steps:
   1. Drop a pin where you shop (open the Vendors map view).
@@ -35,7 +36,7 @@ Main content is left-aligned beside the sidebar with 44–56px padding. List pag
 
 ## This week's questions (UI-11, `22`)
 
-Route `/review`; no nav item, reached from Home's "This week's questions" link and the search palette. It is a task screen, so a phone shows no tab bar and the page has its own "Back to Home". Title "This week's questions", description "At most ten a week, the most useful first. What you skip comes back next week."
+Route `/review`; no nav item, reached from Home's questions row and the search palette. It is a task screen, so a phone shows no tab bar and the page has its own "Back to Home". Title "This week's questions", description "At most ten a week, the most useful first. What you skip comes back next week."
 
 - **One at a time:** the question as a heading ("What is “HC OATS”?", "What size is the pack of Bread flour?"), then how many are left, where it came from and why it was asked, then **Skip until next week**.
 - **The same form as its own page:** To identify's card, product review's form, the quick pack editor with "Weigh one instead" for a pack counted in pieces, or the recipe name's row. What an answer teaches (an item code, a printed barcode) is offered above the next question.

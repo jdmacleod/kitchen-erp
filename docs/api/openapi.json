@@ -6887,15 +6887,39 @@
             "title": "Items",
             "type": "array"
           },
+          "questions": {
+            "$ref": "#/components/schemas/InboxQuestions"
+          },
           "reading": {
             "$ref": "#/components/schemas/InboxReading"
           }
         },
         "required": [
           "items",
-          "reading"
+          "reading",
+          "questions"
         ],
         "title": "InboxOut",
+        "type": "object"
+      },
+      "InboxQuestions": {
+        "additionalProperties": false,
+        "description": "This week's questions (22, UI-11): how many are left, and how many more could be\nasked. Home counts these in place of the queues they are drawn from.",
+        "properties": {
+          "left": {
+            "title": "Left",
+            "type": "integer"
+          },
+          "more": {
+            "title": "More",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "left",
+          "more"
+        ],
+        "title": "InboxQuestions",
         "type": "object"
       },
       "InboxReading": {
@@ -9120,6 +9144,33 @@
           "unit"
         ],
         "title": "LastUnitOut",
+        "type": "object"
+      },
+      "LastWeek": {
+        "additionalProperties": false,
+        "description": "The weekly summary's one fact (22, UI-11): what rose most last week, if anything.",
+        "properties": {
+          "rise": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RepeatPurchase"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "week": {
+            "format": "date",
+            "title": "Week",
+            "type": "string"
+          }
+        },
+        "required": [
+          "week",
+          "rise"
+        ],
+        "title": "LastWeek",
         "type": "object"
       },
       "LatestAtLocation": {
@@ -32803,6 +32854,28 @@
           }
         },
         "summary": "List Price Changes",
+        "tags": [
+          "price-changes"
+        ]
+      }
+    },
+    "/api/v1/price-changes/last-week": {
+      "get": {
+        "description": "The biggest rise last week on something bought often, for Home's weekly summary.",
+        "operationId": "get_last_week_api_v1_price_changes_last_week_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LastWeek"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Last Week",
         "tags": [
           "price-changes"
         ]

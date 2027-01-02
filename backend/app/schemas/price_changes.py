@@ -123,6 +123,13 @@ class PriceChangeTrend(ApiModel):
     min_for_bar: int
 
 
+class LastWeek(ApiModel):
+    """The weekly summary's one fact (22, UI-11): what rose most last week, if anything."""
+
+    week: date  # the Monday it started on
+    rise: RepeatPurchase | None
+
+
 class RepeatPurchaseList(ApiModel):
     items: list[RepeatPurchase]
     next_cursor: str | None = None

@@ -19,7 +19,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.catalog import cpi as cpi_calc
-from app.catalog import cpi_areas
+from app.catalog import cpi_areas, weekly
 from app.catalog import price_changes as calc
 from app.catalog.alcohol import is_alcohol
 from app.core.config import get_settings
@@ -32,6 +32,7 @@ from app.schemas.price_changes import (
     ChangeSide,
     ChangeTotal,
     CpiArea,
+    LastWeek,
     ListedGroup,
     PriceChangesOut,
     PriceChangeTrend,
@@ -368,6 +369,28 @@ async def items(
         items=await _out(db, page),
         next_cursor=encode_keyset(*_position(page[-1])) if more else None,
     )
+
+
+async def last_week(db: AsyncSession) -> LastWeek:
+    """What rose most among last week's purchases, Monday to Sunday, so that it stays the
+    same all this week. Only at the same store, for something also bought in the year
+    before (#592's rule), and not when the earlier price was a sale's."""
+    zone = _zone()
+    monday = weekly.week_of(_today())
+    week = monday - timedelta(days=7)
+    found = await _find(db, week)
+    often = weekly.year_before(monday)
+    rises = [
+        r
+        for r in found.repeats
+        if r.group == "more"
+        and r.same_store
+        and r.now.purchased_at.astimezone(zone).date() < monday
+        and r.last.purchased_at.astimezone(zone).date() >= often
+    ]
+    rises.sort(key=lambda r: (-(r.effect or Decimal(0)), _position(r)))
+    shown = await _out(db, rises)
+    return LastWeek(week=week, rise=next((r for r in shown if not r.sale_then), None))
 
 
 def _position(r: calc.Repeat) -> tuple[str, uuid.UUID]:
