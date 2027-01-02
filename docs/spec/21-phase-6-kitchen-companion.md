@@ -2,8 +2,8 @@
 
 **Status: proposed 2027-01-01. Not approved for building.** It proposes what follows
 receipt capture (`19`) and a light first slice of Phase 5. The research behind it is
-in `docs/designs/ios-companion-research.md`. Questions marked **(Q1)** to **(Q7)**
-wait for a ruling and are listed at the end.
+in `docs/designs/ios-companion-research.md`. Seven questions were ruled on that day;
+the rulings are folded into the text and listed at the end.
 
 Spec 19 makes the phone a camera, a filing drawer and a courier. This document asks
 what else a phone can do that the web pages cannot, given that it meets the
@@ -35,16 +35,18 @@ Nobody keeps a stock list by hand.
 | Slice | What it adds | Needs | Build only if |
 |---|---|---|---|
 | **6E Carry** | A copy of the recipes on the phone; browse, search, and Shop | 6C | Spec 19's four-week check shows the app is used |
+| **6H In the aisle** | The list offline; price checks; shelf prices | 6E | — |
 | **6F At the stove** | Steps, timers, "Cooked it" | 6E | — |
 | **5A Probably at home** | The server's guess, its reasons, and corrections | — | The accuracy test passes |
 | **6G Cook, and use it up** | What can be made tonight; one weekly suggestion | 5A, 6E | — |
-| **6H In the aisle** | The list offline; price checks; shelf prices | 6E | The household wants a list on the phone (Q7) |
-| **6I Capture more** | Products; then recipe links and pages | 6C | For recipes, Q6 is settled |
+| **6I Capture more** | Products; then recipe links and pages | 6C | — |
 | **6J Decide together** | A shortlist that people say yes or no to | 6G | More than one person uses the app |
 
-6E to 6G are the medium term, 6H to 6J the longer term. 6E comes first because the
-later slices need the copy, and because it answers the shrimp question by itself,
-before any guessing. Each slice gets its own approval.
+The table is in building order. 6E, 6H, 6F, 5A and 6G are the medium term, 6I and 6J
+the longer term. 6E comes first because the later slices need the copy, and because it
+answers the shrimp question by itself, before any guessing. 6H follows it because the
+household's list goes unused mostly for want of working in the shop (Q7). Each slice
+gets its own approval.
 
 ## Rules for every slice
 
@@ -132,7 +134,7 @@ Choosing one lists the recipes that use it, fewest things to buy first.
 
 **Staples** are ingredients a household always has: salt, oil, flour. An ingredient
 gains a `staple` flag, set by a person. The server proposes the first set from how many
-recipes use each one **(Q2)**. Seventeen names appear in 25 or more of the 301 recipes,
+recipes use each one, and a person confirms it once. Seventeen names appear in 25 or more of the 301 recipes,
 and setting them aside takes the median recipe from 10 ingredients to 6.
 
 ### Acceptance criteria
@@ -147,6 +149,35 @@ and setting them aside takes the median recipe from 10 ingredients to 6.
 - **6E.8** After the server reports the token revoked, no recipe or ingredient remains in the app's storage. Receipts not yet sent do remain.
 - **6E.9** The age of the copy is shown on Shop and Recipes.
 - **6E.10** Quantities shown on the phone match the web's text for the same recipe.
+
+## 6H — In the aisle
+
+**The list, offline.** The kitchen's open list can be read, added to and ticked with no
+signal. Two people shopping apart do not see each other's ticks until both have synced,
+and the screen says so.
+
+**When two phones differ,** the latest event by the time it happened wins, item by
+item. At the same moment, ticked wins over not ticked. When both people ticked the same
+item, both are named after syncing. A tick for a list that has since been archived is
+`ignored`, with the reason. The server's `check` records the time of arrival today, so
+it needs to take the time of the event.
+
+**Is this a good price?** Scan a barcode or pick an item, and type the shelf price and
+size. The answer compares it per unit with the usual price and the best recent one,
+and says where and when those were. With no size there is no comparison (non-negotiable
+6). Nothing to compare with is said plainly.
+
+**Shelf prices** can be kept from the same screen. They are sent as an event and become
+an ordinary shelf observation when the product and the store are known. Otherwise they
+wait in the inbox (non-negotiable 8).
+
+### Acceptance criteria
+
+- **6H.1** Ticks made offline on two phones give the same list whichever syncs first.
+- **6H.2** A shelf price noted offline becomes one observation, dated when it was seen, however many times it is sent.
+- **6H.3** A barcode the copy does not know can still be kept with its price, and reaches the inbox.
+- **6H.4** Every comparison shows the date of the price it compares with.
+- **6H.5** Arithmetic on the phone is decimal and agrees with the server's for the same inputs.
 
 ## 6F — At the stove
 
@@ -172,8 +203,8 @@ the Dynamic Island, and an alert that sounds through silent mode and Focus.
   and the recipe's title.
 
 **"Cooked it."** The last step offers it. It records the recipe, the day and the
-kitchen. With 5A it can also ask "Anything used up?", listing that recipe's
-ingredients with none ticked **(Q3)**. Cooking alone never marks anything as gone: using
+kitchen. With 5A it also asks "Anything used up?", listing that recipe's
+ingredients with none ticked and easy to skip. Cooking alone never marks anything as gone: using
 one egg does not finish the box.
 
 On the web, a recipe shows when it was last cooked.
@@ -210,7 +241,7 @@ bought.
 | No purchase, or neither a gap nor a keep time | — | — | — (*unknown*) |
 
 Anything kept in the fridge that is past its best-by date is at most *maybe*. These are
-starting values **(Q1)**, kept in one place and tuned by the test below.
+starting values, kept in one place and tuned by the test below.
 
 **Reasons** are always shown: "Bought 4 days ago", "You buy this about every 2 weeks;
 last bought 3 weeks ago", "Staple".
@@ -231,8 +262,7 @@ away and rebuilt.
 
 **The accuracy test comes first**, before any product code. A read-only script guesses
 about 40 ingredients, spread over the four states, and a person checks each against the
-real kitchen. The bar proposed is that at least 8 in 10 *probably* answers are right
-**(Q1)**. Results are kept outside the repository, and only counts are reported. If it
+real kitchen. At least 8 in 10 *probably* answers must be right. Results are kept outside the repository, and only counts are reported. If it
 fails, the values are adjusted once and a fresh 40 tested. If it fails again, Cook
 starts from ingredients the person picks instead, and 5A is dropped.
 
@@ -277,35 +307,6 @@ unsafe to eat.
 - **6G.4** Use it up sends at most one notification a week, none when nothing is due, and can be turned off.
 - **6G.5** No wording on the screen or in a notification describes food as safe or unsafe.
 
-## 6H — In the aisle
-
-**The list, offline.** The kitchen's open list can be read, added to and ticked with no
-signal. Two people shopping apart do not see each other's ticks until both have synced,
-and the screen says so.
-
-**When two phones differ (Q4),** the latest event by the time it happened wins, item by
-item. At the same moment, ticked wins over not ticked. When both people ticked the same
-item, both are named after syncing. A tick for a list that has since been archived is
-`ignored`, with the reason. The server's `check` records the time of arrival today, so
-it needs to take the time of the event.
-
-**Is this a good price?** Scan a barcode or pick an item, and type the shelf price and
-size. The answer compares it per unit with the usual price and the best recent one,
-and says where and when those were. With no size there is no comparison (non-negotiable
-6). Nothing to compare with is said plainly.
-
-**Shelf prices** can be kept from the same screen. They are sent as an event and become
-an ordinary shelf observation when the product and the store are known. Otherwise they
-wait in the inbox (non-negotiable 8).
-
-### Acceptance criteria
-
-- **6H.1** Ticks made offline on two phones give the same list whichever syncs first.
-- **6H.2** A shelf price noted offline becomes one observation, dated when it was seen, however many times it is sent.
-- **6H.3** A barcode the copy does not know can still be kept with its price, and reaches the inbox.
-- **6H.4** Every comparison shows the date of the price it compares with.
-- **6H.5** Arithmetic on the phone is decimal and agrees with the server's for the same inputs.
-
 ## 6I — Capture more
 
 **Products.** A barcode, or a photo of the front and the label, sent to the existing
@@ -313,9 +314,8 @@ product capture (`13`). It becomes a proposal that a person accepts on the web.
 
 **Recipes.** A link shared from another app, or a photo of a page, goes into an inbox.
 Kitchen ERP never writes to `cooklang-recipes`: a person still reviews and commits the
-file. How a capture becomes a `.cook` draft is open, because the converter is on hold
-**(Q6)**. Until that is settled, an inbox that only keeps links and photos is useful by
-itself.
+file, converting it by hand. The automatic converter is on hold, and this slice does not
+wait for it.
 
 ### Acceptance criteria
 
@@ -339,7 +339,7 @@ so elsewhere. Its details wait until 6G is in use.
   (`~simmer{20%minutes}`) gives a better label than an unnamed one. What people look
   for under Shop, and do not find, says which recipes to add.
 - **`kitchen-erp-products`:** could fetch a shared recipe link, as it does product
-  pages, once Q6 is settled.
+  pages, if the converter is taken up again.
 - **`kitchen-erp-vendors`, `kitchen-erp-brands`:** nothing.
 
 ## Out of scope
@@ -360,12 +360,12 @@ Four weeks after each slice, as counts only:
 The phone counts these itself and sends totals with its events. What was searched for
 is never sent.
 
-## Questions for a ruling
+## Rulings (2027-01-01)
 
-- **Q1 — When does *probably* become *maybe*, and what accuracy is good enough?** Proposed: the table in 5A, and 8 in 10.
-- **Q2 — What is a staple, and who decides?** Proposed: the server suggests from how many recipes use it; a person confirms once.
-- **Q3 — Does "Cooked it" ask what was used up?** Proposed: yes, nothing ticked, easy to skip.
-- **Q4 — When two phones disagree about a tick, which wins?** Proposed: the latest, by when it happened.
-- **Q5 — One app or two, and what is it called?** Proposed: one app, renamed when 6E ships, opening on receipts until then.
-- **Q6 — How does a captured recipe become a file?** Proposed: keep links and photos in an inbox, and convert by hand until the converter is taken up again.
-- **Q7 — Is the list unused because it cannot be reached from a shop?** The answer decides whether 6H moves up, stays or goes.
+- **Q1 — How sure is *probably*?** The table in 5A, and at least 8 in 10 right before any code.
+- **Q2 — Staples.** The server suggests them from how many recipes use each one; a person confirms once, for every kitchen together.
+- **Q3 — "Cooked it" and what was used up.** It asks, with nothing ticked, and is easy to skip.
+- **Q4 — Two phones and one tick.** The latest wins, by when it happened.
+- **Q5 — One app or two.** One app, renamed when 6E ships. The name is still to be chosen.
+- **Q6 — A captured recipe.** Links and photos are kept in an inbox and converted by hand for now.
+- **Q7 — Why the list goes unused.** Mostly because it does not work in the shop, so 6H follows 6E.
