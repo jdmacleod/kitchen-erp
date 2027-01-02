@@ -13,6 +13,7 @@ Spec: docs/spec/09-information-architecture.md, "Unified inbox".
                      (purchases.assess, #121); in place of its
                      receipt row
     receipt_failed   failed ingest jobs                             job
+    new_stores       stores a phone reported (19, 6D)               one aggregate row
     identify         identify_queue.to_identify (unmatched)         one aggregate row
     bridge           pricebook.needs_bridge (failed normalization)  one aggregate row
     vendor_suggest.. vendor_suggestion awaiting a decision (1F)     one aggregate row
@@ -73,6 +74,7 @@ from app.services import (
     purchases,
     recipe_resolution,
     reread_older,
+    store_inbox,
     unconfirmed_bridges,
     upload_batches,
     usda_review,
@@ -648,6 +650,7 @@ _GROUP: dict[str, int] = {
     "receipt": 0,
     "receipt_held": 0,
     "receipt_failed": 0,
+    "new_stores": 0,
     "identify": 0,
     "reread": 0,
     "older_rules": 0,
@@ -663,6 +666,7 @@ _GROUP: dict[str, int] = {
 _KINDS: list[tuple[str, Callable[[AsyncSession], Awaitable[list[InboxItem]]]]] = [
     ("receipt", _receipts),
     ("receipt_failed", _failed_reads),
+    ("new_stores", store_inbox.new_stores),
     ("identify", _identify),
     ("bridge", _bridges),
     ("vendor_suggestions", _suggestions),

@@ -58,6 +58,7 @@ Keep the old paths as client-side redirects for at least one release, preserving
 | `/catalog/products/photograph` | new in 2L: Capture's "Photograph a product" (PD12; no nav item) |
 | `/catalog/products/posted-prices` | new in 2N: the "posted prices changed" inbox row's Review (no nav item) |
 | `/catalog/vendors`, `/catalog/vendors/:id` | `/vendors`, `/vendors/:id` |
+| `/catalog/vendors/new-stores` | new in 6D, `19`: the "new stores to add" inbox row's Review (no nav item) |
 | `/catalog/vendors?view=map` | `/map` (T9) |
 | `/catalog/bridges` | `/price-book/needs-bridge` (reached from the inbox; no nav item) |
 | `/settings/kitchens`, `/settings/users`, `/settings/tokens`, `/settings/system` | `/settings/home-bases`, `/settings/users`, `/settings/tokens` |
@@ -165,7 +166,7 @@ Every queue of work the system could not finish on its own feeds one list on Hom
 
 API (T5): `GET /api/v1/inbox`.
 
-- **Rows:** items with `kind`, `title`, `detail`, `action_label`, `action_route` and `created_at`. Receipts come first (`receipt`, `receipt_held`, `receipt_failed`, `identify`, `reread`, `older_rules`), then `backups`, then products and prices, then the catalog's backlog (`bridge`, `unconfirmed_bridges`, `usda`, `link`, `ingredient_duplicates`, `catalog_cleanup`, `recipe`), oldest first within each group, so the backlog never pushes a receipt off a phone's first screen (amended 2026-11-12). Each kind is computed from existing tables; no inbox table is required.
+- **Rows:** items with `kind`, `title`, `detail`, `action_label`, `action_route` and `created_at`. Receipts come first (`receipt`, `receipt_held`, `receipt_failed`, `new_stores`, `identify`, `reread`, `older_rules`), then `backups`, then products and prices, then the catalog's backlog (`bridge`, `unconfirmed_bridges`, `usda`, `link`, `ingredient_duplicates`, `catalog_cleanup`, `recipe`), oldest first within each group, so the backlog never pushes a receipt off a phone's first screen (amended 2026-11-12). Each kind is computed from existing tables; no inbox table is required.
 - **Reading line:** the response also carries `reading: {count, oldest_at}` for receipts being read (pending or running ingest jobs, and pending or running re-reads, 2S), and the same for product pages and photos (2L). Home shows one line, "Reading 2 receipts and 1 product page…", above the list, and it is not counted in the badge (G1, PD7). While a batch of several is being read, `reading` also carries `batch_done`, `batch_of` and `minutes_left`, and the line reads "Reading 4 of 12 receipts · about 8 minutes left"; with no finished read to go by, it ends "…" with no estimate (issue 122).
 - **Receipt rows** carry `trust` and `gap`, so the row shows "Adds up" or "Check the lines · off by $0.30" beside its title (issue 122). Lookups waiting on the products helper get their own line only when overdue: "3 barcodes waiting for the lookup helper since 2 pm · Check System" (PD7).
 - **Stalled reading:** when `oldest_at` is older than `INGEST_STALL_MINUTES` (default 10), the line turns squash: "Reading is taking longer than usual · Check System" (D21).
