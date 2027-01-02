@@ -355,17 +355,49 @@ async def test_backup_check_says_not_set_up_when_disabled(admin_client: httpx.As
     assert backup["detail"]["configured"] is False
 
 
-async def _backup_row(owner_conn, *, kind, status, code, finished, path=None):
+async def _backup_row(owner_conn, *, kind, status, code, finished, path=None, counts=None):
     """Insert a backup_run row directly: the table is append-only to the app role."""
     await owner_conn.execute(
-        "INSERT INTO backup_run (id, kind, started_at, finished_at, status, code, path) "
-        "VALUES (gen_random_uuid(), $1, $2, $2, $3, $4, $5)",
+        "INSERT INTO backup_run (id, kind, started_at, finished_at, status, code, path, counts) "
+        "VALUES (gen_random_uuid(), $1, $2, $2, $3, $4, $5, $6::jsonb)",
         kind,
         finished,
         status,
         code,
         path,
+        counts,
     )
+
+
+@pytest.mark.parametrize(
+    ("counts", "said"),
+    [
+        (
+            '{"held": {"nightly": 7, "monthly": 3, "oldest": "2026-09-30"}}',
+            "; 7 nightly and 3 monthly kept, oldest 2026-09-30",
+        ),
+        (
+            '{"held": {"nightly": 2, "monthly": 0, "oldest": "2026-12-30"}}',
+            "; 2 nightly kept, oldest 2026-12-30",
+        ),
+        ('{"purchase": 4}', ""),  # a run from before this was recorded
+    ],
+)
+async def test_the_backup_check_says_what_the_drive_holds(
+    admin_client: httpx.AsyncClient, owner_conn, monkeypatch, counts, said
+):
+    monkeypatch.setattr(get_settings(), "backup_enabled", True)
+    await _backup_row(
+        owner_conn,
+        kind="backup",
+        status="ok",
+        code="ok",
+        finished=datetime.now(UTC) - timedelta(hours=3),
+        counts=counts,
+    )
+    backup = (await admin_client.get("/api/v1/health")).json()["checks"]["backup"]
+    assert backup["status"] == "ok"
+    assert backup["summary"] == f"last backup 3 h ago{said}"
 
 
 async def test_one_missed_night_behind_a_fresh_backup_stays_ok(

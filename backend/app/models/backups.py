@@ -70,7 +70,8 @@ class BackupRun(UUIDPrimaryKey, Base):
     # The slot directory's name only ("2026-12-27"), never a path on the host:
     # the backup drive's real name is not written into the database.
     path: Mapped[str | None] = mapped_column(String(32))
-    # Table counts as the manifest recorded them, and the files copied.
+    # Table counts as the manifest recorded them, and the files copied. On a good
+    # backup also `held`: how many backups the drive has, and the oldest's night.
     counts: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     bytes: Mapped[int | None] = mapped_column(BigInteger)
     # The failure in one line, with any URL credentials redacted (CAP4).

@@ -8,7 +8,7 @@ pipeline itself, which needs Postgres, is tested in `test_backup_nightly.py`.
 from __future__ import annotations
 
 import json
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -160,6 +160,78 @@ def test_prune_always_keeps_at_least_one_backup(tmp_path: Path) -> None:
     _slot(tmp_path, "2026-12-27")
     sched.prune(tmp_path, 0)
     assert len(sched.good_slots(tmp_path)) == 1
+
+
+# --- one a month --------------------------------------------------------------------------
+
+
+def _nights(root: Path, first: date, count: int) -> list[str]:
+    return [_slot(root, (first + timedelta(days=n)).isoformat()).name for n in range(count)]
+
+
+def _run_nights(root: Path, nights: list[str], keep: int, months: int) -> None:
+    """The two prunes of each night's pass, around writing that night's slot."""
+    for night in nights:
+        monthly = sched.monthly_slots(root, months, night)
+        sched.prune(root, max(keep - 1, 1), monthly)
+        _slot(root, night)
+        sched.prune(root, keep, monthly)
+
+
+def _hundred_nights() -> list[str]:
+    return [(date(2026, 11, 3) + timedelta(days=n)).isoformat() for n in range(100)]
+
+
+def _names(root: Path) -> list[str]:
+    return [p.name for p in sched.good_slots(root)]
+
+
+def test_a_hundred_nights_leave_a_week_and_the_last_night_of_three_months(tmp_path: Path) -> None:
+    nights = _hundred_nights()  # to 2027-02-10, across a new year
+    _run_nights(tmp_path, nights, keep=7, months=3)
+
+    months = ["2027-01-31", "2026-12-31", "2026-11-30"]
+    assert _names(tmp_path) == [*reversed(nights[-7:]), *months]
+    monthly = sched.monthly_slots(tmp_path, 3, nights[-1])
+    assert sched.held(tmp_path, 7, monthly) == {
+        "nightly": 7,
+        "monthly": 3,
+        "oldest": "2026-11-30",
+    }
+
+
+def test_with_no_months_pruning_is_as_it_was(tmp_path: Path) -> None:
+    nights = _hundred_nights()
+    _run_nights(tmp_path, nights, keep=7, months=0)
+    assert _names(tmp_path) == list(reversed(nights[-7:]))
+
+
+def test_a_month_with_no_good_backup_is_skipped_not_replaced(tmp_path: Path) -> None:
+    for name in ("2026-09-30", "2026-10-31", "2026-12-31"):
+        _slot(tmp_path, name)
+    _slot(tmp_path, "2026-11-30", manifest=False)
+    (tmp_path / "2026-11-29.bad").mkdir()
+    ((tmp_path / "2026-11-29.bad") / "manifest.json").write_text("{}")
+
+    monthly = sched.monthly_slots(tmp_path, 3, "2027-01-15")
+
+    assert monthly == {"2026-12-31", "2026-10-31"}  # not September in November's place
+    sched.prune(tmp_path, 1, monthly)
+    assert _names(tmp_path) == ["2026-12-31", "2026-10-31"]
+    assert not (tmp_path / "2026-11-30").exists()
+
+
+def test_a_months_backup_among_the_nightly_ones_counts_once(tmp_path: Path) -> None:
+    _nights(tmp_path, date(2026, 12, 28), 7)  # to 2027-01-03
+    monthly = sched.monthly_slots(tmp_path, 3, "2027-01-03")
+
+    assert monthly == {"2026-12-31"}
+    assert sched.prune(tmp_path, 7, monthly) == []
+    assert sched.held(tmp_path, 7, monthly) == {
+        "nightly": 7,
+        "monthly": 0,
+        "oldest": "2026-12-28",
+    }
 
 
 # --- a backup that did not verify ---------------------------------------------------------

@@ -25,6 +25,7 @@ import re
 import shutil
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 from zoneinfo import ZoneInfo
 
 # A slot directory. Prune looks at these and nothing else, so the marker file,
@@ -142,8 +143,39 @@ def dir_bytes(path: Path) -> int:
     return sum(p.stat().st_size for p in path.rglob("*") if p.is_file())
 
 
-def prune(root: Path, keep: int) -> list[str]:
-    """Keep the newest ``keep`` good slots; delete the rest and every failed one.
+def monthly_slots(root: Path, months: int, night: str) -> frozenset[str]:
+    """The newest good slot of each of the ``months`` calendar months before the
+    month of ``night``, the slot being filled.
+
+    Slots are named for local dates, so the months are the household's. A month
+    with no good backup is skipped, and no older month takes its place.
+    """
+    year, month = int(night[:4]), int(night[5:7])
+    good = good_slots(root)
+    found = set()
+    for _ in range(months):
+        year, month = (year - 1, 12) if month == 1 else (year, month - 1)
+        newest = next((p.name for p in good if p.name.startswith(f"{year:04d}-{month:02d}-")), None)
+        if newest is not None:
+            found.add(newest)
+    return frozenset(found)
+
+
+def held(root: Path, keep: int, monthly: frozenset[str]) -> dict[str, Any]:
+    """What the target holds: nightly and monthly backups, and the oldest's night.
+    A month's backup that is still among the nightly ones counts as nightly."""
+    names = [p.name for p in good_slots(root)]
+    by_month = sum(name in monthly for name in names[max(keep, 1) :])
+    return {
+        "nightly": len(names) - by_month,
+        "monthly": by_month,
+        "oldest": names[-1] if names else None,
+    }
+
+
+def prune(root: Path, keep: int, monthly: frozenset[str] = frozenset()) -> list[str]:
+    """Keep the newest ``keep`` good slots and those named in ``monthly``; delete
+    the rest and every failed one.
 
     Returns the names deleted. Only date-named directories are considered, so the
     marker and anything else on the drive are untouched. A directory without a
@@ -156,7 +188,7 @@ def prune(root: Path, keep: int) -> list[str]:
     for slot in slot_dirs(root):
         if has_manifest(slot):
             kept += 1
-            if kept <= keep:
+            if kept <= keep or slot.name in monthly:
                 continue
         shutil.rmtree(slot, ignore_errors=True)
         deleted.append(slot.name)
@@ -206,8 +238,9 @@ def needs_catch_up(root: Path, now: datetime, manifest_created_at) -> bool:
 def space_needed(root: Path, fallback_bytes: int) -> int:
     """Bytes a run should find free: the newest backup plus a tenth, or on the
     first run the caller's estimate (database plus receipts and photos) plus a
-    tenth. Each backup is a full copy, so the drive needs about ``BACKUP_KEEP + 1``
-    times that; ``docs/operations.md`` states the multiplier."""
+    tenth. Each backup is a full copy, so the drive needs about
+    ``BACKUP_KEEP + BACKUP_KEEP_MONTHLY + 1`` times that; ``docs/operations.md``
+    states the multiplier."""
     newest = good_slots(root)
     basis = dir_bytes(newest[0]) if newest else fallback_bytes
     return int(basis * 1.1)

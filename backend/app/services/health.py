@@ -16,7 +16,7 @@ import time
 from datetime import UTC, datetime, timedelta
 from functools import cache
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 
 import httpx
@@ -28,6 +28,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.schemas.health import Check, HealthOut
+
+if TYPE_CHECKING:
+    from app.models import BackupRun
 
 _BACKEND_ROOT = Path(__file__).resolve().parent.parent.parent
 
@@ -257,6 +260,16 @@ def _gb(num_bytes: int) -> str:
     return f"{num_bytes / 1_000_000_000:.1f} GB"
 
 
+def _backups_held(run: BackupRun) -> str:
+    """How many backups the drive held after this run; runs from before that was
+    recorded say nothing."""
+    held = (run.counts or {}).get("held")
+    if not held:
+        return ""
+    monthly = f" and {held['monthly']} monthly" if held["monthly"] else ""
+    return f"; {held['nightly']} nightly{monthly} kept, oldest {held['oldest']}"
+
+
 async def check_backup(db: AsyncSession) -> Check:
     """Whether the nightly backup is running (Part 1, 1.3).
 
@@ -370,6 +383,7 @@ async def check_backup(db: AsyncSession) -> Check:
 
     size = f", {_gb(newest_ok.bytes)}" if newest_ok.bytes else ""
     summary = f"last backup {_ago(newest_ok.finished_at, now)}{size}"
+    tail = f"{_backups_held(newest_ok)}{tail}"
     if now - newest_ok.finished_at > BACKUP_LATE:
         return _backup_degraded(summary, detail, tail)
     return Check(status="ok", detail=detail, summary=f"{summary}{tail}")

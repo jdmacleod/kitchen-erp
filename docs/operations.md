@@ -48,6 +48,7 @@ touch "/Volumes/YOUR-BACKUP-DRIVE/kitchen-erp/.kerp-backup-target"
 #      BACKUP_PATH=/Volumes/YOUR-BACKUP-DRIVE/kitchen-erp
 #      BACKUP_AT=03:30          # HH:MM in HOUSEHOLD_TIMEZONE
 #      BACKUP_KEEP=7            # good nightly backups kept
+#      BACKUP_KEEP_MONTHLY=3    # and the last one of each of this many past months
 #      DISK_WARN_GB=5           # free space under which `disk` turns amber
 
 # 3. Deploy. `make up` is the only supported path: a bare `docker compose down`
@@ -61,8 +62,8 @@ make backup-drill
 
 **How much room the drive needs.** Each backup is a full copy of the database
 plus every receipt and photo — nothing is incremental. Budget about
-`BACKUP_KEEP + 1` times the size of one backup, so seven kept backups need about
-eight times. `make backup-now` prints the size it wrote.
+`BACKUP_KEEP + BACKUP_KEEP_MONTHLY + 1` times the size of one backup: with the
+defaults, seven nights and three months, about eleven times. `make backup-now` prints the size it wrote.
 
 **After unplugging and reconnecting the drive.** A running container keeps the
 mount it started with, so it cannot see a drive that was pulled out and put back
@@ -71,7 +72,8 @@ that (`--force-recreate`), which is why the recovery step everywhere says to run
 it rather than `docker compose up -d`.
 
 **Confirming it worked.** Settings → System should read something like
-`last backup 12 min ago, 1.4 GB`. `docker compose logs backup` shows one line
+`last backup 12 min ago, 1.4 GB; 7 nightly and 3 monthly kept, oldest 2026-09-30`.
+The counts are as of that backup. `docker compose logs backup` shows one line
 per pass. If the drive was away at deploy, `make up` prints
 `Backups not started: backup drive not mounted` and carries on — that is
 deliberate, an unplugged drive must never fail a deploy.
@@ -94,6 +96,14 @@ At `BACKUP_AT` in `HOUSEHOLD_TIMEZONE`, in this order:
 6. **Verify** — the manifest parses, the dump's size and hash match it,
    `pg_restore --list` reads the archive, and the file count matches.
 7. **Prune** to `BACKUP_KEEP`.
+
+**Monthly backups.** Both prunes leave the newest good backup of each of the last
+`BACKUP_KEEP_MONTHLY` calendar months (three by default, in `HOUSEHOLD_TIMEZONE`),
+so a mistake noticed weeks later still has a backup from before it. They are the
+nights' own directories, not second copies. A month with no good backup is
+skipped, and no older month is kept in its place. They are never deleted to make
+room: a drive that is too full fails the run with `insufficient_space`. Lowering
+the setting deletes the extra ones on the next run; `0` keeps none.
 
 A directory that fails verify is renamed `<date>.bad` and kept for inspection;
 only one is kept. Pruning only ever touches directories named `YYYY-MM-DD`, so
@@ -203,7 +213,7 @@ clears when a backup succeeds.
 |---|---|---|
 | `ok` | The backup was written and verified | Nothing |
 | `target_missing` | <a id="target_missing"></a>The marker file was not on the mounted target: the drive is unplugged, or something else is mounted in its place | Plug the drive in, then `make up` (or `docker compose --profile backup up -d --force-recreate backup`) |
-| `insufficient_space` | <a id="insufficient_space"></a>Less free space than the next backup needs | Free space on the drive, or lower `BACKUP_KEEP` in `.env` and run `make up` so the nightly run uses it too; then `make backup-now` |
+| `insufficient_space` | <a id="insufficient_space"></a>Less free space than the next backup needs | Free space on the drive, or lower `BACKUP_KEEP` or `BACKUP_KEEP_MONTHLY` in `.env` and run `make up` so the nightly run uses it too; then `make backup-now` |
 | `dump_failed` | <a id="dump_failed"></a>`pg_dump` exited non-zero | Check `docker compose logs backup`; usually the database was unreachable. Wait for the next night or run `make backup-now` |
 | `verify_failed` | <a id="verify_failed"></a>The backup did not match its own manifest (the directory was kept as `<date>.bad`), or a receipt or photo the database refers to is missing | Run `make backup-now`. If it says files the database refers to are missing, look for them under `data/`; otherwise, if it fails again, suspect the drive |
 | `drill_failed` | <a id="drill_failed"></a>A restore drill found a difference | Read the drill's output: it names each table, file and revision that differed |
