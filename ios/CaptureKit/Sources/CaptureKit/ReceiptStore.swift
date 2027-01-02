@@ -57,6 +57,7 @@ public struct Recovery: Equatable, Sendable {
 ///                   image.jpg      the joined image, written once
 ///                   pages/1.jpg    each page, kept until the server has the receipt
 ///     incoming/<id>/…              a save under way
+///     new-stores.json              stores the server doesn't have yet
 ///
 /// A save is written whole under `incoming` and then moved onto the shelf in one step,
 /// which either happens or doesn't. So a receipt is never listed without its image, and a
@@ -64,7 +65,8 @@ public struct Recovery: Equatable, Sendable {
 public actor ReceiptStore {
   private let shelf: URL
   private let incoming: URL
-  private let files: any FileWriting
+  let files: any FileWriting
+  let newStoresFile: URL
   private let join: @Sendable ([Data]) throws -> Data
   /// Images whose bytes were found to match their record since the app opened.
   private var verified: Set<UUID> = []
@@ -79,6 +81,7 @@ public actor ReceiptStore {
   ) throws {
     shelf = root.appending(path: "receipts", directoryHint: .isDirectory)
     incoming = root.appending(path: "incoming", directoryHint: .isDirectory)
+    newStoresFile = root.appending(path: "new-stores.json")
     self.files = files
     self.join = join
     for var folder in [shelf, incoming] {
@@ -216,12 +219,27 @@ public actor ReceiptStore {
 
   /// Files a receipt under another date or store. The label follows; the image never
   /// changes. Once the server has it the store stays as sent, and is changed there.
-  public func refile(_ id: UUID, day: String, store: StoreChoice?) throws -> Receipt {
-    try change(id) { receipt in
+  ///
+  /// `new` is a store made for it, written first so that the receipt never names one that
+  /// was lost.
+  public func refile(
+    _ id: UUID, day: String, store: StoreChoice?, new: NewStore? = nil
+  ) throws -> Receipt {
+    if let new { try keep(newStores().filter { $0.id != new.id } + [new]) }
+    return try change(id) { receipt in
       receipt.day = day
       if receipt.document == nil { receipt.store = store }
       receipt.name = ReceiptName.make(
         day: day, storeName: receipt.store?.name, taken: try takenNames(except: id))
+    }
+  }
+
+  /// The store a new one became, for a receipt here or on the server.
+  func relabel(_ id: UUID, as store: StoreChoice?) throws {
+    try change(id) { receipt in
+      receipt.store = store
+      receipt.name = ReceiptName.make(
+        day: receipt.day, storeName: store?.name, taken: try takenNames(except: id))
     }
   }
 

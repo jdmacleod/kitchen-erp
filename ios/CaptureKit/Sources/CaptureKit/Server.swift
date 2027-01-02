@@ -112,13 +112,16 @@ public struct Server: Sendable {
   }
 
   /// Sends one receipt. Every try sends the same bytes. Call `prove` first.
-  public func send(_ receipt: Receipt, image: Data) async throws(ServerTrouble) -> SendOutcome {
+  /// `newStore` is the one the receipt names, when it names one.
+  public func send(
+    _ receipt: Receipt, newStore: NewStore? = nil, image: Data
+  ) async throws(ServerTrouble) -> SendOutcome {
     struct Answer: Decodable {
       struct Document: Decodable { let id: UUID }
       let document: Document
       let storeHint: String?
     }
-    let form = ReceiptForm(receipt: receipt, image: image)
+    let form = ReceiptForm(receipt: receipt, newStore: newStore, image: image)
     var request = self.request("receipts", method: "POST")
     request.timeoutInterval = 180
     request.setValue(form.contentType, forHTTPHeaderField: "Content-Type")
@@ -186,7 +189,7 @@ struct ReceiptForm {
   let retryKey: String
   let body: Data
 
-  init(receipt: Receipt, image: Data) {
+  init(receipt: Receipt, newStore: NewStore? = nil, image: Data) {
     let id = receipt.id.uuidString.lowercased()
     let boundary = "receipt-\(id)"
     var fields = [("captured_at", receipt.scannedAt.formatted(.iso8601))]
@@ -197,6 +200,9 @@ struct ReceiptForm {
       // The server refuses a key it has seen with other fields, and a store can be changed
       // between two tries.
       key += "/\(storeID)/\(store.source.rawValue)"
+    } else if let newID = receipt.store?.newStore?.uuidString.lowercased() {
+      fields += [("new_store_id", newID)] + Self.details(of: newStore)
+      key += "/new/\(newID)\(newStore == nil ? "/bare" : "")"
     }
     var body = Data()
     for (name, value) in fields {
@@ -216,5 +222,21 @@ struct ReceiptForm {
     contentType = "multipart/form-data; boundary=\(boundary)"
     retryKey = key
     self.body = body
+  }
+
+  /// The one time the phone's position is sent: it is where the new store is.
+  private static func details(of store: NewStore?) -> [(String, String)] {
+    var fields: [(String, String)] = []
+    if let name = store?.name { fields.append(("new_store_name", name)) }
+    if let place = store?.place {
+      // About 10 cm, always with a point whatever the phone's language.
+      let degrees = FloatingPointFormatStyle<Double>(locale: Locale(identifier: "en_US_POSIX"))
+        .precision(.fractionLength(6)).grouping(.never)
+      fields += [
+        ("lat", place.latitude.formatted(degrees)), ("lon", place.longitude.formatted(degrees)),
+        ("accuracy_m", String(Int(place.accuracy.rounded(.up)))),
+      ]
+    }
+    return fields
   }
 }

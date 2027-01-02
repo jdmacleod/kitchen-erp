@@ -33,7 +33,15 @@ from app.schemas.receipts import (
     UploadBatchOut,
     UploadBatchSummaryOut,
 )
-from app.services import capture, ingest, receipt_images, removal, row_boxes, upload_batches
+from app.services import (
+    capture,
+    ingest,
+    receipt_images,
+    removal,
+    row_boxes,
+    store_proposals,
+    upload_batches,
+)
 from app.services.store_proposals import NewStore
 
 router = APIRouter(tags=["receipts"])
@@ -147,6 +155,10 @@ async def upload_receipt(
     if store_id is not None:
         # A duplicate keeps the store it came with, even one that has closed since.
         held = store is not None and result.document.capture_location_id == store_id
+        hint = "kept" if held else "dropped"
+    elif new_store_id is not None:
+        # Dropped when the server had this file already, from before the store was met.
+        held = await store_proposals.reported_as(db, result.document, new_store_id)
         hint = "kept" if held else "dropped"
     body = ReceiptUploadOut(
         document=ReceiptDocumentOut.from_model(result.document),

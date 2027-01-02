@@ -305,7 +305,12 @@ to a known one. Tapping it records, with the scan:
 
 The tap is deliberate and never assumed. Without it, a receipt scanned on the
 kitchen table would report the kitchen as a shop. With no usable fix, "New store"
-still works and the pin is placed at review.
+still works and the pin is placed at review. A fix is usable up to 200 m and two
+minutes old; a receipt opened later from the list has none, because the phone may be
+anywhere by then.
+
+Asking for the location waits for this tap when it has not been allowed before, and
+the screen says first that the position goes to the server with the receipt.
 
 Until it is accepted, the phone treats the new store as one of its own: a second
 visit within range suggests it, so a week away from home makes one proposal, not
@@ -316,7 +321,7 @@ and `accuracy_m` in place of `store_id`; sending both is refused. The position i
 kept on the proposal, not on the receipt, so it cannot score as nearness to the
 shop next door. The first position and the first name sent are the ones kept; a
 later receipt fills in only what is missing. A file the server already has makes no
-proposal.
+proposal, and the answer's `store_hint` is then `dropped`; otherwise it is `kept`.
 
 **The proposal.** Once the header has been read, the server fills in a proposed
 store. Each value shows where it came from:
@@ -367,6 +372,8 @@ for the first two, the location. They count towards the `ETag`. At the next sync
 
 - `accepted` or `matched`: the phone swaps its own entry for the real one, renames
   the receipts it still holds, and suggests that store from then on.
+- A new store the server never heard of, because another store was chosen after all,
+  is forgotten once no receipt on the phone uses it.
 - `dismissed`: the phone deletes its own entry and stops suggesting it. Receipts
   it still holds become `unknown-store`; unsent ones go without a store.
 

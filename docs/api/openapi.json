@@ -1644,6 +1644,45 @@
         "title": "ByStore",
         "type": "object"
       },
+      "CaptureDecidedStore": {
+        "additionalProperties": false,
+        "description": "What became of a store this user's phone reported as new (6D).",
+        "properties": {
+          "new_store_id": {
+            "format": "uuid",
+            "title": "New Store Id",
+            "type": "string"
+          },
+          "outcome": {
+            "enum": [
+              "accepted",
+              "matched",
+              "dismissed"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "vendor_location_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vendor Location Id"
+          }
+        },
+        "required": [
+          "new_store_id",
+          "outcome",
+          "vendor_location_id"
+        ],
+        "title": "CaptureDecidedStore",
+        "type": "object"
+      },
       "CaptureHelloIn": {
         "additionalProperties": false,
         "properties": {
@@ -1786,6 +1825,13 @@
             "title": "Addresses",
             "type": "array"
           },
+          "decided": {
+            "items": {
+              "$ref": "#/components/schemas/CaptureDecidedStore"
+            },
+            "title": "Decided",
+            "type": "array"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/CaptureStoreOut"
@@ -1796,6 +1842,7 @@
         },
         "required": [
           "items",
+          "decided",
           "addresses"
         ],
         "title": "CaptureStoreList",
@@ -27809,7 +27856,7 @@
     },
     "/api/v1/capture/stores": {
       "get": {
-        "description": "Every store a receipt can be filed under, in one answer, with an ETag.\n\nIt also says where else this server can be found, which a phone keeps for the day\nthe router gives the server another address.",
+        "description": "Every store a receipt can be filed under, in one answer, with an ETag.\n\nIt also says where else this server can be found, which a phone keeps for the day\nthe router gives the server another address, and what became of the new stores\nthis user's phones reported.",
         "operationId": "list_stores_api_v1_capture_stores_get",
         "responses": {
           "200": {

@@ -20,7 +20,7 @@ from app.models import (
     ReceiptDocument,
     StoreProposal,
 )
-from app.models.store_proposals import PROPOSAL_OPEN
+from app.models.store_proposals import PROPOSAL_DECIDED, PROPOSAL_OPEN
 from app.services import capture
 
 NAME_MAX = 200
@@ -68,6 +68,24 @@ async def receive(
         if proposal.lat is None and lat is not None:
             proposal.lat, proposal.lon, proposal.accuracy_m = lat, lon, new.accuracy_m
     return proposal
+
+
+async def reported_as(db: AsyncSession, document: ReceiptDocument, client_id: uuid.UUID) -> bool:
+    """Whether this receipt belongs to the store the phone calls ``client_id``."""
+    if document.store_proposal_id is None:
+        return False
+    proposal = await db.get(StoreProposal, document.store_proposal_id)
+    return proposal is not None and proposal.client_id == client_id
+
+
+async def decided(db: AsyncSession, user: AppUser) -> list[StoreProposal]:
+    """What became of the stores this user's phones reported, in a steady order."""
+    found = await db.execute(
+        select(StoreProposal)
+        .where(StoreProposal.user_id == user.id, StoreProposal.status.in_(PROPOSAL_DECIDED))
+        .order_by(StoreProposal.decided_at, StoreProposal.id)
+    )
+    return list(found.scalars())
 
 
 async def decided_store(db: AsyncSession, proposal: StoreProposal) -> uuid.UUID | None:
