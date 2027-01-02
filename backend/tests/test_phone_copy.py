@@ -182,7 +182,9 @@ def test_the_staple_rule(uses: int, recipes: int, keeps: str, category: str | No
     [
         ({}, (None, None)),
         ({"source": "Gran"}, ("Gran", None)),
-        ({"source": "https://r.example/a(1)"}, (None, "https://r.example/a(1")),
+        ({"source": "https://r.example/a(1)"}, (None, "https://r.example/a(1)")),
+        ({"source": "Gran (https://r.example/a)."}, ("Gran", "https://r.example/a")),
+        ({"source": "Gran (https://r.example/a_(1))"}, ("Gran", "https://r.example/a_(1)")),
         (
             {"source": {"name": "Gran", "url": "https://r.example/a"}},
             ("Gran", "https://r.example/a"),

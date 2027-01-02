@@ -60,6 +60,20 @@ def _web_address(text: str | None) -> bool:
     return parts.scheme in ("http", "https") and bool(parts.hostname)
 
 
+def _bare(address: str) -> str:
+    """An address without the punctuation of the words around it. A closing bracket stays
+    when the address opened it: ``https://recipes.example/dish_(classic)``."""
+    while address and (
+        address[-1] in ".,;:!?"
+        or any(
+            address[-1] == end and address.count(end) > address.count(start)
+            for start, end in ("()", "[]")
+        )
+    ):
+        address = address[:-1]
+    return address
+
+
 def credit(front_matter: Mapping[str, Any]) -> tuple[str | None, str | None]:
     """Who a recipe came from and its web page, from ``source`` (text, or a mapping of
     name, author and url), ``author`` and the dotted spellings of the same."""
@@ -76,7 +90,7 @@ def credit(front_matter: Mapping[str, Any]) -> tuple[str | None, str | None]:
     author = first("author") or _words(front_matter.get("author"))
     if name and (found := ADDRESS.search(name)):
         # "A. Cook, https://…": the words and the address apart.
-        url = url or found[0].rstrip(".,;:!?)]")
+        url = url or _bare(found[0])
         name = name.replace(found[0], "").strip(" ,;:()[]–-") or None
     who = ", ".join(dict.fromkeys(said for said in (name, author) if said)) or None
     return who, url if _web_address(url) else None
