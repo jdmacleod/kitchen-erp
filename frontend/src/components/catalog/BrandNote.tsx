@@ -19,6 +19,8 @@ export interface BrandOutcome {
   setKeeping: (keep: boolean) => void;
   /** The kind it starts with instead, while the brand is being dropped. */
   kind: ProductKind | undefined;
+  /** The answer for what is on the page now hasn't come; accepting waits for it. */
+  checking: boolean;
 }
 
 /** The ingredient chosen, by id or as it will be made. */
@@ -53,7 +55,8 @@ export function useBrandOutcome({
   const [kept, setKept] = useState<string | null>(null);
   const asked = ingredient && brand ? { ...about(ingredient), edits, price } : null;
   // Typing asks once it pauses; as text, so that the same question is asked once.
-  const question = useDebouncedValue(JSON.stringify(asked));
+  const now = JSON.stringify(asked);
+  const question = useDebouncedValue(now);
   const check = useBrandCheck(proposalId, JSON.parse(question) as BrandCheckInput | null);
   const dropped = (asked && check.data?.dropped) ?? null;
   const keeping = kept === brand;
@@ -63,6 +66,8 @@ export function useBrandOutcome({
     keeping,
     setKeeping: (keep) => setKept(keep ? brand : null),
     kind: dropped && !keeping ? check.data?.kind : undefined,
+    // A check that failed doesn't hold accepting up: the server applies its rule anyway.
+    checking: asked !== null && (now !== question || check.isPending || check.isPlaceholderData),
   };
 }
 

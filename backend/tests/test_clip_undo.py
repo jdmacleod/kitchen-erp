@@ -6,10 +6,11 @@ import json
 import uuid
 from datetime import UTC, datetime
 
+import pytest
 from sqlalchemy import delete, select, update
 
 from app.models import PriceObservationVoid, ProductProposal, PurchaseLine, ReceiptAlias
-from app.services import line_words
+from app.services import identify_queue, line_words
 from tests import geo_helpers as gh
 from tests import test_page_captures as captures
 from tests.test_clip_for_lines import OATS, _committed, _groups, _setup
@@ -145,6 +146,33 @@ async def test_undo_leaves_lines_the_wording_matched_before_the_clip(
     await _committed(admin_client, admin, db_session, store, line)  # read since, so the clip's
     assert (await _undo(admin_client, again.json())).json() == {"lines": 2}
     assert len(await _prices(admin_client, product_id)) == 3
+
+
+async def test_a_match_that_stops_halfway_can_be_undone(
+    admin_client, admin, db_session, no_network, monkeypatch
+):
+    store, _ = await _setup(admin_client, admin, db_session)
+    calls = 0
+
+    async def second_fails(*args, **kw):
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            raise RuntimeError("stopped")
+        return await decide(*args, **kw)
+
+    decide = identify_queue.decide_line
+    monkeypatch.setattr(identify_queue, "decide_line", second_fails)
+    with pytest.raises(RuntimeError, match="stopped"):
+        await _accept(admin_client, store)
+    monkeypatch.undo()
+    row = await db_session.scalar(select(ProductProposal))
+    proposal_id, product_id = str(row.id), str(row.product_id)
+    await db_session.rollback()
+    assert len(await _prices(admin_client, product_id)) == 1
+    assert (await _undo(admin_client, {"id": proposal_id})).json() == {"lines": 1}
+    assert await _prices(admin_client, product_id) == []
+    assert (await _groups(admin_client))[("Juniper Market", OATS)]["line_count"] == 2
 
 
 async def test_undo_forgets_the_words_it_taught(admin_client, admin, db_session, no_network):
