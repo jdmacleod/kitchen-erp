@@ -140,12 +140,8 @@ describe("a card that didn't load", () => {
           : jsonResponse(200, { items: [{ ...match, lines: 0 }] }),
     });
     renderApp(`/catalog/products/${flourProductId}`);
-    const alert = await screen.findByText(/load the lines matched from clipped pages/);
-    await userEvent.click(
-      within(alert.closest("[role=alert]")!).getByRole("button", {
-        name: "Try again",
-      }),
-    );
+    await screen.findByText(/load the lines matched from clipped pages/);
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByText(/no lines now/)).toBeInTheDocument();
   });
 });
