@@ -44,7 +44,7 @@ export interface FieldCandidate {
   value: unknown;
   source: FieldSource;
   confidence: string | null;
-  /** "helper" when the products helper brought it: the badge "Lookup helper" (2N). */
+  /** "helper" when the products helper brought it (2N); "maker" when a maker's page did. */
   via?: string | null;
 }
 
@@ -104,6 +104,15 @@ export interface ProposalVendor {
   suggested_location_id: string | null;
 }
 
+/** The maker's own page a proposal came from; its price is for reference (issue 683). */
+export interface MakerPage {
+  name: string;
+  url: string;
+  price: PriceBasis | null;
+  /** The store it is bought at; on a proposal, the one to offer first. */
+  bought_at?: { id: string; name: string } | null;
+}
+
 export interface ProductJob {
   id: string;
   kind: string;
@@ -135,6 +144,7 @@ export interface Proposal {
   look_alikes?: { id: string; title: string | null }[];
   listing: { vendor_id: string; canonical_url: string; title?: string } | null;
   vendor: ProposalVendor | null;
+  maker?: MakerPage | null;
   price: { amount: string; qty?: string; unit?: string; is_promo?: boolean } | null;
   photos: ProductPhoto[];
   jobs: ProductJob[];
@@ -159,6 +169,8 @@ export interface Proposal {
     superseded_by?: string;
     closed?: string;
     identified_lines?: number;
+    /** The match was taken back: its lines wait again (issue 684). */
+    match_undone?: { at: string; lines: number };
   } | null;
   created_at: string;
   /** The title as a short name, no brand in front or pack size (issue 347); null when already short. */
@@ -169,6 +181,8 @@ export interface Proposal {
     vendor_name: string;
     raw_text_norm: string;
     waiting: number;
+    /** False when the page and the wording have no word in common (issue 684). */
+    shares_word?: boolean;
   } | null;
 }
 
@@ -205,9 +219,13 @@ export interface AcceptInput {
   main_photo_id?: string;
   photo_roles?: Record<string, PhotoRole>;
   hidden_photo_ids?: string[];
+  /** For a maker's page: the store the product is bought at, or null for none. */
+  bought_at_vendor_id?: string | null;
+  /** False leaves the lines it was clipped for in To identify. */
+  match_lines?: boolean;
 }
 
-export const SOURCE_BADGES: Record<FieldSource, string> = {
+const SOURCE_BADGES: Record<FieldSource, string> = {
   person: "You",
   scan: "Scanned",
   manufacturer: "Manufacturer",
@@ -218,6 +236,12 @@ export const SOURCE_BADGES: Record<FieldSource, string> = {
   model: "Model's guess",
   address: "From the address",
 };
+
+/** Where a value came from, as its badge says it. */
+export function sourceBadge(c: Pick<FieldCandidate, "source" | "via">): string {
+  if (c.via === "helper") return "Lookup helper";
+  return c.via === "maker" ? "Maker's page" : SOURCE_BADGES[c.source];
+}
 
 export const CHANNEL_WORDS: Record<CaptureChannel, string> = {
   clip: "clipped from the page",

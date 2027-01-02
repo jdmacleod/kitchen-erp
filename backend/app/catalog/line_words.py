@@ -9,6 +9,7 @@ nothing it can't be sure of. Pure: no database, no I/O.
 from __future__ import annotations
 
 import re
+import unicodedata
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Literal
@@ -17,6 +18,7 @@ from app.catalog.names import singular_word
 from app.units import UnitParseFailure, parse_unit
 
 _LETTERS = re.compile(r"[a-z]+")
+_DIGIT = re.compile(r"\d")
 # A name word an abbreviation can stand for: shorter ones ("of", "in") are glue.
 _MIN_EXPANSION = 3
 _VOWELS = frozenset("aeiou")
@@ -59,6 +61,54 @@ def align(raw_text_norm: str, product_name: str) -> list[tuple[str, str]]:
         if len(fits) == 1:
             pairs.append((word, fits[0]))
     return pairs
+
+
+# --- is a page about the line? (#684) --------------------------------------------
+
+# Words any two descriptions may have in common.
+_GLUE = frozenset({"and", "the", "with", "for", "from", "per", "our"})
+# A cut-off word is sure only at this length: "CHOC" is chocolate, "CAR" could be anything.
+_MIN_PREFIX = 4
+
+
+def _plain(text: str) -> str:
+    """Lower case without accents: a receipt prints JALAPENO."""
+    return "".join(
+        c for c in unicodedata.normalize("NFKD", text.lower()) if not unicodedata.combining(c)
+    )
+
+
+def _stands_for(word: str, other: str) -> bool:
+    """True when ``word`` is ``other`` shortened: half its letters, or its beginning."""
+    if len(word) * 2 >= len(other) and _abbreviates(word, other):
+        return True
+    return len(word) >= _MIN_PREFIX and other.startswith(word)
+
+
+def shares_a_word(
+    raw_text_norm: str, texts: Iterable[str | None], learned: Mapping[str, Iterable[str]]
+) -> bool:
+    """False when the line and the texts are, by their words, about different things.
+
+    One word in common is enough: itself, its singular, what it was learned to stand
+    for, or a word it plainly shortens. With nothing to compare on either side, such as
+    a line that is only a code, there is nothing to doubt, so the answer is True.
+    """
+    # "SALT/PEPPER" is two words here; a token with a digit is a code or a size.
+    words = (_LETTERS.findall(t) for t in _plain(raw_text_norm).split() if not _DIGIT.search(t))
+    printed = [w for w in _printed_words(" ".join(w for ws in words for w in ws)) if w not in _GLUE]
+    found = {w for t in texts if t for w in _LETTERS.findall(_plain(t))} - _GLUE
+    if not any(len(w) >= _MIN_EXPANSION for w in printed) or not found:
+        return True
+    found |= {singular_word(w) for w in found}
+    for word in printed:
+        meanings = {word, singular_word(word), *learned.get(word, ())}
+        meanings |= {singular_word(m) for m in meanings}
+        if meanings & found:
+            return True
+        if len(word) >= _MIN_EXPANSION and any(_stands_for(word, w) for w in found):
+            return True
+    return False
 
 
 # --- a suggested name from the printed words (#384) -----------------------------

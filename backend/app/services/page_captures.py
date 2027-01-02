@@ -40,7 +40,10 @@ from app.models import (
 )
 from app.models.geo import Vendor
 from app.services import (
+    identify_queue,
+    line_words,
     lookups,
+    maker_pages,
     page_reading,
     plugins,
     product_photos,
@@ -74,6 +77,9 @@ class PageCapture:
     without_store: bool = False
     # (vendor_id, raw_text_norm): the To identify group it was clipped for (04, 2D).
     for_lines: tuple[uuid.UUID, str] | None = None
+    not_for_lines: tuple[uuid.UUID, str] | None = None
+    # Who makes it, when a person says the page is the maker's own (#683).
+    maker: str | None = None
 
 
 def check_sizes(data: PageCapture) -> list[tuple[str, bytes]]:
@@ -116,6 +122,8 @@ class AddressPreview:
     item_number: str | None
     # The catalog product this page, its item number or its barcode already names (2P).
     known: dict[str, Any] | None = None
+    # The maker a person said this site belongs to (#683).
+    maker: str | None = None
 
 
 async def preview(db: AsyncSession, page_url: str) -> AddressPreview:
@@ -125,8 +133,11 @@ async def preview(db: AsyncSession, page_url: str) -> AddressPreview:
         canonical, _ = canonical_url(page_url)
     except ValueError:
         raise ApiError(422, "invalid_url", "That is not a web address.") from None
-    fields = merging.merge(ladder.from_address(page_url).candidates)
     vendor = await match_vendor(db, page_url)
+    found = ladder.from_address(page_url).candidates
+    if vendor is None:
+        found.append(merging.Candidate("url", canonical, "address"))
+    fields = merging.merge(found)
     listing = {"vendor_id": str(vendor.id), "canonical_url": canonical} if vendor else None
     known = None
     if strong := await proposals.strong_match(db, fields, listing):
@@ -139,6 +150,7 @@ async def preview(db: AsyncSession, page_url: str) -> AddressPreview:
         title=merging.value(fields, "title"),
         item_number=merging.value(fields, "item_number"),
         known=known,
+        maker=None if vendor else await maker_pages.site_name(db, page_url),
     )
 
 
@@ -153,6 +165,65 @@ def listing_from_fields(listing: dict[str, Any], fields: dict[str, Any]) -> dict
         "title": merging.value(fields, "title") or listing["canonical_url"],
         "vendor_sku": merging.value(fields, "item_number"),
     }
+
+
+def page_evidence(
+    data: PageCapture, vendor: Vendor | None, maker: str | None = None
+) -> ladder.PageEvidence:
+    """What the page's own data, tags, address and tab title say about the product."""
+    evidence = ladder.extract(
+        data.page_url,
+        meta=data.meta,
+        structured_data=data.structured_data,
+        vendor_name=vendor.name if vendor else maker,
+    )
+    names = ladder.site_names(data.page_url, data.meta, vendor.name if vendor else maker)
+    # A tab title like "Product Detail" names the page, not the product: it is no title,
+    # so the adapter's or the model's name can win later.
+    if data.title and not ladder.placeholder_title(data.title[:200], names):
+        title = ladder.clean_title(data.title[:200], names)
+        evidence.candidates.append(merging.Candidate("title", title, "page_meta"))
+    return evidence
+
+
+async def line_check(db: AsyncSession, data: PageCapture) -> tuple[str | None, bool]:
+    """The page's title, and whether it has a word in common with the lines it is for.
+    Nothing is saved."""
+    check_sizes(data)
+    assert data.for_lines is not None  # the schema requires it  # noqa: S101
+    fields = merging.merge(page_evidence(data, await match_vendor(db, data.page_url)).candidates)
+    texts = [merging.value(fields, name) for name in identify_queue.PAGE_WORDS]
+    maker = await maker_pages.site_name(db, data.page_url)
+    return texts[0], await line_words.page_shares_a_word(db, *data.for_lines, [*texts, maker])
+
+
+async def _whose(db: AsyncSession, data: PageCapture) -> tuple[Vendor | None, str | None]:
+    """The store, or the maker, whose page it is: as the person says, else as its address
+    says. What they say of a maker's site is remembered for its next page (#683)."""
+    vendor = None
+    if data.vendor_id is not None:
+        vendor = await db.get(Vendor, data.vendor_id)
+        if vendor is None:
+            raise ApiError(404, "not_found", "No such vendor.")
+    elif not data.without_store:
+        vendor = await match_vendor(db, data.page_url)
+    if vendor is not None and data.maker is not None:
+        raise ApiError(422, "vendor_page", f"This page is on {vendor.name}'s site.")
+    not_maker = vendor is not None or data.without_store
+    maker = await maker_pages.settle_site(db, data.page_url, maker=data.maker, not_maker=not_maker)
+    return vendor, maker
+
+
+def _link_lines(proposal: ProductProposal, data: PageCapture) -> None:
+    """The waiting lines a pending page is for. The same page clipped again for other
+    lines: the latest win. Clipped again without them: they are let go (#684)."""
+    if proposal.status != "pending":
+        return
+    linked = (proposal.for_vendor_id, proposal.for_raw_text_norm)
+    if data.for_lines is not None:
+        proposal.for_vendor_id, proposal.for_raw_text_norm = data.for_lines
+    elif data.not_for_lines is not None and linked == data.not_for_lines:
+        proposal.for_vendor_id = proposal.for_raw_text_norm = None
 
 
 async def capture_page(  # noqa: C901
@@ -173,25 +244,11 @@ async def capture_page(  # noqa: C901
         canonical, store_ref = canonical_url(data.page_url, data.canonical_url)
     except ValueError:
         raise ApiError(422, "invalid_url", "That is not a web address.") from None
-    vendor = None
-    if data.vendor_id is not None:
-        vendor = await db.get(Vendor, data.vendor_id)
-        if vendor is None:
-            raise ApiError(404, "not_found", "No such vendor.")
-    elif not data.without_store:
-        vendor = await match_vendor(db, data.page_url)
-    evidence = ladder.extract(
-        data.page_url,
-        meta=data.meta,
-        structured_data=data.structured_data,
-        vendor_name=vendor.name if vendor else None,
-    )
-    names = ladder.site_names(data.page_url, data.meta, vendor.name if vendor else None)
-    # A tab title like "Product Detail" names the page, not the product: it is no title,
-    # so the adapter's or the model's name can win later.
-    if data.title and not ladder.placeholder_title(data.title[:200], names):
-        title = ladder.clean_title(data.title[:200], names)
-        evidence.candidates.append(merging.Candidate("title", title, "page_meta"))
+    vendor, maker = await _whose(db, data)
+    evidence = page_evidence(data, vendor, maker)
+    if maker is not None:
+        await maker_pages.one_at_a_time(db, canonical)
+        evidence.candidates = maker_pages.as_maker(evidence.candidates, maker, canonical)
     fields = merging.merge(evidence.candidates)
     listing = None
     if vendor is not None:
@@ -212,6 +269,8 @@ async def capture_page(  # noqa: C901
         "dom_text": data.dom_text,
         "vendor_id": str(vendor.id) if vendor else None,
     }
+    if maker is not None:
+        payload["maker"] = maker
     if skipped:
         payload["images_skipped"] = skipped
         log.info("clip images skipped", extra={"count": len(skipped)})
@@ -230,6 +289,8 @@ async def capture_page(  # noqa: C901
         commit=False,
     )
     if result.created:
+        if maker is not None:
+            await maker_pages.supersede_older(db, result.proposal)
         if images:
             await product_photos.add_photos(
                 db,
@@ -237,7 +298,7 @@ async def capture_page(  # noqa: C901
                 [PhotoUpload(raw) for raw in images],
                 proposal_id=result.proposal.id,
                 vendor_id=vendor.id if vendor else None,
-                source_kind="vendor_listing",
+                source_kind="manufacturer" if maker else "vendor_listing",
                 commit=False,
             )
         if data.dom_text.strip() or plugins.adapters():
@@ -247,9 +308,7 @@ async def capture_page(  # noqa: C901
             # stored: the helper may fetch them. With adapters installed the extract
             # job decides, since an adapter may know which images are this product's.
             await lookups.queue_page_images(db, result.proposal, data.image_urls)
-    if data.for_lines is not None and result.proposal.status == "pending":
-        # The same page clipped again for other lines: the latest lines win.
-        result.proposal.for_vendor_id, result.proposal.for_raw_text_norm = data.for_lines
+    _link_lines(result.proposal, data)
     await db.commit()
     await db.refresh(result.proposal)
     return result

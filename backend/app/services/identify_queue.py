@@ -16,8 +16,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.catalog import proposals as merging
 from app.catalog import receipt_codes
 from app.ingest.lines import LEFT_WAITING, ZERO_ROW_FLAGS
-from app.models import AppUser, ProductProposal, Purchase, PurchaseLine
+from app.models import AppUser, Product, ProductProposal, Purchase, PurchaseLine, ReceiptAlias
 from app.models.geo import Vendor, VendorLocation
+from app.services import line_words
 from app.services.resolution import decide_line
 
 
@@ -166,6 +167,10 @@ async def apply_to_identify(
 # --- clips for waiting lines (04, 2D) ------------------------------------------------
 
 
+# The fields of a page that say what it is about, for comparing with a line's words (#684).
+PAGE_WORDS = ("title", "brand", "category")
+
+
 async def waiting_proposals(db: AsyncSession) -> dict[tuple[str, str], dict[str, Any]]:
     """Per group, the newest pending proposal clipped for its lines, by its title."""
     rows = await db.scalars(
@@ -193,12 +198,27 @@ async def lines_for(db: AsyncSession, proposal: ProductProposal) -> dict[str, An
     if vendor is None:
         return None
     waiting = await queued_line_ids(db, vendor.id, proposal.for_raw_text_norm)
+    texts = [merging.value(proposal.fields, name) for name in PAGE_WORDS]
+    if strong := (proposal.match or {}).get("strong"):
+        # The product the page already is may be named as the receipt names it.
+        product = await db.get(Product, uuid.UUID(str(strong["product_id"])))
+        texts.append(product.name if product else None)
     return {
         "vendor_id": vendor.id,
         "vendor_name": vendor.name,
         "raw_text_norm": proposal.for_raw_text_norm,
         "waiting": len(waiting),
+        "shares_word": await line_words.page_shares_a_word(
+            db, vendor.id, proposal.for_raw_text_norm, texts
+        ),
     }
+
+
+async def lines_of(db: AsyncSession, proposal: ProductProposal) -> list[uuid.UUID]:
+    """The lines a proposal was clipped for that still wait."""
+    if proposal.for_vendor_id is None or not proposal.for_raw_text_norm:
+        return []
+    return await queued_line_ids(db, proposal.for_vendor_id, proposal.for_raw_text_norm)
 
 
 async def identify_for_proposal(db: AsyncSession, user: AppUser, proposal: ProductProposal) -> int:
@@ -208,6 +228,45 @@ async def identify_for_proposal(db: AsyncSession, user: AppUser, proposal: Produ
         return 0
     if not proposal.for_raw_text_norm:
         return 0
+    # What Undo needs (``clip_undo``): the lines, those the wording had already
+    # matched, and what it meant before.
+    lines = await queued_line_ids(db, proposal.for_vendor_id, proposal.for_raw_text_norm)
+    alias = await db.scalar(
+        select(ReceiptAlias).where(
+            ReceiptAlias.vendor_id == proposal.for_vendor_id,
+            ReceiptAlias.raw_text_norm == proposal.for_raw_text_norm,
+        )
+    )
+    before = alias and {
+        "disposition": alias.disposition,
+        "product_id": str(alias.product_id) if alias.product_id else None,
+        "supply_category": alias.supply_category,
+        "confirmed_count": alias.confirmed_count,
+    }
+    older = await db.scalars(
+        select(PurchaseLine.id)
+        .join(Purchase, Purchase.id == PurchaseLine.purchase_id)
+        .join(VendorLocation, VendorLocation.id == Purchase.vendor_location_id)
+        .where(
+            VendorLocation.vendor_id == proposal.for_vendor_id,
+            PurchaseLine.raw_text_norm == proposal.for_raw_text_norm,
+            PurchaseLine.product_id.is_not(None),
+        )
+    )
+    older_ids = [str(i) for i in older]
+    product = await db.get(Product, proposal.product_id)
+    taught = line_words.align(proposal.for_raw_text_norm, product.name) if product else []
+    # Saved with the first line's match, since each line commits by itself: if a later one
+    # fails, those already matched can still be undone.
+    if lines:
+        proposal.result = {
+            **(proposal.result or {}),
+            "identified_lines": len(lines),
+            "identified_line_ids": [str(i) for i in lines],
+            "older_line_ids": older_ids,
+            "wording_before": before,
+            "taught_words": [list(pair) for pair in taught],
+        }
     applied = await apply_to_identify(
         db,
         user,
@@ -215,7 +274,7 @@ async def identify_for_proposal(db: AsyncSession, user: AppUser, proposal: Produ
         raw_text_norm=proposal.for_raw_text_norm,
         product_id=proposal.product_id,
         ignore=False,
-        line_ids=None,
+        line_ids=lines,
     )
     proposal.result = {**(proposal.result or {}), "identified_lines": applied}
     await db.commit()

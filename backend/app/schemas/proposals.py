@@ -114,6 +114,37 @@ class ProposalForLines(ApiModel):
     vendor_name: str
     raw_text_norm: str
     waiting: int
+    # False when the page and the wording have no word in common: review warns (#684).
+    shares_word: bool
+
+
+class MakerPrice(ApiModel):
+    amount: DecimalStr
+    qty: DecimalStr
+    unit: str
+
+
+class BoughtAt(ApiModel):
+    id: uuid.UUID
+    name: str
+
+
+class ProposalMaker(ApiModel):
+    """The maker's own page a proposal was clipped from, and its price for reference."""
+
+    name: str
+    url: str
+    price: MakerPrice | None
+    # The store it is bought at: for a proposal, the one to offer first.
+    bought_at: BoughtAt | None = None
+
+
+class MakerPageOut(ProposalMaker):
+    last_captured_at: datetime
+
+
+class MakerPageList(ApiModel):
+    items: list[MakerPageOut]
 
 
 class ProposalOut(ApiModel):
@@ -133,6 +164,7 @@ class ProposalOut(ApiModel):
     look_alikes: list[LookAlikeOut] = []  # noqa: RUF012
     listing: dict[str, Any] | None
     vendor: ProposalVendor | None = None
+    maker: ProposalMaker | None = None
     price: dict[str, Any] | None
     photos: list[ProductPhotoOut]
     jobs: list[ProductJobOut]
@@ -152,6 +184,25 @@ class ProposalOut(ApiModel):
     short_title: str | None = None
     # The To identify group it was clipped for (04, 2D): accepting identifies them.
     for_lines: ProposalForLines | None = None
+
+
+class MatchUndone(ApiModel):
+    """How many receipt lines went back to To identify."""
+
+    lines: int
+
+
+class ClipMatch(ApiModel):
+    """Receipt lines that are a product because a page was clipped for them (#684)."""
+
+    proposal_id: uuid.UUID
+    vendor_name: str
+    raw_text_norm: str
+    lines: int
+
+
+class ClipMatchList(ApiModel):
+    items: list[ClipMatch]
 
 
 class ProposalSummary(ApiModel):
@@ -199,3 +250,7 @@ class AcceptIn(ApiModel):
     main_photo_id: uuid.UUID | None = None
     photo_roles: dict[uuid.UUID, PhotoRole] = {}  # noqa: RUF012
     hidden_photo_ids: list[uuid.UUID] = []  # noqa: RUF012
+    # For a maker's page: the store the product is bought at, if the person says (#683).
+    bought_at_vendor_id: uuid.UUID | None = None
+    # False leaves the waiting lines it was clipped for in To identify (#684).
+    match_lines: bool = True

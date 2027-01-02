@@ -31,6 +31,18 @@
             "title": "Action",
             "type": "string"
           },
+          "bought_at_vendor_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bought At Vendor Id"
+          },
           "edits": {
             "additionalProperties": true,
             "default": {},
@@ -87,6 +99,11 @@
               }
             ],
             "title": "Main Photo Id"
+          },
+          "match_lines": {
+            "default": true,
+            "title": "Match Lines",
+            "type": "boolean"
           },
           "photo_roles": {
             "additionalProperties": {
@@ -196,6 +213,17 @@
                 "type": "null"
               }
             ]
+          },
+          "maker": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maker"
           },
           "title": {
             "anyOf": [
@@ -1536,6 +1564,26 @@
           "image"
         ],
         "title": "Body_upload_receipt_api_v1_receipts_post",
+        "type": "object"
+      },
+      "BoughtAt": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "BoughtAt",
         "type": "object"
       },
       "BrandCompletions": {
@@ -2973,6 +3021,54 @@
           "confidence"
         ],
         "title": "CleanupSuggestionOut",
+        "type": "object"
+      },
+      "ClipMatch": {
+        "additionalProperties": false,
+        "description": "Receipt lines that are a product because a page was clipped for them (#684).",
+        "properties": {
+          "lines": {
+            "title": "Lines",
+            "type": "integer"
+          },
+          "proposal_id": {
+            "format": "uuid",
+            "title": "Proposal Id",
+            "type": "string"
+          },
+          "raw_text_norm": {
+            "title": "Raw Text Norm",
+            "type": "string"
+          },
+          "vendor_name": {
+            "title": "Vendor Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "proposal_id",
+          "vendor_name",
+          "raw_text_norm",
+          "lines"
+        ],
+        "title": "ClipMatch",
+        "type": "object"
+      },
+      "ClipMatchList": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ClipMatch"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "ClipMatchList",
         "type": "object"
       },
       "CodeOffer": {
@@ -9203,6 +9299,84 @@
         "title": "LineAdd",
         "type": "object"
       },
+      "LineCheckIn": {
+        "additionalProperties": false,
+        "description": "The page about to be saved, and the waiting lines it would be for (#684).",
+        "properties": {
+          "for_lines": {
+            "$ref": "#/components/schemas/ForLines"
+          },
+          "meta": {
+            "additionalProperties": {
+              "maxLength": 4000,
+              "type": "string"
+            },
+            "default": {},
+            "maxProperties": 300,
+            "title": "Meta",
+            "type": "object"
+          },
+          "page_url": {
+            "maxLength": 2048,
+            "minLength": 8,
+            "title": "Page Url",
+            "type": "string"
+          },
+          "structured_data": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Structured Data",
+            "type": "array"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "required": [
+          "page_url",
+          "for_lines"
+        ],
+        "title": "LineCheckIn",
+        "type": "object"
+      },
+      "LineCheckOut": {
+        "additionalProperties": false,
+        "properties": {
+          "shares_word": {
+            "title": "Shares Word",
+            "type": "boolean"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "required": [
+          "title",
+          "shares_word"
+        ],
+        "title": "LineCheckOut",
+        "type": "object"
+      },
       "LineDecision": {
         "additionalProperties": false,
         "properties": {
@@ -11270,6 +11444,93 @@
         "title": "MadeFromOut",
         "type": "object"
       },
+      "MakerPageList": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MakerPageOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "MakerPageList",
+        "type": "object"
+      },
+      "MakerPageOut": {
+        "additionalProperties": false,
+        "properties": {
+          "bought_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BoughtAt"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last_captured_at": {
+            "format": "date-time",
+            "title": "Last Captured At",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MakerPrice"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "url",
+          "price",
+          "last_captured_at"
+        ],
+        "title": "MakerPageOut",
+        "type": "object"
+      },
+      "MakerPrice": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "string"
+          },
+          "qty": {
+            "title": "Qty",
+            "type": "string"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "amount",
+          "qty",
+          "unit"
+        ],
+        "title": "MakerPrice",
+        "type": "object"
+      },
       "MakesOut": {
         "additionalProperties": false,
         "description": "Front matter `yield:` as read: the text as written, and when it is an amount\nand a mass or volume unit, the amount, its unit, and the same in the\nhousehold's display unit (\"16.9\" \"fl oz\" for 500 ml).",
@@ -11636,6 +11897,21 @@
           "only_there"
         ],
         "title": "MatchCandidateOut",
+        "type": "object"
+      },
+      "MatchUndone": {
+        "additionalProperties": false,
+        "description": "How many receipt lines went back to To identify.",
+        "properties": {
+          "lines": {
+            "title": "Lines",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "lines"
+        ],
+        "title": "MatchUndone",
         "type": "object"
       },
       "MeasureCreate": {
@@ -14276,6 +14552,18 @@
             "title": "Images",
             "type": "array"
           },
+          "maker": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maker"
+          },
           "meta": {
             "additionalProperties": {
               "maxLength": 4000,
@@ -14285,6 +14573,16 @@
             "maxProperties": 300,
             "title": "Meta",
             "type": "object"
+          },
+          "not_for_lines": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ForLines"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "page_url": {
             "maxLength": 2048,
@@ -17191,6 +17489,10 @@
             "title": "Raw Text Norm",
             "type": "string"
           },
+          "shares_word": {
+            "title": "Shares Word",
+            "type": "boolean"
+          },
           "vendor_id": {
             "format": "uuid",
             "title": "Vendor Id",
@@ -17209,7 +17511,8 @@
           "vendor_id",
           "vendor_name",
           "raw_text_norm",
-          "waiting"
+          "waiting",
+          "shares_word"
         ],
         "title": "ProposalForLines",
         "type": "object"
@@ -17237,6 +17540,47 @@
           "counts"
         ],
         "title": "ProposalList",
+        "type": "object"
+      },
+      "ProposalMaker": {
+        "additionalProperties": false,
+        "description": "The maker's own page a proposal was clipped from, and its price for reference.",
+        "properties": {
+          "bought_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BoughtAt"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MakerPrice"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "url",
+          "price"
+        ],
+        "title": "ProposalMaker",
         "type": "object"
       },
       "ProposalOut": {
@@ -17356,6 +17700,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/LookupState"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "maker": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProposalMaker"
               },
               {
                 "type": "null"
@@ -32498,6 +32852,48 @@
         ]
       }
     },
+    "/api/v1/product-captures/line-check": {
+      "post": {
+        "description": "Whether a page and the waiting lines it would be for share a word; nothing is saved.",
+        "operationId": "check_line_api_v1_product_captures_line_check_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LineCheckIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LineCheckOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Check Line",
+        "tags": [
+          "product captures"
+        ]
+      }
+    },
     "/api/v1/product-captures/photos": {
       "post": {
         "description": "Up to four photos of one product become one proposal, read in the background.",
@@ -33145,6 +33541,50 @@
         ]
       }
     },
+    "/api/v1/product-proposals/{proposal_id}/undo-match": {
+      "post": {
+        "description": "Return the lines its clip identified to To identify, void their prices and forget\nthe wording; the product stays (#684).",
+        "operationId": "undo_match_api_v1_product_proposals__proposal_id__undo_match_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "proposal_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Proposal Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MatchUndone"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Undo Match",
+        "tags": [
+          "product proposals"
+        ]
+      }
+    },
     "/api/v1/products": {
       "get": {
         "operationId": "list_products_api_v1_products_get",
@@ -33726,6 +34166,50 @@
         ]
       }
     },
+    "/api/v1/products/{product_id}/clip-matches": {
+      "get": {
+        "description": "The product's matches from clipped pages that can still be undone.",
+        "operationId": "clip_matches_api_v1_products__product_id__clip_matches_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "product_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Product Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClipMatchList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Clip Matches",
+        "tags": [
+          "product proposals"
+        ]
+      }
+    },
     "/api/v1/products/{product_id}/codes": {
       "get": {
         "description": "The codes the product is known by: its barcode, PLUs, store item numbers (1H).",
@@ -34058,6 +34542,50 @@
         "summary": "Look Up Product Page",
         "tags": [
           "products helper"
+        ]
+      }
+    },
+    "/api/v1/products/{product_id}/maker-pages": {
+      "get": {
+        "description": "The product's pages on its maker's site. Their prices are for reference only.",
+        "operationId": "product_maker_pages_api_v1_products__product_id__maker_pages_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "product_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Product Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MakerPageList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Product Maker Pages",
+        "tags": [
+          "product proposals"
         ]
       }
     },

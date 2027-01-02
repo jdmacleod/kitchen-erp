@@ -18,6 +18,8 @@ from app.schemas.captures import (
     AddressPreviewOut,
     BarcodeLookupIn,
     BarcodeLookupOut,
+    LineCheckIn,
+    LineCheckOut,
     PageCaptureIn,
 )
 from app.schemas.catalog import ProductOut
@@ -126,13 +128,33 @@ async def capture_page(
             images=[(i.url, i.data_base64) for i in payload.images],
             vendor_id=payload.vendor_id,
             without_store=payload.without_store,
+            maker=payload.maker,
             for_lines=(payload.for_lines.vendor_id, payload.for_lines.raw_text_norm)
             if payload.for_lines
+            else None,
+            not_for_lines=(payload.not_for_lines.vendor_id, payload.not_for_lines.raw_text_norm)
+            if payload.not_for_lines
             else None,
         ),
     )
     body = (await proposal_out(db, result.proposal)).model_dump(mode="json")
     return await guard.commit(201 if result.created else 200, body)
+
+
+@router.post("/product-captures/line-check", response_model=LineCheckOut)
+async def check_line(payload: LineCheckIn, _: CurrentUser, db: DbSession) -> LineCheckOut:
+    """Whether a page and the waiting lines it would be for share a word; nothing is saved."""
+    title, shares = await page_captures.line_check(
+        db,
+        page_captures.PageCapture(
+            page_url=payload.page_url,
+            title=payload.title,
+            meta=payload.meta,
+            structured_data=payload.structured_data,
+            for_lines=(payload.for_lines.vendor_id, payload.for_lines.raw_text_norm),
+        ),
+    )
+    return LineCheckOut(title=title, shares_word=shares)
 
 
 @router.post("/product-captures/address", response_model=AddressPreviewOut)
@@ -145,4 +167,5 @@ async def preview_address(payload: AddressIn, _: CurrentUser, db: DbSession) -> 
         title=found.title,
         item_number=found.item_number,
         known=found.known,  # type: ignore[arg-type]
+        maker=found.maker,
     )
