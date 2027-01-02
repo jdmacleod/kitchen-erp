@@ -1,7 +1,8 @@
 # 21 — Phase 6, later passes: the phone in the kitchen and the shop
 
 **Status: 6E approved for building 2027-01-01 (#706), without waiting for spec 19's
-four-week check. The other slices are proposed, each with its own approval to come.**
+four-week check, and 5A on 2027-01-02 (#687), after its accuracy test passed. The other
+slices are proposed, each with its own approval to come.**
 It sets out what follows receipt capture (`19`) and a light first slice of Phase 5. The
 research behind it is in `docs/designs/ios-companion-research.md`. Thirteen questions
 were ruled on that day; the rulings are folded into the text and listed at the end.
@@ -38,7 +39,7 @@ Nobody keeps a stock list by hand.
 | **6E Carry** | A copy of the recipes on the phone; browse, search, Shop, and sharing a recipe. Then dinners from today's shopping | 6C | Approved. The last part waits for a count |
 | **6F At the stove** | Steps, timers, "Cooked it" | 6E | — |
 | **6H In the aisle** | The list offline; price checks; shelf prices | 6E | — |
-| **5A Probably at home** | The server's guess, its reasons, and corrections | — | The accuracy test passes |
+| **5A Probably at home** | The server's guess, its reasons, and corrections | — | Approved. The accuracy test passed |
 | **6G Cook, and use it up** | What can be made tonight; one weekly suggestion | 5A, 6E | — |
 | **6I Capture more** | Products; then recipe links and pages | 6C | — |
 | **6J Decide together** | A shortlist that people say yes or no to | 6G | On hold: sharing a recipe covers most of it |
@@ -352,6 +353,16 @@ keeps its guesses in a second file so they can't sway the answers. Mark each nam
 names are *probably*, since passing depends on them, and fewer than ten answers to those
 is too few to judge. A later sheet never repeats a name. Staples are guessed like
 anything else, because nothing marks them yet.
+
+**The result (2027-01-01).** In one kitchen, with 40 foods checked, 17 of 20 *probably*
+answers were right, so the values stand. *Maybe* was there 4 times in 8, *unlikely* 4 in
+10 and *unknown* 1 in 2. So *unlikely* is not the same as gone: wherever a page would
+send someone to the shop, *maybe* and *unlikely* are both "check first". Only *out*, which
+a person says, and *unknown* count as missing.
+
+**What a person says** is kept as one row a tap, by kitchen, and Undo deletes it. *Have*
+and *out* stop counting at the next purchase made after them. A *staple* set by a person
+replaces the server's assumption, for every kitchen.
 
 ### Acceptance criteria
 

@@ -1,9 +1,8 @@
 """Whether an ingredient is probably at home, guessed from its purchases (21, 5A).
 
-A trial: nothing in the application uses it. ``kerp at-home`` checks it against a real
-kitchen first, and 5A is built only if it is right often enough. The values below are
-the ones that test may adjust, once. Staples are not told apart, since nothing says yet
-which ingredients they are; they are guessed like the rest. Pure: no I/O.
+``guess`` is what ``kerp at-home`` checks against a real kitchen: purchases alone. It
+passed on 2027-01-02 with the values below. ``answer`` adds what a person said and the
+staples, and is what the application uses. Pure: no I/O.
 """
 
 from __future__ import annotations
@@ -50,6 +49,26 @@ class Guess:
     reason: str
 
 
+@dataclass(frozen=True)
+class Said:
+    """The latest thing a person said of an ingredient, on ``day``."""
+
+    have: bool  # else out
+    day: date
+    # A purchase made after it: what was said no longer counts.
+    bought_since: bool = False
+
+
+@dataclass(frozen=True)
+class Answer:
+    """A guess, or what a person said. ``out`` is a person's word and never a guess."""
+
+    state: State
+    reason: str
+    out: bool = False
+    staple: bool = False
+
+
 def _days(n: int) -> str:
     return "1 day" if n == 1 else f"{n} days"
 
@@ -78,10 +97,7 @@ def guess(bought: list[Bought], today: date, values: Values = VALUES) -> Guess:
         key=lambda b: (b.best_by or date.min, not b.in_fridge),
     )
 
-    since = today - timedelta(days=values.window_days)
-    days = sorted({b.day for b in past if b.day >= since})
-    if len(days) >= values.regular_days:
-        gap = median_high([(b - a).days for a, b in pairwise(days)])
+    if (gap := _usual_gap(past, today, values)) is not None:
         state = _state(age, gap, values.gap_probably, values.gap_maybe)
         reason = f"Bought about every {_days(gap)}; last bought {_ago(age)}"
     elif newest.best_by is not None:
@@ -99,3 +115,48 @@ def guess(bought: list[Bought], today: date, values: Values = VALUES) -> Guess:
     ):
         return Guess("maybe", f"{reason}; past its best-by date in the fridge")
     return Guess(state, reason)
+
+
+def _usual_gap(bought: list[Bought], today: date, values: Values) -> int | None:
+    since = today - timedelta(days=values.window_days)
+    days = sorted({b.day for b in bought if since <= b.day <= today})
+    if len(days) < values.regular_days:
+        return None
+    return median_high([(b - a).days for a, b in pairwise(days)])
+
+
+def _seen(
+    bought: list[Bought], day: date, today: date, keeps: int | None, values: Values
+) -> Answer:
+    """Someone saw it on ``day``, so the guess starts again from there."""
+    age = (today - day).days
+    if (gap := _usual_gap(bought, today, values)) is not None:
+        state = _state(age, gap, values.gap_probably, values.gap_maybe)
+        return Answer(state, f"Bought about every {_days(gap)}; seen {_ago(age)}")
+    if keeps is not None:
+        state = _state(age, keeps, values.keep_probably, values.keep_maybe)
+        return Answer(state, f"Keeps about {_days(keeps)}; seen {_ago(age)}")
+    return Answer("probably" if age == 0 else "unknown", f"Seen {_ago(age)}")
+
+
+def answer(
+    bought: list[Bought],
+    today: date,
+    *,
+    said: Said | None = None,
+    staple: bool = False,
+    keeps: int | None = None,
+    values: Values = VALUES,
+) -> Answer:
+    """Whether it is at home on ``today``: what a person said, then a staple, then the
+    guess. ``keeps`` is the ingredient's own keep time, for one that was seen."""
+    if said is not None and not said.bought_since:
+        if not said.have:
+            age = (today - said.day).days
+            return Answer("unlikely", f"Marked out {_ago(age)}", out=True, staple=staple)
+        if not staple:
+            return _seen(bought, said.day, today, keeps, values)
+    if staple:
+        return Answer("probably", "Staple", staple=True)
+    found = guess(bought, today, values)
+    return Answer(found.state, found.reason)

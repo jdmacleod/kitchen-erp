@@ -91,6 +91,8 @@ class Ingredient(UUIDPrimaryKey, Timestamped, Base):
     active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     # Its weekly flyer offers always matter (18, 2U).
     watch: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # Whether a person says it is always kept; null where the server assumes (21, 6E).
+    staple: Mapped[bool | None] = mapped_column(Boolean)
     notes: Mapped[str | None] = mapped_column(Text)
     # 1G: the standard key when created from, or linked to, the standard list;
     # otherwise "local.<name>", assigned on flush (models/keys.py).

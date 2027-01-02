@@ -1,3 +1,4 @@
+from app.models.at_home import AtHomeMark
 from app.models.backups import BackupRun
 from app.models.base import Base
 from app.models.brands import (
@@ -91,6 +92,7 @@ __all__ = [
     "AdSource",
     "ApiToken",
     "AppUser",
+    "AtHomeMark",
     "BackupRun",
     "Base",
     "Brand",

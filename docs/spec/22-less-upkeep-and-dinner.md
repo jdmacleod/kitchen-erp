@@ -1,6 +1,7 @@
 # 22 — Less upkeep, and dinner this week
 
-**Status: proposed 2027-01-01. Not approved for building.** It follows a comparison
+**Status: 5B approved for building 2027-01-02 (#687), after 5A's accuracy test passed;
+2Z's trial and UI-11 are in progress under #686 and #688.** It follows a comparison
 with similar applications and a count of how one household has used this one. Ten
 questions were ruled on that day; the rulings are folded into the text and listed at
 the end.
@@ -124,15 +125,17 @@ staples it needs are assumed by the server and corrected with a tap (21, 6E).
 **The page** is Dinner, under Cook, for the kitchen in the switcher.
 
 - **What can be made** uses the three groups of 6G: probably everything, missing one
-  thing, missing two. One *maybe* ingredient puts a recipe under "Check first". Filters
-  are time, tags and not cooked lately.
+  thing, missing two. One *maybe* or *unlikely* ingredient puts a recipe under "Check
+  first", since the test found 4 in 10 *unlikely* foods still there (21, 5A). Filters are
+  time, tags and not cooked lately.
 - **This week** holds the recipes someone picked, usually two or three. There are no
   dates and no calendar. A pick leaves when it is cooked or taken off, or quietly after
   two weeks.
 - **What's missing goes on the list.** Picking a recipe adds its missing ingredients to
   the kitchen's list. Today `from-recipe` (`17`, 4A) adds every line, so 5B extends it
   to take the ingredients to leave off. Without that field it works as now. Ingredients
-  left off because they are *probably* at home are named, and one tap adds them.
+  left off because they are *probably* at home are named, and one tap adds them. What is
+  to be checked first is named too, and goes on the list only when someone says it is out.
 - **Cooked it** records the day in one tap and asks nothing more (`21`, Q3).
 - **Have / out** works from any ingredient on the page, as in 5A.
 

@@ -2,6 +2,7 @@ from fastapi import APIRouter
 
 from app.api import (
     api_tokens,
+    at_home,
     auth,
     brands,
     bridges,
@@ -60,6 +61,7 @@ router.include_router(receipts.router)
 router.include_router(capture.router)
 router.include_router(phone.router)
 router.include_router(recipes.router)
+router.include_router(at_home.router)
 router.include_router(plan.router)
 router.include_router(price_changes.router)
 router.include_router(inbox.router)

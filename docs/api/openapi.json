@@ -547,6 +547,113 @@
         "title": "ArchiveOut",
         "type": "object"
       },
+      "AtHomeItem": {
+        "additionalProperties": false,
+        "properties": {
+          "category_key": {
+            "anyOf": [
+              {
+                "enum": [
+                  "produce",
+                  "dairy",
+                  "meat",
+                  "seafood",
+                  "bakery",
+                  "pantry",
+                  "spices",
+                  "beverages",
+                  "frozen"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Key"
+          },
+          "ingredient_id": {
+            "format": "uuid",
+            "title": "Ingredient Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "out": {
+            "title": "Out",
+            "type": "boolean"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "staple": {
+            "title": "Staple",
+            "type": "boolean"
+          },
+          "state": {
+            "enum": [
+              "probably",
+              "maybe",
+              "unlikely",
+              "unknown"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ingredient_id",
+          "name",
+          "category_key",
+          "state",
+          "reason",
+          "out",
+          "staple"
+        ],
+        "title": "AtHomeItem",
+        "type": "object"
+      },
+      "AtHomeOut": {
+        "additionalProperties": false,
+        "properties": {
+          "has_purchases": {
+            "title": "Has Purchases",
+            "type": "boolean"
+          },
+          "home_base_id": {
+            "format": "uuid",
+            "title": "Home Base Id",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AtHomeItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "purchases_without_kitchen": {
+            "title": "Purchases Without Kitchen",
+            "type": "integer"
+          },
+          "receipts_in_review": {
+            "title": "Receipts In Review",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "home_base_id",
+          "items",
+          "has_purchases",
+          "receipts_in_review",
+          "purchases_without_kitchen"
+        ],
+        "title": "AtHomeOut",
+        "type": "object"
+      },
       "BarcodeLookupIn": {
         "additionalProperties": false,
         "properties": {
@@ -11498,6 +11605,55 @@
           "distance_m"
         ],
         "title": "MapPlaceOut",
+        "type": "object"
+      },
+      "MarkIn": {
+        "additionalProperties": false,
+        "properties": {
+          "home_base_id": {
+            "format": "uuid",
+            "title": "Home Base Id",
+            "type": "string"
+          },
+          "ingredient_id": {
+            "format": "uuid",
+            "title": "Ingredient Id",
+            "type": "string"
+          },
+          "said": {
+            "enum": [
+              "have",
+              "out"
+            ],
+            "title": "Said",
+            "type": "string"
+          }
+        },
+        "required": [
+          "home_base_id",
+          "ingredient_id",
+          "said"
+        ],
+        "title": "MarkIn",
+        "type": "object"
+      },
+      "MarkOut": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "item": {
+            "$ref": "#/components/schemas/AtHomeItem"
+          }
+        },
+        "required": [
+          "id",
+          "item"
+        ],
+        "title": "MarkOut",
         "type": "object"
       },
       "MatchCandidateOut": {
@@ -22459,6 +22615,56 @@
         "title": "StandardSwitchOut",
         "type": "object"
       },
+      "StapleIn": {
+        "additionalProperties": false,
+        "properties": {
+          "staple": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Staple"
+          }
+        },
+        "required": [
+          "staple"
+        ],
+        "title": "StapleIn",
+        "type": "object"
+      },
+      "StapleOut": {
+        "additionalProperties": false,
+        "properties": {
+          "ingredient_id": {
+            "format": "uuid",
+            "title": "Ingredient Id",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "said",
+              "assumed"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "staple": {
+            "title": "Staple",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ingredient_id",
+          "staple",
+          "source"
+        ],
+        "title": "StapleOut",
+        "type": "object"
+      },
       "StatusCounts": {
         "additionalProperties": false,
         "properties": {
@@ -27493,6 +27699,185 @@
         "summary": "Revoke Token",
         "tags": [
           "api-tokens"
+        ]
+      }
+    },
+    "/api/v1/at-home": {
+      "get": {
+        "description": "The guess for each ingredient, with its reason. One with no word to say is left out.",
+        "operationId": "get_at_home_api_v1_at_home_get",
+        "parameters": [
+          {
+            "description": "the kitchen; never inferred",
+            "in": "query",
+            "name": "home_base_id",
+            "required": true,
+            "schema": {
+              "description": "the kitchen; never inferred",
+              "format": "uuid",
+              "title": "Home Base Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AtHomeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get At Home",
+        "tags": [
+          "at home"
+        ]
+      }
+    },
+    "/api/v1/at-home/marks": {
+      "post": {
+        "description": "Say an ingredient is there, or is out. *Out* holds until it is next bought.",
+        "operationId": "add_mark_api_v1_at_home_marks_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarkIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarkOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Mark",
+        "tags": [
+          "at home"
+        ]
+      }
+    },
+    "/api/v1/at-home/marks/{mark_id}": {
+      "delete": {
+        "description": "Undo one tap.",
+        "operationId": "remove_mark_api_v1_at_home_marks__mark_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "mark_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Mark Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove Mark",
+        "tags": [
+          "at home"
+        ]
+      }
+    },
+    "/api/v1/at-home/staples/{ingredient_id}": {
+      "put": {
+        "description": "Say an ingredient is always kept, or isn't; null goes back to the assumption.",
+        "operationId": "put_staple_api_v1_at_home_staples__ingredient_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ingredient_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Ingredient Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StapleIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StapleOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Staple",
+        "tags": [
+          "at home"
         ]
       }
     },
