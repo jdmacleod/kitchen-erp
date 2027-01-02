@@ -1,6 +1,7 @@
 import { formatPieces } from "../../api/catalog";
-import type { Pack, PriceBasis } from "../../api/proposals";
+import type { Pack, PriceBasis, Proposal } from "../../api/proposals";
 import { formatMoney, stripZeros } from "../../lib/decimal";
+import { formatDate } from "../../lib/format";
 
 /** What a price is for, as a person reads it: "" for 1 each, " / lb", " / 100 g". */
 export function basisText(qty: string | undefined, unit: string | undefined): string {
@@ -78,4 +79,30 @@ export function parsePieces(text: string): { count: string; name?: string } | nu
     .replace(/(ches|shes|sses|xes|zes)$/, (s) => s.slice(0, -2))
     .replace(/([^s])s$/, "$1");
   return { count: String(Number(m[1])), ...(name ? { name } : {}) };
+}
+
+/** Whose page a proposal was clipped from: a store's, or its maker's own (issue 683). */
+function pageOwnerText(proposal: Proposal): string | null {
+  if (proposal.vendor) return `From ${proposal.vendor.name}`;
+  return proposal.maker ? `From ${proposal.maker.name}, its maker` : null;
+}
+
+/** Why the matching product is certain. */
+export function strongNote(proposal: Proposal): string | undefined {
+  switch (proposal.match.strong?.reason) {
+    case "identifier":
+      return "Same barcode";
+    case "listing":
+      return proposal.maker ? "Same maker's page" : "Same store page";
+    case "lookup":
+      return "Looked up for this product";
+    default:
+      return undefined;
+  }
+}
+
+/** The line under the title: whose page, how it was captured and when. */
+export function captureText(proposal: Proposal, how: string, when: string): string {
+  const captured = how[0].toUpperCase() + how.slice(1);
+  return [pageOwnerText(proposal), captured, formatDate(when)].filter(Boolean).join(" · ");
 }

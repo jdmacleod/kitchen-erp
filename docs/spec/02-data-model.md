@@ -174,7 +174,7 @@ vendor_listing(
 )
 ```
 
-A code belongs to one product per vendor, or to one product overall for `gtin` and `other`. `vendor_listing` is a vendor's page for a product; `store_ref` keeps the store scope stripped from its address.
+A code belongs to one product per vendor, or to one product overall for `gtin` and `other`. `vendor_listing` is a vendor's page for a product; `store_ref` keeps the store scope stripped from its address. `maker_page` (#683) is a product's page on its maker's own site, one product per address, with the maker's price (`price_amount`, `price_qty`, `price_unit`: all or none) for reference; it is apart from `vendor_listing` because a listing always has a vendor and feeds posted prices. `maker_site` remembers which sites are a maker's, by host.
 
 ### Product photos (1I)
 

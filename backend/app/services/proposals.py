@@ -48,7 +48,7 @@ from app.models import (
     VendorListing,
 )
 from app.models.geo import Vendor, VendorLocation, point_expr
-from app.services import brands, new_products, pricebook, product_photos
+from app.services import brands, maker_pages, new_products, pricebook, product_photos
 from app.services.catalog import search_products
 
 log = get_logger(__name__)
@@ -300,6 +300,9 @@ async def strong_match(
             )
         ):
             strong = {"product_id": str(owner), "reason": "identifier"}
+    url = merging.value(fields, "url")  # a maker's page, which has no listing
+    if strong is None and url and (owner := await maker_pages.product_at(db, str(url))):
+        strong = {"product_id": str(owner), "reason": "listing"}
     return strong
 
 
@@ -1104,6 +1107,7 @@ async def accept(
             if await _add_identifier(db, product, scheme, value, source):
                 identifiers.append(value)
         listing = await _upsert_listing(db, proposal, product, now)
+        await maker_pages.save(db, proposal, product, now)
         sku = merging.value(fields, "item_number") if listing is not None else None
         if sku and await _add_identifier(
             db,

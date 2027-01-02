@@ -16,6 +16,9 @@ from app.schemas.product_photos import ProductPhotoOut
 from app.schemas.proposals import (
     AcceptIn,
     CaptureOut,
+    ClipMatchList,
+    MakerPageList,
+    MatchUndone,
     ProductJobOut,
     ProposalEditIn,
     ProposalList,
@@ -24,8 +27,10 @@ from app.schemas.proposals import (
 )
 from app.services import (
     brands,
+    clip_undo,
     identify_queue,
     lookups,
+    maker_pages,
     product_short_names,
     product_updates,
     proposals,
@@ -55,6 +60,7 @@ async def proposal_out(db: AsyncSession, proposal: ProductProposal) -> ProposalO
         else [],  # type: ignore[arg-type]
         listing=proposal.listing,
         vendor=await proposals.vendor_context(db, proposal),  # type: ignore[arg-type]
+        maker=await maker_pages.of_proposal(db, proposal),  # type: ignore[arg-type]
         price=proposal.price,
         photos=[
             ProductPhotoOut.model_validate(p) for p in await proposals.photos_of(db, proposal.id)
@@ -128,18 +134,54 @@ async def accept_proposal(
     proposal_id: uuid.UUID, payload: AcceptIn, user: CurrentUser, db: DbSession
 ) -> ProposalOut:
     """Create or update the product, its codes, listing, photos and posted price, together."""
-    data = proposals.AcceptInput(**payload.model_dump())
+    data = proposals.AcceptInput(**payload.model_dump(exclude={"match_lines"}))
     accepted = await proposals.accept(db, user, proposal_id, data)
     if accepted.product_id:
         # Proposals clipped before this product existed now see it (2P).
         await proposals.rematch_pending(db, accepted.product_id)
         if (accepted.result or {}).get("identifiers"):
-            # Receipt lines that print the new code and wait in the queue resolve now.
-            await waiting_lines.match_waiting(db, user, accepted.product_id)
+            # Receipt lines that print the new code and wait in the queue resolve now. Not
+            # the ones it was clipped for: they are declined, or matched and recorded below.
+            own = await identify_queue.lines_of(db, accepted)
+            await waiting_lines.match_waiting(db, user, accepted.product_id, skip=own)
         # Clipped for waiting receipt lines: they are this product now (2D).
-        await identify_queue.identify_for_proposal(db, user, accepted)
+        if payload.match_lines:
+            await identify_queue.identify_for_proposal(db, user, accepted)
         accepted = await proposals.get_proposal(db, proposal_id)
     return await proposal_out(db, accepted)
+
+
+@router.post("/product-proposals/{proposal_id}/undo-match", response_model=MatchUndone)
+async def undo_match(proposal_id: uuid.UUID, user: CurrentUser, db: DbSession) -> MatchUndone:
+    """Return the lines its clip identified to To identify, void their prices and forget
+    the wording; the product stays (#684)."""
+    return MatchUndone(lines=await clip_undo.undo(db, user, proposal_id))
+
+
+@router.get("/products/{product_id}/clip-matches", response_model=ClipMatchList)
+async def clip_matches(product_id: uuid.UUID, _: CurrentUser, db: DbSession) -> ClipMatchList:
+    """The product's matches from clipped pages that can still be undone."""
+    return ClipMatchList(items=await clip_undo.matches_of(db, product_id))  # type: ignore[arg-type]
+
+
+@router.get("/products/{product_id}/maker-pages", response_model=MakerPageList)
+async def product_maker_pages(
+    product_id: uuid.UUID, _: CurrentUser, db: DbSession
+) -> MakerPageList:
+    """The product's pages on its maker's site. Their prices are for reference only."""
+    return MakerPageList(
+        items=[
+            {
+                "name": p.maker_name,
+                "url": p.canonical_url,
+                "price": {"amount": p.price_amount, "qty": p.price_qty, "unit": p.price_unit}
+                if p.price_amount is not None
+                else None,
+                "last_captured_at": p.last_captured_at,
+            }
+            for p in await maker_pages.pages_of(db, product_id)
+        ]  # type: ignore[list-item]
+    )
 
 
 @router.post("/product-proposals/{proposal_id}/reject", response_model=ProposalOut)
