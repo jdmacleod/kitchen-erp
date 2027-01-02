@@ -399,7 +399,13 @@ function Proposal({
   return (
     <div className="min-w-0">
       <p className="flex flex-wrap items-center gap-2">
-        <Link to={subjectRoute(s)} className={`font-medium underline ${focusRing}`}>
+        {/* 44px below lg (08): measured at 24px high, and it is the link people
+            reach for on a phone. A flex item on its own line, so a taller box
+            changes no sentence; desktop keeps the text height. */}
+        <Link
+          to={subjectRoute(s)}
+          className={`inline-flex min-h-11 items-center font-medium underline lg:min-h-0 ${focusRing}`}
+        >
           {s.subject}
         </Link>
         {guess ? <Badge tone="warn">Check this</Badge> : null}
