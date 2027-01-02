@@ -143,11 +143,8 @@ final class SyncModel {
   func move(to typed: String) async throws(MoveProblem) {
     do {
       if let joining {
-        self.joining = Joining(
-          connection: try joining.connection.moved(to: typed), step: .failed(.absent(.noAnswer)))
-        if files?.usesVault == true, let new = self.joining?.connection {
-          try? ConnectionVault.save(new, as: .scanned)
-        }
+        let new = try joining.connection.moved(to: typed)
+        self.joining = Joining(connection: new, step: .ready, isKept: keep(new))
         return tryJoining()
       }
       guard let old = connection else { return }
