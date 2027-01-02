@@ -100,3 +100,5 @@ class ProductProposal(UUIDPrimaryKey, Timestamped, Base):
         UUID(as_uuid=True), ForeignKey("vendor.id", ondelete="SET NULL")
     )
     for_raw_text_norm: Mapped[str | None] = mapped_column(Text)
+    # The size chosen on a maker's page that lists several: its key there, or "other".
+    chosen_size: Mapped[str | None] = mapped_column(Text)

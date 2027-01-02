@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router";
-import { formatPack, useProduct, useUnits } from "../../api/catalog";
+import { useProduct, useUnits } from "../../api/catalog";
 import { errorMessage, isApiError } from "../../api/client";
 import {
   ROLE_LABELS,
@@ -11,7 +11,7 @@ import {
 import {
   CHANNEL_WORDS,
   KIND_LABELS,
-  SOURCE_BADGES,
+  sourceBadge,
   isReading,
   readingWords,
   takenBy,
@@ -29,8 +29,8 @@ import {
   type ProductKind,
   type Proposal,
   type ProposalField,
-  type ReviewCandidate,
 } from "../../api/proposals";
+import { BrandNote, brandEdits, useBrandOutcome } from "../../components/catalog/BrandNote";
 import { Badge } from "../../components/catalog/fields";
 import {
   IngredientPicker,
@@ -38,8 +38,15 @@ import {
   needsCategory,
   type IngredientChoice,
 } from "../../components/catalog/IngredientPicker";
+import { MakerSection } from "../../components/catalog/MakerSection";
 import { ProductThumb } from "../../components/catalog/ProductThumb";
-import { identifiedNote, StatusNotice } from "../../components/catalog/ProposalStatusNotice";
+import {
+  identifiedNote,
+  isAboutOther,
+  OtherLinesWarning,
+  StatusNotice,
+} from "../../components/catalog/ProposalStatusNotice";
+import { SizePicker, sizeBlocker } from "../../components/catalog/SizePicker";
 import { whose } from "../../components/catalog/StoreBrandBadge";
 import { UnitSelect } from "../../components/catalog/UnitSelect";
 import { useNavigateWithNotice } from "../../components/Notice";
@@ -53,11 +60,19 @@ import {
   focusRing,
   sectionHeading,
 } from "../../components/ui";
-import { formatDate, formatDateTime } from "../../lib/format";
+import { formatDateTime } from "../../lib/format";
 import { usePageTitle } from "../../lib/usePageTitle";
 import { piecesFit } from "./ProductForm";
+import { matchName, matchOptions } from "./reviewMatch";
 import { defaultMain, PhotoSize, pixels } from "./reviewPhotos";
-import { comparedPrice, fieldChanges, parsePieces, showPrice, showValue } from "./reviewValues";
+import {
+  captureText,
+  comparedPrice,
+  fieldChanges,
+  parsePieces,
+  showPrice,
+  showValue,
+} from "./reviewValues";
 import { WhatsNew } from "./WhatsNew";
 
 export { basisText, parsePieces, showPrice, showValue } from "./reviewValues";
@@ -110,7 +125,12 @@ export function ProductReviewPage() {
       </>
     );
   }
-  return <Review key={proposal.data.id} proposal={proposal.data} />;
+  return (
+    <Review
+      key={`${proposal.data.id} ${proposal.data.chosen_size ?? ""}`}
+      proposal={proposal.data}
+    />
+  );
 }
 
 interface Choice {
@@ -158,6 +178,9 @@ function Review({ proposal }: { proposal: Proposal }) {
     ),
   );
   const [typed, setTyped] = useState<Record<string, string>>({});
+  // Null until the person answers the warning: a page read again may stop needing it.
+  const [matchAnyway, setMatchAnyway] = useState<boolean | null>(null);
+  const matchLines = matchAnyway ?? !isAboutOther(proposal);
   // Fields the person chose or typed; only these replace what an updated product has.
   const [touched, setTouched] = useState<Set<string>>(new Set());
   const touch = (name: string) => setTouched((t) => new Set(t).add(name));
@@ -174,14 +197,16 @@ function Review({ proposal }: { proposal: Proposal }) {
   // A barcode under a store family's own prefix suggests a store brand too (2R-3); the
   // hint below the kind says so, and the person confirms or changes it.
   const byBarcode = !proposal.house_brand && (proposal.barcode_families?.length ?? 0) > 0;
-  const [kind, setKind] = useState<ProductKind>(
-    proposal.house_brand || byBarcode ? "private_label" : brandOrCode ? "branded" : "loose",
-  );
+  const startKind: ProductKind =
+    proposal.house_brand || byBarcode ? "private_label" : brandOrCode ? "branded" : "loose";
+  const [pickedKind, setKind] = useState<ProductKind | null>(null);
   const vendor = proposal.vendor;
   const [recordPrice, setRecordPrice] = useState(
     Boolean(proposal.price && vendor?.suggested_location_id),
   );
   const [location, setLocation] = useState<string | null>(vendor?.suggested_location_id ?? null);
+  const [sizeOpen, setSizeOpen] = useState(false);
+  const [storeId, setStoreId] = useState(proposal.maker?.bought_at?.id ?? null);
   // A page that prices per different quantities (per lb and each) must be settled by a person.
   const priceConflict = Boolean(fields.price?.conflict);
   const pagePrice: PriceBasis | null = proposal.price
@@ -283,7 +308,7 @@ function Review({ proposal }: { proposal: Proposal }) {
   const [confirmedNew, setConfirmedNew] = useState(false);
   const sameAs =
     isNew && !confirmedNew ? proposal.candidates?.find((c) => c.verdict === "same") : undefined;
-  const blocker = ((): string | null => {
+  const unsaid = ((): string | null => {
     if (readOnly) return null;
     if (!match) return "Choose whether to update a product or create one";
     if (conflicts.length > 0) return `Choose a ${conflicts[0][1].toLowerCase()} to accept`;
@@ -295,6 +320,7 @@ function Review({ proposal }: { proposal: Proposal }) {
     if (recordPrice && !priceValid) return "Give the posted price an amount and what it is for";
     return null;
   })();
+  const blocker = sizeBlocker(proposal, sizeOpen) ?? unsaid;
 
   const edits = (): Record<string, unknown> => {
     const out: Record<string, unknown> = {};
@@ -325,7 +351,17 @@ function Review({ proposal }: { proposal: Proposal }) {
     return out;
   };
 
-  const goNext = async (notice: { message: string; productId?: string }) => {
+  // Produce may lose its brand; say so before Accept, with the kind it then starts with.
+  const brandOutcome = useBrandOutcome({
+    proposalId: proposal.id,
+    ingredient: isNew && !readOnly ? ingredient : null,
+    brand: chosenValue("brand"),
+    edits: brandEdits(edits()),
+    price: recordPrice && priceValid ? priceEdit : null,
+  });
+  const kind = pickedKind ?? brandOutcome.kind ?? startKind;
+
+  const goNext = async (notice: { message: string; productId?: string; undoMatch?: string }) => {
     const refreshed = await pending.refetch();
     const next = refreshed.data?.items.find((p) => p.id !== proposal.id);
     const action = notice.productId
@@ -335,12 +371,14 @@ function Review({ proposal }: { proposal: Proposal }) {
       navigateWithNotice(`/catalog/products/review/${next.id}`, {
         tone: "success",
         message: notice.message,
+        undoMatch: notice.undoMatch,
         action,
       });
     else if (notice.productId)
       navigateWithNotice(`/catalog/products/${notice.productId}`, {
         tone: "success",
         message: notice.message,
+        undoMatch: notice.undoMatch,
       });
     else navigateWithNotice("/", { tone: "success", message: notice.message });
   };
@@ -355,6 +393,8 @@ function Review({ proposal }: { proposal: Proposal }) {
       main_photo_id: mainPhoto ?? undefined,
       photo_roles: roles,
       hidden_photo_ids: [...hidden],
+      match_lines: matchLines,
+      bought_at_vendor_id: proposal.maker ? storeId : undefined,
       record_price: recordPrice,
       price:
         recordPrice && priceEdit
@@ -364,6 +404,7 @@ function Review({ proposal }: { proposal: Proposal }) {
     };
     if (target === "new") {
       input.kind = kind;
+      input.keep_brand = brandOutcome.keeping;
       input.ingredient_id = ingredient
         ? await ingredientIdFor(ingredient, packByVolume ? "ml" : undefined)
         : undefined;
@@ -371,9 +412,12 @@ function Review({ proposal }: { proposal: Proposal }) {
     accept.mutate(input, {
       onSuccess: (done) => {
         const name = title || "the product";
+        const matched =
+          target === "new" ? name : matchName(target, proposal, strongProduct.data?.name);
         void goNext({
-          message: `${input.action === "new" ? "Added" : "Updated"} ${name}.${identifiedNote(done)}`,
+          message: `${input.action === "new" ? "Added" : "Updated"} ${name}.${identifiedNote(done, matched)}`,
           productId: done.result?.product_id,
+          undoMatch: done.result?.identified_lines ? proposal.id : undefined,
         });
       },
       onError: (e) => setTaken(takenBy(e)),
@@ -386,7 +430,8 @@ function Review({ proposal }: { proposal: Proposal }) {
       (e.metaKey || e.ctrlKey) &&
       !blocker &&
       !readOnly &&
-      !accept.isPending
+      !accept.isPending &&
+      !brandOutcome.checking
     ) {
       e.preventDefault();
       void doAccept();
@@ -405,16 +450,7 @@ function Review({ proposal }: { proposal: Proposal }) {
 
   return (
     <div onKeyDown={onKeyDown} className="pb-24 lg:pb-0">
-      <PageHeader
-        title={heading}
-        description={[
-          vendor ? `From ${vendor.name}` : null,
-          how[0].toUpperCase() + how.slice(1),
-          formatDate(when),
-        ]
-          .filter(Boolean)
-          .join(" · ")}
-      />
+      <PageHeader title={heading} description={captureText(proposal, how, when)} />
       <StatusNotice proposal={proposal} />
       <div className="flex flex-col gap-8 lg:grid lg:grid-cols-[20rem_1fr] lg:items-start">
         <aside aria-label="Evidence" className="flex flex-col gap-2 lg:sticky lg:top-4">
@@ -459,6 +495,13 @@ function Review({ proposal }: { proposal: Proposal }) {
           {nothingRead && !readOnly ? (
             <Alert tone="info">Nothing could be read from this photo. Fill in what you know.</Alert>
           ) : null}
+
+          <SizePicker
+            proposal={proposal}
+            readOnly={readOnly || accept.isPending}
+            onOpen={setSizeOpen}
+            headingClass={reviewHeading}
+          />
 
           <fieldset ref={matchRef} disabled={readOnly}>
             <legend className={reviewHeading}>Match</legend>
@@ -550,6 +593,7 @@ function Review({ proposal }: { proposal: Proposal }) {
                 .map(([name]) => showValue(name, chosenValue(name)))
                 .join(" · ")}
             </p>
+            {isNew ? <BrandNote outcome={brandOutcome} /> : null}
             {taken ? (
               <TakenPanel
                 code={showValue("gtin", chosenValue("gtin"))}
@@ -630,7 +674,7 @@ function Review({ proposal }: { proposal: Proposal }) {
                           field && kept(name)
                             ? `Kept from the product. ${field.via === "helper" ? "The lookup helper" : "The page"} says “${showValue(name, field.value)}”; type here to change it.`
                             : field
-                              ? `${field.via === "helper" ? "Lookup helper" : SOURCE_BADGES[field.source]}${field.source === "model" ? " · a guess" : ""}`
+                              ? `${sourceBadge(field)}${field.source === "model" ? " · a guess" : ""}`
                               : undefined
                         }
                       />
@@ -716,6 +760,13 @@ function Review({ proposal }: { proposal: Proposal }) {
             </section>
           ) : null}
 
+          <MakerSection
+            maker={proposal.maker}
+            storeId={storeId}
+            onStore={setStoreId}
+            readOnly={readOnly}
+            headingClass={reviewHeading}
+          />
           {proposal.price ? (
             <section aria-labelledby={`${id}-price`}>
               <h2 id={`${id}-price`} className={reviewHeading}>
@@ -836,6 +887,13 @@ function Review({ proposal }: { proposal: Proposal }) {
           </Link>
           {reject.isError ? <Alert tone="error">{errorMessage(reject.error)}</Alert> : null}
 
+          <OtherLinesWarning
+            proposal={proposal}
+            title={title}
+            matchLines={matchLines}
+            onChange={setMatchAnyway}
+          />
+
           {readOnly ? null : (
             <div className="fixed inset-x-0 bottom-0 z-10 flex flex-wrap items-center gap-3 border-t border-neutral-200 bg-white px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:sticky lg:bottom-4 lg:inset-x-auto lg:flex-nowrap lg:rounded-lg lg:border lg:pb-3 dark:border-neutral-800 dark:bg-neutral-900">
               {blocker ? (
@@ -870,7 +928,7 @@ function Review({ proposal }: { proposal: Proposal }) {
               </Button>
               <Button
                 className="min-h-14 flex-1 lg:min-h-10 lg:flex-none"
-                disabled={Boolean(blocker) || accept.isPending}
+                disabled={Boolean(blocker) || accept.isPending || brandOutcome.checking}
                 onClick={() => void doAccept()}
               >
                 {accept.isPending ? "Accepting…" : "Accept"}
@@ -881,80 +939,6 @@ function Review({ proposal }: { proposal: Proposal }) {
       </div>
     </div>
   );
-}
-
-function matchName(match: string, proposal: Proposal, strongName: string | undefined): string {
-  const pid = match.slice("update:".length);
-  if (proposal.match.strong?.product_id === pid && strongName) return strongName;
-  return proposal.match.candidates?.find((c) => c.product_id === pid)?.name ?? "product";
-}
-
-const STRONG_NOTES: Record<NonNullable<Proposal["match"]["strong"]>["reason"], string> = {
-  identifier: "Same barcode",
-  listing: "Same store page",
-  lookup: "Looked up for this product",
-};
-
-/** What a candidate's verdict says beside it (2P). A note informs; it never preselects. */
-export function verdictNote(c: ReviewCandidate): string {
-  switch (c.verdict) {
-    case "same":
-      return "Likely the same product";
-    case "other_size": {
-      const pack = formatPack(c.pack_qty, c.pack_unit);
-      return pack ? `Different size (${pack})` : "Different size";
-    }
-    case "variant": {
-      if (c.reasons.includes("gtin")) return "Different variant (another barcode)";
-      const theirs = c.only_there.join(" ");
-      const mine = c.only_here.join(" ");
-      const words = theirs && mine ? `${theirs}, not ${mine}` : theirs || `not ${mine}`;
-      return `Different variant (${words})`;
-    }
-    default:
-      return c.reasons.includes("brand") ? "Same name, another brand" : "Similar name";
-  }
-}
-
-interface MatchOption {
-  value: string;
-  label: string;
-  note?: string;
-  pack?: string;
-  candidate?: ReviewCandidate;
-}
-
-function matchOptions(proposal: Proposal, strongName: string | undefined): MatchOption[] {
-  const out: MatchOption[] = [];
-  const strong = proposal.match.strong;
-  if (strong)
-    out.push({
-      value: `update:${strong.product_id}`,
-      label: `Update ${strongName ?? "the matching product"}`,
-      note: STRONG_NOTES[strong.reason],
-    });
-  const label = (c: { name: string; brand: string | null }) =>
-    `Update ${c.name}${c.brand ? ` (${c.brand})` : ""}`;
-  if (proposal.candidates) {
-    for (const c of proposal.candidates) {
-      if (c.product_id === strong?.product_id) continue;
-      const pack = formatPack(c.pack_qty, c.pack_unit, c.pack_count, c.piece_name);
-      out.push({
-        value: `update:${c.product_id}`,
-        label: label(c),
-        note: [verdictNote(c), c.brand_note].filter(Boolean).join(" · "),
-        pack: pack || undefined,
-        candidate: c,
-      });
-    }
-  } else {
-    for (const c of proposal.match.candidates ?? []) {
-      if (c.product_id === strong?.product_id) continue;
-      out.push({ value: `update:${c.product_id}`, label: label(c), note: "Similar name" });
-    }
-  }
-  out.push({ value: "new", label: "Create new product" });
-  return out;
 }
 
 function RadioRow({
@@ -1040,7 +1024,7 @@ function Alternatives({
             outline={c.source === "model"}
           >
             <span className="mr-2">{showValue(name, c.value)}</span>
-            <Badge>{c.via === "helper" ? "Lookup helper" : SOURCE_BADGES[c.source]}</Badge>
+            <Badge>{sourceBadge(c)}</Badge>
           </RadioRow>
         ))}
       </div>

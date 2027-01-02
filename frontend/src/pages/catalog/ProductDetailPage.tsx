@@ -13,7 +13,9 @@ import {
   type ProductUpdateInput,
 } from "../../api/catalog";
 import { errorMessage, isApiError } from "../../api/client";
+import { ClipMatchesCard } from "../../components/catalog/ClipMatchesCard";
 import { Badge, ConfirmedBadge } from "../../components/catalog/fields";
+import { MakerPagesCard } from "../../components/catalog/MakerPagesCard";
 import { ProductCategoryCard } from "../../components/catalog/ProductCategoryCard";
 import { ProductCodesCard } from "../../components/catalog/ProductCodesCard";
 import { ProductLookUpCard } from "../../components/catalog/ProductLookUpCard";
@@ -239,6 +241,8 @@ function ProductDetail({ product }: { product: Product }) {
           </Card>
         ) : null}
 
+        {merged ? null : <ClipMatchesCard productId={product.id} />}
+        {merged ? null : <MakerPagesCard productId={product.id} />}
         <ProductCategoryCard product={product} />
         {merged ? null : <ProductCodesCard productId={product.id} />}
         <ProductPrices product={product} />

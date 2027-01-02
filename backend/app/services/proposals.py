@@ -22,7 +22,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
-from typing import Any
+from typing import Any, Literal
 
 from sqlalchemy import func, or_, select, text, update
 from sqlalchemy.exc import IntegrityError
@@ -48,7 +48,7 @@ from app.models import (
     VendorListing,
 )
 from app.models.geo import Vendor, VendorLocation, point_expr
-from app.services import brands, new_products, pricebook, product_photos
+from app.services import brands, maker_pages, new_products, pricebook, product_photos
 from app.services.catalog import search_products
 
 log = get_logger(__name__)
@@ -300,6 +300,8 @@ async def strong_match(
             )
         ):
             strong = {"product_id": str(owner), "reason": "identifier"}
+    if strong is None and (owner := await maker_pages.product_of(db, fields)):
+        strong = {"product_id": str(owner), "reason": "listing"}
     return strong
 
 
@@ -726,11 +728,13 @@ class AcceptInput:
     product_id: uuid.UUID | None = None
     ingredient_id: uuid.UUID | None = None
     kind: str | None = None
+    keep_brand: bool = False  # on produce, one that would be dropped
     edits: dict[str, Any] = field(default_factory=dict)
     record_price: bool = False
     # The reviewer's price {amount, qty, unit}, over the page's.
     price: dict[str, Any] | None = None
     vendor_location_id: uuid.UUID | None = None
+    bought_at_vendor_id: uuid.UUID | Literal["keep"] | None = "keep"  # a maker's page (#683)
     # The reviewer's photo choices: the main photo, each photo's role, and ones to hide.
     main_photo_id: uuid.UUID | None = None
     photo_roles: dict[uuid.UUID, str] = field(default_factory=dict)
@@ -1051,10 +1055,9 @@ async def _product_for(
         raise ApiError(404, "not_found", "No such ingredient.")
     if not str(merging.value(fields, "title") or "").strip():
         raise ApiError(422, "name_required", "Give the product a name.")
-    # The kind, and for produce no store's brand and no retail filler (issue 371).
     price = data.price or proposal.price
     begin, fields = await new_products.from_fields(
-        db, ingredient, fields, kind=data.kind, price=price
+        db, ingredient, fields, kind=data.kind, price=price, keep_brand=data.keep_brand
     )
     product = Product(
         id=new_id(),
@@ -1104,6 +1107,7 @@ async def accept(
             if await _add_identifier(db, product, scheme, value, source):
                 identifiers.append(value)
         listing = await _upsert_listing(db, proposal, product, now)
+        await maker_pages.save(db, proposal, product, now, data.bought_at_vendor_id)
         sku = merging.value(fields, "item_number") if listing is not None else None
         if sku and await _add_identifier(
             db,

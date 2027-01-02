@@ -15,17 +15,27 @@ from app.schemas.geo import BrandFamilyRef
 from app.schemas.product_photos import ProductPhotoOut
 from app.schemas.proposals import (
     AcceptIn,
+    BrandCheckIn,
+    BrandCheckOut,
     CaptureOut,
+    ClipMatchList,
+    MakerPageList,
+    MatchUndone,
     ProductJobOut,
     ProposalEditIn,
     ProposalList,
     ProposalOut,
     ProposalSummary,
+    SizeIn,
 )
 from app.services import (
+    brand_check,
     brands,
+    clip_undo,
     identify_queue,
     lookups,
+    maker_pages,
+    page_sizes,
     product_short_names,
     product_updates,
     proposals,
@@ -55,6 +65,9 @@ async def proposal_out(db: AsyncSession, proposal: ProductProposal) -> ProposalO
         else [],  # type: ignore[arg-type]
         listing=proposal.listing,
         vendor=await proposals.vendor_context(db, proposal),  # type: ignore[arg-type]
+        maker=await maker_pages.of_proposal(db, proposal),  # type: ignore[arg-type]
+        sizes=page_sizes.listed(capture),  # type: ignore[arg-type]
+        chosen_size=proposal.chosen_size,
         price=proposal.price,
         photos=[
             ProductPhotoOut.model_validate(p) for p in await proposals.photos_of(db, proposal.id)
@@ -123,23 +136,69 @@ async def edit_proposal(
     return await proposal_out(db, await proposals.edit(db, proposal_id, payload.edits))
 
 
+@router.put("/product-proposals/{proposal_id}/size", response_model=ProposalOut)
+async def choose_size(
+    proposal_id: uuid.UUID, payload: SizeIn, _: CurrentUser, db: DbSession
+) -> ProposalOut:
+    """Say which size of a maker's page is bought: only its details are then offered."""
+    return await proposal_out(
+        db, await page_sizes.choose(db, proposal_id, payload.size, payload.count)
+    )
+
+
+@router.post("/product-proposals/{proposal_id}/brand-check", response_model=BrandCheckOut)
+async def check_brand(
+    proposal_id: uuid.UUID, payload: BrandCheckIn, _: CurrentUser, db: DbSession
+) -> BrandCheckOut:
+    """What accepting as a new product would do with the brand (03, 1H). Saves nothing."""
+    return BrandCheckOut.model_validate(
+        await brand_check.of_proposal(db, proposal_id, payload.model_dump())
+    )
+
+
 @router.post("/product-proposals/{proposal_id}/accept", response_model=ProposalOut)
 async def accept_proposal(
     proposal_id: uuid.UUID, payload: AcceptIn, user: CurrentUser, db: DbSession
 ) -> ProposalOut:
     """Create or update the product, its codes, listing, photos and posted price, together."""
-    data = proposals.AcceptInput(**payload.model_dump())
+    # A store that wasn't mentioned is not the same as none.
+    unsaid = {"bought_at_vendor_id"} - payload.model_fields_set
+    data = proposals.AcceptInput(**payload.model_dump(exclude={"match_lines"} | unsaid))
     accepted = await proposals.accept(db, user, proposal_id, data)
     if accepted.product_id:
         # Proposals clipped before this product existed now see it (2P).
         await proposals.rematch_pending(db, accepted.product_id)
         if (accepted.result or {}).get("identifiers"):
-            # Receipt lines that print the new code and wait in the queue resolve now.
-            await waiting_lines.match_waiting(db, user, accepted.product_id)
+            # Receipt lines that print the new code and wait in the queue resolve now. Not
+            # the ones it was clipped for: they are declined, or matched and recorded below.
+            own = await identify_queue.lines_of(db, accepted)
+            await waiting_lines.match_waiting(db, user, accepted.product_id, skip=own)
         # Clipped for waiting receipt lines: they are this product now (2D).
-        await identify_queue.identify_for_proposal(db, user, accepted)
+        if payload.match_lines:
+            await identify_queue.identify_for_proposal(db, user, accepted)
         accepted = await proposals.get_proposal(db, proposal_id)
     return await proposal_out(db, accepted)
+
+
+@router.post("/product-proposals/{proposal_id}/undo-match", response_model=MatchUndone)
+async def undo_match(proposal_id: uuid.UUID, user: CurrentUser, db: DbSession) -> MatchUndone:
+    """Return the lines its clip identified to To identify, void their prices and forget
+    the wording; the product stays (#684)."""
+    return MatchUndone(lines=await clip_undo.undo(db, user, proposal_id))
+
+
+@router.get("/products/{product_id}/clip-matches", response_model=ClipMatchList)
+async def clip_matches(product_id: uuid.UUID, _: CurrentUser, db: DbSession) -> ClipMatchList:
+    """The product's matches from clipped pages that can still be undone."""
+    return ClipMatchList(items=await clip_undo.matches_of(db, product_id))  # type: ignore[arg-type]
+
+
+@router.get("/products/{product_id}/maker-pages", response_model=MakerPageList)
+async def product_maker_pages(
+    product_id: uuid.UUID, _: CurrentUser, db: DbSession
+) -> MakerPageList:
+    """The product's pages on its maker's site. Their prices are for reference only."""
+    return MakerPageList(items=await maker_pages.pages_of(db, product_id))  # type: ignore[arg-type]
 
 
 @router.post("/product-proposals/{proposal_id}/reject", response_model=ProposalOut)

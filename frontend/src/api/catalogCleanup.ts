@@ -9,6 +9,7 @@ export type CleanupKind =
   | "ingredient_merge"
   | "product_name"
   | "product_brand"
+  | "product_page_brand"
   | "product_pack"
   | "product_move"
   | "unit_mismatch"
