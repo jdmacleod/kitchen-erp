@@ -16,6 +16,8 @@ const kinds: Record<InboxKind, { label: string; tone: BadgeTone }> = {
   receipt_held: { label: "Careful look", tone: "warn" },
   // The one kind in tomato: a read that failed is the only row about an error (G5).
   receipt_failed: { label: "Couldn't read", tone: "danger" },
+  // Stores a phone reported that are not in Vendors yet (19, 6D).
+  new_stores: { label: "New store", tone: "neutral" },
   identify: { label: "Identify", tone: "neutral" },
   bridge: { label: "Bridge", tone: "neutral" },
   vendor_suggestions: { label: "Vendors", tone: "neutral" },
