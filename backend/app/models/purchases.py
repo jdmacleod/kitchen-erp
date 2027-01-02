@@ -99,6 +99,10 @@ class ReceiptDocument(UUIDPrimaryKey, Base):
         UUID(as_uuid=True), ForeignKey("vendor_location.id", ondelete="SET NULL")
     )
     capture_location_source: Mapped[str | None] = mapped_column(String(8))
+    # The new store the phone reported instead (19, 6D). The position is kept there.
+    store_proposal_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("store_proposal.id", ondelete="SET NULL"), index=True
+    )
     client_ocr_text: Mapped[str | None] = mapped_column(Text)
     uploaded_by: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("app_user.id"), nullable=False
