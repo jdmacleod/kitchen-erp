@@ -129,7 +129,8 @@ export function checks(purchase: Purchase): Check[] {
     });
   }
   if (printed.item_count !== null && printed.item_count !== undefined) {
-    const read = purchasedItems(purchase).length;
+    const items = purchasedItems(purchase);
+    const read = printed.item_count === items.length ? items.length : pieces(items);
     out.push({
       key: "items",
       label: "Items",
@@ -139,6 +140,23 @@ export function checks(purchase: Purchase): Check[] {
     });
   }
   return out;
+}
+
+/**
+ * How many things were bought, as a till counts them: two of one item on one line
+ * are two, and a weight is one. A till that counts lines instead gives that number.
+ */
+function pieces(items: PurchaseLine[]): number {
+  return items.reduce((n, l) => {
+    const count = l.unit === "each" && l.qty !== null && isDecimal(l.qty) ? Number(l.qty) : 1;
+    return n + (Number.isInteger(count) && count > 0 ? count : 1);
+  }, 0);
+}
+
+/** The lines come to the total the receipt prints, which was read and not stood in for. */
+export function linesMatch(purchase: Purchase): boolean {
+  const { gap } = breakdown(purchase);
+  return gap !== null && near(gap, "0") && !purchase.flags.includes("total_missing");
 }
 
 /** Whether the printed total is what was paid, so the lines are what is off. */
@@ -298,7 +316,9 @@ export function commitGapWords(
     off === null
       ? ""
       : `The lines are ${formatMoney(off.replace("-", ""))} ${off.startsWith("-") ? "short of" : "over"} the receipt's total.`;
-  if (unread) return `${words} Part of the receipt was not read, so some lines are missing.`.trim();
+  // Lines that come to the total have nothing missing, whatever row was passed over (issue 676).
+  if (unread && !linesMatch(purchase))
+    return `${words} Part of the receipt was not read, so some lines are missing.`.trim();
   return words || null;
 }
 

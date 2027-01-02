@@ -1,4 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FocusEvent,
+  type KeyboardEvent,
+} from "react";
 import { Link } from "react-router";
 import { isPositiveDecimal, productTitle, trimDecimal } from "../../api/catalog";
 import { useLocations } from "../../api/geo";
@@ -9,6 +17,7 @@ import {
   purchaseErrorMessage,
   resolutionLabel,
   useAddLine,
+  useSettleUnreadRow,
   fetchNextDraft,
   useCommitPurchase,
   useDeleteLine,
@@ -47,6 +56,7 @@ import {
   breakdown,
   commitGapWords,
   commitHint,
+  linesMatch,
   purchasedItems,
   runningTotals,
   totalHidingGap,
@@ -74,16 +84,16 @@ import {
   LineTags,
   PRICE_FLAGS,
   LinesTotal,
-  orphanSaving,
   suspectLine,
 } from "./lineParts";
+import { needsYou, readyToCommit } from "./needsYou";
 import { ProductPicker } from "./ProductPicker";
 import { imageColumns, ReceiptZoom } from "./ReceiptZoom";
 import { RememberCode } from "./RememberCode";
 import { RemovedLinesCaption } from "./RemovePurchase";
 import { PartialLines, RereadLines } from "./RereadLines";
 import { LineActions } from "./ReviewLineActions";
-import { UnreadRows } from "./UnreadRows";
+import { ReadyToCommit, UnreadRows } from "./UnreadRows";
 import { WhyOff } from "./WhyOff";
 
 const acceptedKindOf: Record<Suggestion["kind"], AcceptedKind> = {
@@ -136,10 +146,20 @@ export function ReviewPurchase({ purchase }: { purchase: Purchase }) {
   const reResolve = useReResolveLine(id);
   const patchLine = usePatchLine(id);
   const addLine = useAddLine(id);
+  const settleRow = useSettleUnreadRow(id);
   const deleteLine = useDeleteLine(id);
   const mergeLine = useMergeLine(id);
   const commit = useCommitPurchase(id);
-  const mutations = [resolve, reResolve, patchLine, addLine, deleteLine, mergeLine, commit];
+  const mutations = [
+    resolve,
+    reResolve,
+    patchLine,
+    addLine,
+    settleRow,
+    deleteLine,
+    mergeLine,
+    commit,
+  ];
   const busy = mutations.some((m) => m.isPending);
   const error = mutations.find((m) => m.error)?.error;
 
@@ -178,18 +198,20 @@ export function ReviewPurchase({ purchase }: { purchase: Purchase }) {
   const [filter, setFilter] = useState<"needs" | "all">("all");
   // The image column at half the page while checking lines against it (U4).
   const [sideBySide, setSideBySide] = useState(false);
-  const needing = lines.filter(needsYou);
+  const matched = linesMatch(purchase);
+  const attends = useCallback((l: PurchaseLine) => needsYou(l, matched), [matched]);
+  const needing = lines.filter(attends);
   // What is on screen, in order: on a phone the lines that need you come first.
   // A receipt held for a careful look puts its suspect lines first at every width.
   const shown = useMemo(() => {
-    const visible = filter === "needs" ? lines.filter(needsYou) : lines;
+    const visible = filter === "needs" ? lines.filter(attends) : lines;
     const ordered = wide
       ? visible
-      : [...visible.filter(needsYou), ...visible.filter((l) => !needsYou(l))];
+      : [...visible.filter(attends), ...visible.filter((l) => !attends(l))];
     return carefulLook
       ? [...ordered.filter(suspectLine), ...ordered.filter((l) => !suspectLine(l))]
       : ordered;
-  }, [lines, filter, wide, carefulLook]);
+  }, [lines, filter, wide, carefulLook, attends]);
 
   // The page stays and turns Committed, with how many prices the commit added and,
   // when drafts remain, a way to the next one (G9).
@@ -372,6 +394,7 @@ export function ReviewPurchase({ purchase }: { purchase: Purchase }) {
   const lineProps = (line: PurchaseLine): ReviewLineProps => ({
     running: running?.get(line.id),
     line,
+    attention: attends(line),
     itemLines,
     mergeInto: line.flags.includes("quantity_line")
       ? neighbours(line)
@@ -459,6 +482,7 @@ export function ReviewPurchase({ purchase }: { purchase: Purchase }) {
   // Committing lines that miss the receipt's total, or a receipt read only in part,
   // asks first: the prices it records would be missing lines.
   const gapWords = commitGapWords(purchase, mismatch, linesPartial || rowsNotRead);
+  const ready = needing.length === 0 && unresolved === 0 && readyToCommit(purchase);
   // The image transcriber was set up but could not read this receipt (04, 2O):
   // information, not a warning, and gone once the purchase is committed.
   const readFromTextScan =
@@ -516,6 +540,7 @@ export function ReviewPurchase({ purchase }: { purchase: Purchase }) {
           </span>
         </Alert>
       ) : null}
+      {ready ? <ReadyToCommit purchase={purchase} /> : null}
       {whyOff ? <WhyOff purchase={purchase} onShowLine={showLine} /> : null}
       {decimalSuspects.length > 0 ? (
         <Alert tone="info">
@@ -548,6 +573,7 @@ export function ReviewPurchase({ purchase }: { purchase: Purchase }) {
           lines={lines}
           busy={busy}
           onAdd={(input) => addLine.mutate(input)}
+          onSettle={(row, not_needed) => settleRow.mutate({ row, not_needed })}
         />
       ) : null}
       {dateMissing ? (
@@ -977,6 +1003,8 @@ function RememberStoreCode({ purchase }: { purchase: Purchase }) {
 
 interface ReviewLineProps {
   line: PurchaseLine;
+  /** Whether it needs a person: draws the eye to it. */
+  attention: boolean;
   /** The lines' sum through this one, while the lines miss the total (2S). */
   running?: RunningTotal;
   itemLines: PurchaseLine[];
@@ -1006,23 +1034,6 @@ interface ReviewLineProps {
 
 function lineTitle(l: PurchaseLine): string {
   return l.product ? productTitle(l.product) : (l.raw_text ?? `line ${l.seq}`);
-}
-
-/** Flags that say what was done, not that anything needs a person (2S, U8). */
-const QUIET_FLAGS = ["parent_inferred", "saving_in_price", "left_waiting"];
-
-/**
- * A line that needs a person: flagged, or an item with no product or with
- * suggestions to weigh. Not ignored lines, and not ones matched automatically.
- */
-export function needsYou(line: PurchaseLine): boolean {
-  if (isQuietLine(line)) return false;
-  const isItem = line.line_kind === "item";
-  return (
-    line.flags.some((f) => !QUIET_FLAGS.includes(f)) ||
-    orphanSaving(line) ||
-    (isItem && !isSetAside(line) && (!line.product || (line.suggestions?.length ?? 0) > 0))
-  );
 }
 
 /** A stored amount ("6.9800") as it is typed ("6.98"); no digit that matters is dropped. */
@@ -1383,7 +1394,7 @@ function ReviewLine(props: ReviewLineProps) {
   const { line, current, picking, editing, packing, busy, onFocus, onPatch, onCancelEdit } = props;
   const quiet = isQuietLine(line);
   // Draw the eye to flags, suggestions, and unidentified items; not to ignored or automatic lines.
-  const attention = needsYou(line);
+  const { attention } = props;
   // Only the line being worked on opens up; the rest stay one line each (#35).
   const compact = ![current, picking, editing, packing].includes(true);
   const pad = compact ? "py-1" : "py-2";
@@ -1494,7 +1505,7 @@ function ReviewLine(props: ReviewLineProps) {
 function ReviewCard(props: ReviewLineProps) {
   const { line, current, editing, busy, onFocus, onPatch, onCancelEdit } = props;
   const quiet = isQuietLine(line);
-  const attention = needsYou(line);
+  const { attention } = props;
   return (
     <li
       {...lineAttributes(line, current, onFocus)}

@@ -4,11 +4,11 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import type { Purchase } from "../api/purchases";
-import { rowAmount } from "../components/purchases/UnreadRows";
+import { rowAmount } from "../lib/unreadRows";
 import { units } from "./catalog-fixtures";
 import { chainLocation, marketLocation } from "./geo-fixtures";
 import { adminUser, jsonResponse, mockApi, renderApp } from "./helpers";
-import { receiptPurchase, receiptPurchaseId } from "./purchase-fixtures";
+import { aliasLine, receiptPurchase, receiptPurchaseId } from "./purchase-fixtures";
 
 const base = `/purchases/${receiptPurchaseId}`;
 
@@ -22,6 +22,7 @@ function render(purchase: Purchase) {
     "GET /ingredients": () => jsonResponse(200, { items: [], next_cursor: null }),
     [`GET ${base}`]: () => jsonResponse(200, purchase),
     [`POST ${base}/lines`]: () => jsonResponse(201, purchase),
+    [`POST ${base}/unread-rows`]: () => jsonResponse(200, purchase),
   });
   renderApp(base);
   return calls;
@@ -57,7 +58,7 @@ describe("rows not read", () => {
       ),
     });
     await screen.findByTestId("review");
-    expect(screen.getByRole("button", { name: "Add it at $0.89" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add as a purchase $0.89" })).toBeInTheDocument();
   });
 
   it("says one row in the singular", async () => {
@@ -83,7 +84,7 @@ describe("rows not read", () => {
     });
     const user = userEvent.setup();
     await screen.findByTestId("review");
-    await user.click(screen.getByRole("button", { name: "Add it at $0.89" }));
+    await user.click(screen.getByRole("button", { name: "Add as a purchase $0.89" }));
     await waitFor(() => expect(calls.some((c) => c.method === "POST")).toBe(true));
     expect(calls.find((c) => c.method === "POST")?.body).toEqual({
       raw_text: "FERNLEAF BASIL $0.89 F",
@@ -101,7 +102,7 @@ describe("rows not read", () => {
     });
     await screen.findByTestId("review");
     expect(screen.getByText("Added")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Add it at/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Add as a purchase/ })).not.toBeInTheDocument();
   });
 
   it("reads the last amount a row prints, and no amount from a saving", () => {
@@ -122,6 +123,96 @@ describe("rows not read", () => {
     });
     await screen.findByTestId("review");
     expect(screen.getAllByText("Added")).toHaveLength(1);
-    expect(screen.getByRole("button", { name: "Add it at $0.89" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add as a purchase $0.89" })).toBeInTheDocument();
+  });
+
+  it("says what each choice does, and records a row as not needed", async () => {
+    const row = "FERNLEAF BASIL 0.89 F";
+    const calls = render({ ...flagged, printed_checks: { unread_rows: [row] } });
+    const user = userEvent.setup();
+    await screen.findByTestId("review");
+    expect(
+      screen.getByText("As a purchase, the lines come to $12.39, $0.39 over the total."),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("As a saving already in the price, the lines don't change."),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Not needed" }));
+    await waitFor(() => expect(calls.some((c) => c.method === "POST")).toBe(true));
+    expect(calls.find((c) => c.method === "POST")?.body).toEqual({ row, not_needed: true });
+  });
+
+  it("offers to take back a row said not to be needed", async () => {
+    const row = "FERNLEAF BASIL 0.89 F";
+    render({ ...flagged, printed_checks: { unread_rows: [row], rows_not_needed: [row] } });
+    await screen.findByTestId("review");
+    expect(screen.getByText("Not needed")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Undo" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Add as/ })).not.toBeInTheDocument();
+  });
+});
+
+describe("a receipt whose lines match its total", () => {
+  // Savings of 1.35 are missing from the lines, and the row not read prints 1.35.
+  const finished: Purchase = {
+    ...flagged,
+    flags: ["rows_not_read"],
+    tax: null,
+    total: "9.98",
+    computed_total: "9.98",
+    lines: [
+      { ...aliasLine, qty: "2", line_total: "9.98", flags: ["qty_from_line_above"] },
+      {
+        ...aliasLine,
+        id: "saving",
+        seq: 2,
+        raw_text: "CLUB SAVINGS 0.60",
+        line_kind: "discount",
+        product: null,
+        parent_line_id: aliasLine.id,
+        line_total: "0",
+        in_price_amount: "0.60",
+        flags: ["saving_in_price_by_habit"],
+      },
+    ],
+    printed_checks: { unread_rows: ["ECPN MILLSTONE 1.35"], savings_total: "1.95", item_count: 2 },
+  };
+
+  it("is ready to commit, and says the row is a saving with nothing to add", async () => {
+    render(finished);
+    await screen.findByTestId("review");
+    expect(screen.getByText(/The lines match the receipt's total of \$9.98/)).toHaveTextContent(
+      "Ready to commit.",
+    );
+    expect(
+      screen.getByText("This looks like a $1.35 saving already in the price. Nothing to add."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/some lines are missing/)).not.toBeInTheDocument();
+    expect(screen.getByText("Needs you 0")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Add as/ })).not.toBeInTheDocument();
+  });
+
+  it("still lets a person add the row, as a saving that changes nothing", async () => {
+    const calls = render(finished);
+    const user = userEvent.setup();
+    await screen.findByTestId("review");
+    await user.click(screen.getByRole("button", { name: "Add it anyway" }));
+    await user.click(screen.getByRole("button", { name: "Add as a saving $1.35" }));
+    await waitFor(() => expect(calls.some((c) => c.method === "POST")).toBe(true));
+    expect(calls.find((c) => c.method === "POST")?.body).toEqual({
+      raw_text: "ECPN MILLSTONE 1.35",
+      line_kind: "discount",
+      line_total: "1.35",
+      in_price: true,
+    });
+  });
+
+  it("is not ready while an item has no product", async () => {
+    render({
+      ...finished,
+      lines: [{ ...finished.lines[0], product: null, resolution: "unmatched" }, finished.lines[1]],
+    });
+    await screen.findByTestId("review");
+    expect(screen.queryByText(/Ready to commit/)).not.toBeInTheDocument();
   });
 });

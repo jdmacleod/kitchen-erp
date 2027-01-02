@@ -245,6 +245,7 @@ async def test_a_read_receipt_keeps_its_rows_savings_and_checks(admin_client, re
         "payment": "12.36",
         "unread_rows": None,  # every printed row was read
         "repeats_read": None,
+        "rows_not_needed": None,
     }
     lines = body["lines"]
     assert [line["raw_text"] for line in lines if line["line_kind"] == "item"] == [
