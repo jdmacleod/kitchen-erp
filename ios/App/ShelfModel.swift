@@ -168,7 +168,7 @@ final class ShelfModel {
     guard sync.trouble == .unreachable,
       sync.absence == .noAnswer || sync.absence == .nameNotFound
     else { return nil }
-    return shelf.overdue(lastReached: sync.storesUpdatedAt, at: .now)
+    return shelf.overdue(lastReached: sync.reachedAt, at: .now)
   }
 
   // MARK: Coming and going

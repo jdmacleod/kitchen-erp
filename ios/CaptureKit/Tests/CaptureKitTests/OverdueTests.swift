@@ -44,3 +44,20 @@ import Testing
     #expect(refused.overdue(lastReached: ago(days: 30), at: now) == nil)
   }
 }
+
+/// The server answered, and then the connection dropped before the store list came. That is
+/// contact all the same, so the report says so.
+@Test func aConnectionLostAfterTheGreetingIsStillContact() async throws {
+  let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+  defer { try? FileManager.default.removeItem(at: root) }
+  let server = FakeServer()
+  let report = try await Sync(
+    Connection(code: code("http://kitchen.local:8080")), receipts: ReceiptStore(root: root),
+    storeList: StoreList(root: root)
+  ) { request, body in
+    if request.url?.lastPathComponent == "stores" { throw URLError(.networkConnectionLost) }
+    return try await server.answer(request, body)
+  }.run(claim: { _ in true }, progress: {})
+  #expect(report.trouble == .unreachable && report.connection != nil)
+  #expect(StoreList(root: root).updatedAt == nil)
+}
