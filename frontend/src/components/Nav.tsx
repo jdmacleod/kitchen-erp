@@ -1,5 +1,5 @@
 import { Link, NavLink, useLocation } from "react-router";
-import { useInbox } from "../api/inbox";
+import { needsYou, useInbox } from "../api/inbox";
 import { useHealth, useLogout } from "../api/queries";
 import { useCurrentUser } from "../auth/context";
 import { HealthStatus } from "./HealthStatus";
@@ -156,7 +156,7 @@ export function InboxBadge() {
       </span>
     );
   }
-  const count = inbox.data?.items.length ?? 0;
+  const count = inbox.data ? needsYou(inbox.data).count : 0;
   if (count === 0) return null;
   return (
     <span

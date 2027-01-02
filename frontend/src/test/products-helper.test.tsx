@@ -167,6 +167,7 @@ describe("Home", () => {
     expect(
       await screen.findByText(/3 lookups waiting for the lookup helper since/),
     ).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Can wait (2)" }));
     expect(screen.getByText("2 product updates to review")).toBeInTheDocument();
     expect(screen.getByText("4 posted prices changed")).toBeInTheDocument();
   });

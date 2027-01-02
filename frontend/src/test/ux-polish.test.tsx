@@ -113,11 +113,11 @@ describe("Home", () => {
         jsonResponse(200, {
           items: [
             {
-              kind: "link",
-              title: "3 ingredients to link",
-              detail: "Standard names are waiting.",
+              kind: "receipt",
+              title: "Finish the Sep 30 receipt",
+              detail: "4 lines ready to review and commit.",
               action_label: "Review",
-              action_route: "/catalog/ingredients/link",
+              action_route: "/shop/purchases/1",
               created_at: "2026-10-01T00:00:00Z",
               error_code: null,
             },

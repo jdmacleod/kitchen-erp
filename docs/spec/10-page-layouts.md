@@ -17,21 +17,33 @@ Main content is left-aligned beside the sidebar with 44–56px padding. List pag
 - **Header:** a time-of-day greeting without a name ("Good afternoon") and a one-line summary, "3 things need you" or "Nothing needs you" (G12), then how many items wait on the current kitchen's list, as a link to it: "2 things need you · 3 on the list" (amended 2026-12-29, #555). An empty list adds nothing. Its Capture button is secondary: the sidebar's Capture, or the phone tab bar's, is the one primary action (issue 247).
 - **Reading line:** when receipts, product pages or product photos are being read, one line sits above Needs you: "Reading 2 receipts and 1 product page…". It turns squash, "This is taking longer than usual · Check System", when reading has stalled (G1, D21, PD7).
 - **Layout:** two columns, roughly 1.65 : 1.
-- **Left, Needs you:** one card of inbox rows, receipts first, then backups when they need a person, then products and prices, then the catalog's backlog, oldest first within each (`09`; amended 2026-11-12). The footer reads "Anything the system can't finish on its own lands here, receipts first, and leaves once it's done."
+- **Left, Needs you** (amended 2027-01-02, `22`, UI-11): one card. First the rows that show at once: receipts, then backups when they need a person, oldest first within each. Then one row for the week's questions, "7 questions this week · Answer", which opens `/review`. Then "Can wait (5)", closed until asked for, with a row for each other queue in the server's order (`09`); these are not counted. The footer reads "Receipts come first and leave once they're done. Everything else is asked a few questions at a time, once a week."
   - Each row is a three-column grid: a kind badge, the title with a one-line explanation, and a soft action button. The badge column is as wide as the widest badge shown, with no fixed slot (UI-6.1, issue 247).
   - Kind badges are neutral pills, except "Couldn't read" in the tomato tint (G5) and "Careful look" in squash (#121).
   - Aggregate rows carry their size in the title (G6).
   - A footer line explains what the inbox is.
 - **Right column:** Recent purchases, with the "{kitchen} list" panel above it once Plan is built (Phase 4 review, 2026-10-12, L5; laid out under Plan below). The panel is desktop only. Once 2X is built, a "This week's offers" card sits between them (`18`, UI-9.1): the current kitchen's linked offers grouped by store, one line each with the price as printed and its dates, hidden when there are none. Each line ends in "Add to list", which adds that product with no amount and turns into "On the list" in place; a product already waiting there reads "On the list" from the start (amended 2026-12-29, #555).
+- **Last week** (`22`, UI-11), above Recent purchases: the biggest price rise last week, Monday to Sunday, on something also bought in the year before, at the same store, with both prices as on Price changes and a link there. A rise from a sale price is left out. Hidden when nothing rose; an error says so. Receipts filed for you join it with 2Z.
 - **States:**
   - Loading: skeleton rows, with the badge hidden.
-  - Empty: "Nothing needs you", a sentence of context, and a link to Capture.
+  - Empty: "Nothing needs you", a sentence of context, and a link to Capture. With the week's questions done and more waiting, it says so and offers "Answer more". "Can wait" stays below it.
   - Error: a tomato alert "Couldn't load what needs you" with Try again; the nav badge shows "!" (D6).
 - **First run (T11, G7):** until the first committed purchase, Home shows "Set up your kitchen" with two numbered steps:
   1. Drop a pin where you shop (open the Vendors map view).
   2. Record what you bought.
 
   Whenever the inbox has rows, they render above the checklist.
+
+## This week's questions (UI-11, `22`)
+
+Route `/review`; no nav item, reached from Home's questions row and the search palette. It is a task screen, so a phone shows no tab bar and the page has its own "Back to Home". Title "This week's questions", description "At most ten a week, the most useful first. What you skip comes back next week."
+
+- **One at a time:** the question as a heading ("What is “HC OATS”?", "What size is the pack of Bread flour?"), then how many are left, where it came from and why it was asked, then **Skip until next week**.
+- **The same form as its own page:** To identify's card, product review's form, the quick pack editor with "Weigh one instead" for a pack counted in pieces, or the recipe name's row. What an answer teaches (an item code, a printed barcode) is offered above the next question.
+- **After an answer or Skip** the next question shows at the top and its heading takes focus. Answering never adds a question.
+- **Answered elsewhere:** "This one was already answered." with Next question.
+- **Finished:** "That's all for this week", with "Ten more" (or how many there are) as the secondary action; "Nothing left to ask" when there are none. Older questions are counted in the same sentence.
+- **Errors:** the page or one question that can't load says so with Try again, never as finished. A question that can't load can still be skipped.
 
 ## Shop: purchases (Shop: purchases)
 
@@ -539,7 +551,7 @@ Reached from the inbox at `/catalog/products/review/:id`; no nav item. Laid out 
 - **Right, one surface, sections divided by space and Fraunces headings (no stacked cards):**
   - **Header:** h1 "New product: {title}" or "Update {product}", with the meta line "From {vendor} · {how it arrived} · {date}".
   - **Match:** neutral radio rows, "Update {product}" (preselected on a strong match) or "Create new product".
-  - **Summary:** name, brand, pack and barcode on one line. A field with alternatives or a conflict opens beneath it with its choices as radio rows, each with a neutral source badge; a model's guess carries a squash outline. Identity conflicts are squash, side by side, with no default.
+  - **Summary:** name, brand, pack and barcode on one line. A field with alternatives or a conflict opens beneath it with its choices as radio rows, each with a neutral source badge; a model's guess carries a squash outline. Identity conflicts are squash, side by side, with no default. For a new produce product whose brand would not be kept (03, 1H, #694), a line beneath says so and why, with "Keep the brand"; the kind shown is then the one it will start with, unless the person picked one.
   - **Ingredient:** the ingredient picker (1G).
   - **Images:** photo tiles (08) as a radio group for the main photo, each with its size in pixels, a role select and a Hide checkbox.
     - On an update whose product has a main photo, that photo leads the group as a "Current" tile with "Keep as main photo". It stays preselected unless a photo with more pixels arrived, so a lower-resolution photo never replaces it by default. Keeping it holds it: if the main-photo rule (03) would pick an arrived photo instead, accepting pins the kept one, as "Use as main photo" does.
@@ -552,6 +564,9 @@ Reached from the inbox at `/catalog/products/review/:id`; no nav item. Laid out 
   - Past the waiting threshold it turns squash: "No answer yet · Check System".
   - Answers carry the source badge "Lookup helper".
 - **Sticky bar:** Reject (secondary) and Accept (primary). Accept stays disabled with its reason while something blocks it ("Choose an ingredient to accept").
+- **A maker's own page** (04, 2M, #683): the header says "From Larkspur Foods, its maker". "Price and store" says what the maker sells it for and that it is never compared with stores' prices, with nothing to record, and asks "Where do you buy it? (optional)", filled with the receipt line's store when there is one. A similar product is offered as "Add these details to Stone-cut oats", above Create new product, with What's new showing what would change. A title from the page has the badge "Maker's page". The product's page links to it in a "From the maker" card, with the maker's price, the day it was saved and where you buy it.
+- **Several sizes** (04, 2M, #683): a maker's page that lists several asks "Which size do you buy?" above Match, as radio buttons with each size's name, size and price, the page's own first ("The one on the page"), and "None of these" last. Until one is chosen the Summary has no size or barcode and Accept says "Choose which size you buy". A bundle asks "How many are in it?", filled with the number the page seems to say, and "Use this bundle" takes it. Choosing starts the rest of the review again with that size's details.
+- **Above the bar, when the page shares no word with the lines it was clipped for** (04, 2D, #684): a squash-bordered box says what each says, with an unticked "Match these 2 lines at Juniper Market to it anyway". It never blocks Accept. The notice afterwards says what was matched, with "Undo the match", or that the lines still wait. The product's page keeps the offer in a "Matched from a clipped page" card, one row for each wording with its store, line count and Undo, until it is used.
 - **After deciding:** while other proposals wait, the next oldest opens with the Notice "Added {name} · Open it"; after the last, the product's page. Reject has no confirmation dialog; its Notice reads "Rejected. The capture is kept."
 - **States:**
   - **Still reading:** skeleton rows, "Reading this page…".
@@ -570,7 +585,7 @@ A small window, about 420×560, with no app chrome. h1 "Save this product".
 - **Shows:**
   - the page title and address as text;
   - how many images came along;
-  - the matched vendor, or "Not one of your vendors" with a vendor picker and "Save without a store".
+  - the matched vendor, or "Not one of your vendors" with a vendor picker, "The maker's own page" and "Save without a store". The maker's page asks "Who makes it?", filled from the site's own name, and is remembered for the site (#683): the next page there says "From Larkspur Foods, its maker", with Change.
 - **Actions:** primary Save, and Cancel.
 - **States:**
   - "Waiting for the page…" until the page answers.
@@ -581,7 +596,8 @@ A small window, about 420×560, with no app chrome. h1 "Save this product".
   - A failed save says what happened to the page and what to do next, ending "Try again, or paste the address in Add product." It never repeats a photo upload's wording: a page image that can't be used is skipped by the server, and an older server's refusal reads "Couldn't save this page: one of its images isn't a photo Kitchen ERP can use." A server failure reads "Couldn't save this page: something went wrong in Kitchen ERP."
   - "Already saved · Open it".
   - Success: "Saved · Review it in Needs you". The window stays open until closed.
-  - A To identify card marked the lines it is for (04, 2D): a checkbox "Use for HC ROLLED OATS at Juniper Market (2 lines)", ticked when the page is that store's. When the page is already a product, a secondary "Use <product> for <wording>" identifies the lines at once and says "Identified 2 lines as <product>."
+  - A To identify card marked the lines it is for (04, 2D): a checkbox "Use for HC ROLLED OATS at Juniper Market (2 lines)", ticked when the page is that store's. When the page is already a product, a secondary "Use <product> for <wording>" identifies the lines at once and says "Matched 2 lines reading <wording> to <product>."
+  - **The page is about something else** (04, 2D, #684): in place of that checkbox and Save, a squash-bordered box says "This page says Aged Gouda. The line says PICKLED BEETS.", with two equal secondary buttons, "Save for this line anyway" and "Save without the line".
 
 ## Settings: capture (2M; PD19)
 

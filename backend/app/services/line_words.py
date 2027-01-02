@@ -13,13 +13,14 @@ from __future__ import annotations
 
 import uuid
 from collections import Counter
+from collections.abc import Iterable
 from dataclasses import dataclass
 
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.catalog.line_words import align
+from app.catalog.line_words import align, shares_a_word
 from app.models import LineWord, Product, ReceiptAlias
 
 _KEY = ["vendor_id", "word", "expansion"]
@@ -101,6 +102,15 @@ async def expansions(db: AsyncSession, vendor_id: uuid.UUID) -> dict[str, list[E
     return {
         word: sorted(found, key=lambda e: (-e.count, e.expansion)) for word, found in out.items()
     }
+
+
+async def page_shares_a_word(
+    db: AsyncSession, vendor_id: uuid.UUID, raw_text_norm: str, texts: Iterable[str | None]
+) -> bool:
+    """Whether a page's texts have a word in common with a line printed at this vendor."""
+    known = await expansions(db, vendor_id)
+    learned = {word: [e.expansion for e in found] for word, found in known.items()}
+    return shares_a_word(raw_text_norm, texts, learned)
 
 
 async def backfill(db: AsyncSession) -> int:

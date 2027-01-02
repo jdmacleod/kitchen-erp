@@ -1,6 +1,6 @@
 # 22 — Less upkeep, and dinner this week
 
-**Status: proposed 2027-01-01. Not approved for building.** It follows a comparison
+**Status: proposed 2027-01-01. Only UI-11 is approved for building.** It follows a comparison
 with similar applications and a count of how one household has used this one. Ten
 questions were ruled on that day; the rulings are folded into the text and listed at
 the end.
@@ -160,6 +160,9 @@ corrections are kept once, on the server, whichever screen they came from.
 
 ## UI-11 — The weekly review
 
+**Approved for building 2027-01-02** (#688), in three parts: choosing the questions; the
+review page; then Home's count and summary.
+
 Needs you can show more than twenty kinds of work. The weekly review picks a few
 questions and leaves the rest on their own pages.
 
@@ -174,11 +177,21 @@ missing pack size, and a recipe name. Each is answered in place with the same ac
 its own page, plus **Skip**. Answering one doesn't bring another, so the review can be
 finished. "Ten more" is there for someone who wants it.
 
+**How they are chosen.** The first look in a week, which starts on Monday in the
+household's timezone, chooses the questions and keeps them (`weekly_question`). What is
+still open is read from each page's own tables, never stored. Order 1 above waits until
+cooked or picked recipes are recorded, so for now order 2 comes first. A receipt's
+wording counts the days its own lines were bought, and a proposal those of its product or
+of the lines it was clipped for. When a proposal was clipped for some wording, only the
+proposal is asked, since accepting it answers both.
+
 **What is never held back:** receipts waiting for review or that couldn't be read,
 backups, and filing turned off. These show on Home at once, as today, and aren't counted
 in the ten.
 
-**Fading.** A question unanswered for eight weeks fades: it leaves the review and every
+**Fading.** A question unanswered for eight weeks after the review first asked it fades
+(one that was never asked has had no chance to be answered, so an old backlog doesn't
+vanish at once): it leaves the review and every
 count, and stays on its own page under "Older". It never fades while a product it
 concerns was bought on two or more days in the last year, or a recipe needs it. Skip
 puts a question off until the next week and doesn't fade it sooner. A faded question
@@ -190,7 +203,9 @@ back. After weeks away it is still at most ten plus those.
 **The summary** sits on Home for the week: receipts filed for you, each with Undo;
 anything to check; and one useful fact, such as a price that rose on something bought
 often (2Y). It needs no outside service. Later the phone app can show it as one
-notification a week.
+notification a week. Until 2Z files receipts, it holds only the fact: last week's
+biggest rise (`10`, Home). Showing faded questions under "Older" on their own pages is
+still to come; they are already out of every count.
 
 ### Acceptance criteria
 

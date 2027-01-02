@@ -26,6 +26,7 @@ from app.core.errors import ApiError
 from app.models import (
     Ingredient,
     LookupRequest,
+    MakerPage,
     PriceNorm,
     PriceObservation,
     PriceObservationVoid,
@@ -239,6 +240,7 @@ async def _merge_in_session(
     #    products, so a code can't be held twice.
     codes = (await db.execute(_repoint(ProductIdentifier))).rowcount
     listings = (await db.execute(_repoint(VendorListing))).rowcount
+    listings += (await db.execute(_repoint(MakerPage))).rowcount
     aliases = (await db.execute(_repoint(ReceiptAlias))).rowcount
     lines = (await db.execute(_repoint(PurchaseLine))).rowcount
     # 3. Work still waiting on the loser: update proposals and open lookups.

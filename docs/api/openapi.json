@@ -31,6 +31,18 @@
             "title": "Action",
             "type": "string"
           },
+          "bought_at_vendor_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bought At Vendor Id"
+          },
           "edits": {
             "additionalProperties": true,
             "default": {},
@@ -57,6 +69,11 @@
               }
             ],
             "title": "Ingredient Id"
+          },
+          "keep_brand": {
+            "default": false,
+            "title": "Keep Brand",
+            "type": "boolean"
           },
           "kind": {
             "anyOf": [
@@ -87,6 +104,11 @@
               }
             ],
             "title": "Main Photo Id"
+          },
+          "match_lines": {
+            "default": true,
+            "title": "Match Lines",
+            "type": "boolean"
           },
           "photo_roles": {
             "additionalProperties": {
@@ -196,6 +218,17 @@
                 "type": "null"
               }
             ]
+          },
+          "maker": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maker"
           },
           "title": {
             "anyOf": [
@@ -1536,6 +1569,125 @@
           "image"
         ],
         "title": "Body_upload_receipt_api_v1_receipts_post",
+        "type": "object"
+      },
+      "BoughtAt": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "BoughtAt",
+        "type": "object"
+      },
+      "BrandCheckIn": {
+        "additionalProperties": false,
+        "description": "What review would accept: the ingredient, by id or as it will be made, and the\nperson's brand, pack and price so far.",
+        "properties": {
+          "edits": {
+            "additionalProperties": true,
+            "default": {},
+            "title": "Edits",
+            "type": "object"
+          },
+          "ingredient_category": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ingredient Category"
+          },
+          "ingredient_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ingredient Id"
+          },
+          "ingredient_name": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ingredient Name"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PriceIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "BrandCheckIn",
+        "type": "object"
+      },
+      "BrandCheckOut": {
+        "additionalProperties": false,
+        "description": "Why accepting would drop the brand, or null when it is kept, and the kind a new\nproduct then starts with.",
+        "properties": {
+          "dropped": {
+            "anyOf": [
+              {
+                "enum": [
+                  "not_a_brand",
+                  "store_name",
+                  "loose"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dropped"
+          },
+          "kind": {
+            "enum": [
+              "branded",
+              "private_label",
+              "random_weight",
+              "loose",
+              "unbranded_vendor"
+            ],
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "dropped",
+          "kind"
+        ],
+        "title": "BrandCheckOut",
         "type": "object"
       },
       "BrandCompletions": {
@@ -2924,6 +3076,7 @@
               "ingredient_merge",
               "product_name",
               "product_brand",
+              "product_page_brand",
               "product_pack",
               "product_move",
               "unit_mismatch",
@@ -2973,6 +3126,54 @@
           "confidence"
         ],
         "title": "CleanupSuggestionOut",
+        "type": "object"
+      },
+      "ClipMatch": {
+        "additionalProperties": false,
+        "description": "Receipt lines that are a product because a page was clipped for them (#684).",
+        "properties": {
+          "lines": {
+            "title": "Lines",
+            "type": "integer"
+          },
+          "proposal_id": {
+            "format": "uuid",
+            "title": "Proposal Id",
+            "type": "string"
+          },
+          "raw_text_norm": {
+            "title": "Raw Text Norm",
+            "type": "string"
+          },
+          "vendor_name": {
+            "title": "Vendor Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "proposal_id",
+          "vendor_name",
+          "raw_text_norm",
+          "lines"
+        ],
+        "title": "ClipMatch",
+        "type": "object"
+      },
+      "ClipMatchList": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ClipMatch"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "ClipMatchList",
         "type": "object"
       },
       "CodeOffer": {
@@ -6686,15 +6887,39 @@
             "title": "Items",
             "type": "array"
           },
+          "questions": {
+            "$ref": "#/components/schemas/InboxQuestions"
+          },
           "reading": {
             "$ref": "#/components/schemas/InboxReading"
           }
         },
         "required": [
           "items",
-          "reading"
+          "reading",
+          "questions"
         ],
         "title": "InboxOut",
+        "type": "object"
+      },
+      "InboxQuestions": {
+        "additionalProperties": false,
+        "description": "This week's questions (22, UI-11): how many are left, and how many more could be\nasked. Home counts these in place of the queues they are drawn from.",
+        "properties": {
+          "left": {
+            "title": "Left",
+            "type": "integer"
+          },
+          "more": {
+            "title": "More",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "left",
+          "more"
+        ],
+        "title": "InboxQuestions",
         "type": "object"
       },
       "InboxReading": {
@@ -8921,6 +9146,33 @@
         "title": "LastUnitOut",
         "type": "object"
       },
+      "LastWeek": {
+        "additionalProperties": false,
+        "description": "The weekly summary's one fact (22, UI-11): what rose most last week, if anything.",
+        "properties": {
+          "rise": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RepeatPurchase"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "week": {
+            "format": "date",
+            "title": "Week",
+            "type": "string"
+          }
+        },
+        "required": [
+          "week",
+          "rise"
+        ],
+        "title": "LastWeek",
+        "type": "object"
+      },
       "LatestAtLocation": {
         "additionalProperties": false,
         "properties": {
@@ -9206,6 +9458,84 @@
           "line_total"
         ],
         "title": "LineAdd",
+        "type": "object"
+      },
+      "LineCheckIn": {
+        "additionalProperties": false,
+        "description": "The page about to be saved, and the waiting lines it would be for (#684).",
+        "properties": {
+          "for_lines": {
+            "$ref": "#/components/schemas/ForLines"
+          },
+          "meta": {
+            "additionalProperties": {
+              "maxLength": 4000,
+              "type": "string"
+            },
+            "default": {},
+            "maxProperties": 300,
+            "title": "Meta",
+            "type": "object"
+          },
+          "page_url": {
+            "maxLength": 2048,
+            "minLength": 8,
+            "title": "Page Url",
+            "type": "string"
+          },
+          "structured_data": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Structured Data",
+            "type": "array"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "required": [
+          "page_url",
+          "for_lines"
+        ],
+        "title": "LineCheckIn",
+        "type": "object"
+      },
+      "LineCheckOut": {
+        "additionalProperties": false,
+        "properties": {
+          "shares_word": {
+            "title": "Shares Word",
+            "type": "boolean"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "required": [
+          "title",
+          "shares_word"
+        ],
+        "title": "LineCheckOut",
         "type": "object"
       },
       "LineDecision": {
@@ -11275,6 +11605,93 @@
         "title": "MadeFromOut",
         "type": "object"
       },
+      "MakerPageList": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MakerPageOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "MakerPageList",
+        "type": "object"
+      },
+      "MakerPageOut": {
+        "additionalProperties": false,
+        "properties": {
+          "bought_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BoughtAt"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last_captured_at": {
+            "format": "date-time",
+            "title": "Last Captured At",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MakerPrice"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "url",
+          "price",
+          "last_captured_at"
+        ],
+        "title": "MakerPageOut",
+        "type": "object"
+      },
+      "MakerPrice": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "string"
+          },
+          "qty": {
+            "title": "Qty",
+            "type": "string"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "amount",
+          "qty",
+          "unit"
+        ],
+        "title": "MakerPrice",
+        "type": "object"
+      },
       "MakesOut": {
         "additionalProperties": false,
         "description": "Front matter `yield:` as read: the text as written, and when it is an amount\nand a mass or volume unit, the amount, its unit, and the same in the\nhousehold's display unit (\"16.9\" \"fl oz\" for 500 ml).",
@@ -11641,6 +12058,21 @@
           "only_there"
         ],
         "title": "MatchCandidateOut",
+        "type": "object"
+      },
+      "MatchUndone": {
+        "additionalProperties": false,
+        "description": "How many receipt lines went back to To identify.",
+        "properties": {
+          "lines": {
+            "title": "Lines",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "lines"
+        ],
+        "title": "MatchUndone",
         "type": "object"
       },
       "MeasureCreate": {
@@ -14281,6 +14713,18 @@
             "title": "Images",
             "type": "array"
           },
+          "maker": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maker"
+          },
           "meta": {
             "additionalProperties": {
               "maxLength": 4000,
@@ -14290,6 +14734,16 @@
             "maxProperties": 300,
             "title": "Meta",
             "type": "object"
+          },
+          "not_for_lines": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ForLines"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "page_url": {
             "maxLength": 2048,
@@ -14340,6 +14794,74 @@
           "page_url"
         ],
         "title": "PageCaptureIn",
+        "type": "object"
+      },
+      "PageSize": {
+        "additionalProperties": false,
+        "description": "One size a maker's page lists. A bundle's pack is what each one in it holds.",
+        "properties": {
+          "bundle": {
+            "title": "Bundle",
+            "type": "boolean"
+          },
+          "count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Count"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "on_page": {
+            "title": "On Page",
+            "type": "boolean"
+          },
+          "pack": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pack"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MakerPrice"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "pack",
+          "price",
+          "bundle",
+          "count",
+          "on_page"
+        ],
+        "title": "PageSize",
         "type": "object"
       },
       "ParentIn": {
@@ -17210,6 +17732,10 @@
             "title": "Raw Text Norm",
             "type": "string"
           },
+          "shares_word": {
+            "title": "Shares Word",
+            "type": "boolean"
+          },
           "vendor_id": {
             "format": "uuid",
             "title": "Vendor Id",
@@ -17228,7 +17754,8 @@
           "vendor_id",
           "vendor_name",
           "raw_text_norm",
-          "waiting"
+          "waiting",
+          "shares_word"
         ],
         "title": "ProposalForLines",
         "type": "object"
@@ -17256,6 +17783,47 @@
           "counts"
         ],
         "title": "ProposalList",
+        "type": "object"
+      },
+      "ProposalMaker": {
+        "additionalProperties": false,
+        "description": "The maker's own page a proposal was clipped from, and its price for reference.",
+        "properties": {
+          "bought_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BoughtAt"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MakerPrice"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "url",
+          "price"
+        ],
+        "title": "ProposalMaker",
         "type": "object"
       },
       "ProposalOut": {
@@ -17286,6 +17854,17 @@
                 "type": "null"
               }
             ]
+          },
+          "chosen_size": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chosen Size"
           },
           "created_at": {
             "format": "date-time",
@@ -17381,6 +17960,16 @@
               }
             ]
           },
+          "maker": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProposalMaker"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "match": {
             "additionalProperties": true,
             "title": "Match",
@@ -17449,6 +18038,14 @@
               }
             ],
             "title": "Short Title"
+          },
+          "sizes": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/PageSize"
+            },
+            "title": "Sizes",
+            "type": "array"
           },
           "status": {
             "enum": [
@@ -21815,6 +22412,36 @@
           "name"
         ],
         "title": "ShortNameOut",
+        "type": "object"
+      },
+      "SizeIn": {
+        "additionalProperties": false,
+        "description": "The size bought: its key, or \"other\" for none of those listed.",
+        "properties": {
+          "count": {
+            "anyOf": [
+              {
+                "maximum": 999.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Count"
+          },
+          "size": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Size",
+            "type": "string"
+          }
+        },
+        "required": [
+          "size"
+        ],
+        "title": "SizeIn",
         "type": "object"
       },
       "SkippedLine": {
@@ -26814,6 +27441,100 @@
           "reason"
         ],
         "title": "VoidIn",
+        "type": "object"
+      },
+      "WeeklyQuestionOut": {
+        "additionalProperties": false,
+        "description": "One question to answer, as its own page knows it.",
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "identify",
+              "proposal",
+              "pack",
+              "recipe_name"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "subject": {
+            "title": "Subject",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "where": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Where"
+          },
+          "why": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Why"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "subject",
+          "title",
+          "where",
+          "why"
+        ],
+        "title": "WeeklyQuestionOut",
+        "type": "object"
+      },
+      "WeeklyReviewOut": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/WeeklyQuestionOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "more": {
+            "title": "More",
+            "type": "integer"
+          },
+          "older": {
+            "title": "Older",
+            "type": "integer"
+          },
+          "week": {
+            "format": "date",
+            "title": "Week",
+            "type": "string"
+          }
+        },
+        "required": [
+          "week",
+          "items",
+          "more",
+          "older"
+        ],
+        "title": "WeeklyReviewOut",
         "type": "object"
       },
       "WeighedLabel": {
@@ -32179,6 +32900,28 @@
         ]
       }
     },
+    "/api/v1/price-changes/last-week": {
+      "get": {
+        "description": "The biggest rise last week on something bought often, for Home's weekly summary.",
+        "operationId": "get_last_week_api_v1_price_changes_last_week_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LastWeek"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Last Week",
+        "tags": [
+          "price-changes"
+        ]
+      }
+    },
     "/api/v1/price-changes/trend": {
       "get": {
         "description": "How many repeat purchases cost more, the same and less, for the last eight quarters.",
@@ -32534,6 +33277,48 @@
           }
         },
         "summary": "Preview Address",
+        "tags": [
+          "product captures"
+        ]
+      }
+    },
+    "/api/v1/product-captures/line-check": {
+      "post": {
+        "description": "Whether a page and the waiting lines it would be for share a word; nothing is saved.",
+        "operationId": "check_line_api_v1_product_captures_line_check_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LineCheckIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LineCheckOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Check Line",
         "tags": [
           "product captures"
         ]
@@ -33099,6 +33884,60 @@
         ]
       }
     },
+    "/api/v1/product-proposals/{proposal_id}/brand-check": {
+      "post": {
+        "description": "What accepting as a new product would do with the brand (03, 1H). Saves nothing.",
+        "operationId": "check_brand_api_v1_product_proposals__proposal_id__brand_check_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "proposal_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Proposal Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BrandCheckIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrandCheckOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Check Brand",
+        "tags": [
+          "product proposals"
+        ]
+      }
+    },
     "/api/v1/product-proposals/{proposal_id}/look-up": {
       "post": {
         "description": "\"Look this up online\": hand the proposal's barcode or page to the helper.",
@@ -33181,6 +34020,104 @@
           }
         },
         "summary": "Reject Proposal",
+        "tags": [
+          "product proposals"
+        ]
+      }
+    },
+    "/api/v1/product-proposals/{proposal_id}/size": {
+      "put": {
+        "description": "Say which size of a maker's page is bought: only its details are then offered.",
+        "operationId": "choose_size_api_v1_product_proposals__proposal_id__size_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "proposal_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Proposal Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SizeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProposalOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Choose Size",
+        "tags": [
+          "product proposals"
+        ]
+      }
+    },
+    "/api/v1/product-proposals/{proposal_id}/undo-match": {
+      "post": {
+        "description": "Return the lines its clip identified to To identify, void their prices and forget\nthe wording; the product stays (#684).",
+        "operationId": "undo_match_api_v1_product_proposals__proposal_id__undo_match_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "proposal_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Proposal Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MatchUndone"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Undo Match",
         "tags": [
           "product proposals"
         ]
@@ -33767,6 +34704,50 @@
         ]
       }
     },
+    "/api/v1/products/{product_id}/clip-matches": {
+      "get": {
+        "description": "The product's matches from clipped pages that can still be undone.",
+        "operationId": "clip_matches_api_v1_products__product_id__clip_matches_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "product_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Product Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClipMatchList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Clip Matches",
+        "tags": [
+          "product proposals"
+        ]
+      }
+    },
     "/api/v1/products/{product_id}/codes": {
       "get": {
         "description": "The codes the product is known by: its barcode, PLUs, store item numbers (1H).",
@@ -34099,6 +35080,50 @@
         "summary": "Look Up Product Page",
         "tags": [
           "products helper"
+        ]
+      }
+    },
+    "/api/v1/products/{product_id}/maker-pages": {
+      "get": {
+        "description": "The product's pages on its maker's site. Their prices are for reference only.",
+        "operationId": "product_maker_pages_api_v1_products__product_id__maker_pages_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "product_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Product Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MakerPageList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Product Maker Pages",
+        "tags": [
+          "product proposals"
         ]
       }
     },
@@ -39656,6 +40681,87 @@
         "tags": [
           "geo",
           "vendors"
+        ]
+      }
+    },
+    "/api/v1/weekly-review": {
+      "get": {
+        "description": "This week's questions still open, chosen at the first look in the week.",
+        "operationId": "this_week_api_v1_weekly_review_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WeeklyReviewOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "This Week",
+        "tags": [
+          "weekly review"
+        ]
+      }
+    },
+    "/api/v1/weekly-review/more": {
+      "post": {
+        "description": "Add up to ten more questions to this week.",
+        "operationId": "ten_more_api_v1_weekly_review_more_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WeeklyReviewOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Ten More",
+        "tags": [
+          "weekly review"
+        ]
+      }
+    },
+    "/api/v1/weekly-review/{question_id}/skip": {
+      "post": {
+        "description": "Put a question off until the next week. Its own page still shows it.",
+        "operationId": "skip_api_v1_weekly_review__question_id__skip_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "question_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Question Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Skip",
+        "tags": [
+          "weekly review"
         ]
       }
     }

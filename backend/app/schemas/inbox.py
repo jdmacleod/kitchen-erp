@@ -72,6 +72,15 @@ class InboxReading(ApiModel):
     minutes_left: int | None = None
 
 
+class InboxQuestions(ApiModel):
+    """This week's questions (22, UI-11): how many are left, and how many more could be
+    asked. Home counts these in place of the queues they are drawn from."""
+
+    left: int
+    more: int
+
+
 class InboxOut(ApiModel):
     items: list[InboxItem]
     reading: InboxReading
+    questions: InboxQuestions

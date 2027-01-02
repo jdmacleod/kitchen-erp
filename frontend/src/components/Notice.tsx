@@ -10,6 +10,7 @@ import {
 } from "react";
 import { Link, useLocation, useNavigate, type NavigateOptions, type To } from "react-router";
 import { alertTones, focusRing } from "./ui";
+import { UndoMatch } from "./UndoMatch";
 
 /**
  * The Notice (docs/spec/08, D18): the one shared confirmation. An inline, polite
@@ -25,6 +26,8 @@ export interface NoticeData {
   tone: "success" | "info" | "error";
   message: string;
   action?: { label: string; to: To };
+  /** The accepted proposal whose match with receipt lines this notice can undo. */
+  undoMatch?: string;
   timeoutMs?: number;
   /** Move focus to the action once shown, e.g. "Open it" after a save (G10). */
   focusAction?: boolean;
@@ -135,13 +138,21 @@ export function NoticeProvider({ children }: { children: ReactNode }) {
 
   return (
     <NoticeContext.Provider value={api}>
-      <NoticeRegion notice={visible} onDismiss={dismiss} />
+      <NoticeRegion notice={visible} onDismiss={dismiss} onShow={show} />
       {children}
     </NoticeContext.Provider>
   );
 }
 
-function NoticeRegion({ notice, onDismiss }: { notice: Shown | null; onDismiss: () => void }) {
+function NoticeRegion({
+  notice,
+  onDismiss,
+  onShow,
+}: {
+  notice: Shown | null;
+  onDismiss: () => void;
+  onShow: (notice: NoticeData) => void;
+}) {
   const action = useRef<HTMLAnchorElement>(null);
   useEffect(() => {
     if (notice?.focusAction) action.current?.focus();
@@ -156,9 +167,9 @@ function NoticeRegion({ notice, onDismiss }: { notice: Shown | null; onDismiss: 
           role="status"
           data-testid="notice"
           data-tone={notice.tone}
-          className={`mb-6 flex flex-wrap items-center justify-between gap-2 rounded-lg border px-4 py-3 text-sm ${alertTones[notice.tone]}`}
+          className={`mb-6 flex items-start justify-between gap-2 rounded-lg border px-4 py-3 text-sm ${alertTones[notice.tone]}`}
         >
-          <span className="flex flex-wrap items-center gap-x-2">
+          <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2">
             <span>{notice.message}</span>
             {notice.action ? (
               <Link
@@ -169,12 +180,13 @@ function NoticeRegion({ notice, onDismiss }: { notice: Shown | null; onDismiss: 
                 {notice.action.label}
               </Link>
             ) : null}
+            {notice.undoMatch ? <UndoMatch proposalId={notice.undoMatch} onDone={onShow} /> : null}
           </span>
           <button
             type="button"
             aria-label="Dismiss"
             onClick={onDismiss}
-            className={`-my-1 inline-flex size-11 items-center justify-center rounded-md hover:bg-black/5 lg:size-8 dark:hover:bg-white/10 ${focusRing}`}
+            className={`-my-2 -mr-2 inline-flex size-11 shrink-0 items-center justify-center rounded-md hover:bg-black/5 lg:size-8 dark:hover:bg-white/10 ${focusRing}`}
           >
             <svg
               viewBox="0 0 16 16"

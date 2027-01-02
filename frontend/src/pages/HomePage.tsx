@@ -6,6 +6,7 @@ import { useChrome } from "../components/chrome";
 import { FirstRunChecklist } from "../components/landing/FirstRunChecklist";
 import { HomeSummary } from "../components/landing/HomeSummary";
 import { InboxList, ReadingLine } from "../components/landing/InboxList";
+import { LastWeekCard } from "../components/landing/LastWeekCard";
 import { OffersCard } from "../components/landing/OffersCard";
 import { RecentPurchases } from "../components/landing/RecentPurchases";
 import { ShoppingListPanel } from "../components/landing/ShoppingListPanel";
@@ -117,6 +118,7 @@ export function HomePage() {
           {plan ? <ShoppingListPanel /> : null}
           {/* Offers are a kitchen's, so they wait for Plan's kitchens (UI-9.1). */}
           {plan ? <OffersCard /> : null}
+          <LastWeekCard />
           {failed ? (
             <Alert tone="error">{errorMessage(locations.error ?? recent.error)}</Alert>
           ) : (

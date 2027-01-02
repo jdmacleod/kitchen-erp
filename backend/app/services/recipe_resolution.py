@@ -133,6 +133,22 @@ async def queue_counts(db: AsyncSession) -> tuple[int, int, datetime | None]:
     return names, recipes, oldest
 
 
+async def waiting_names(db: AsyncSession) -> list[tuple[str, int, int, datetime]]:
+    """Each name waiting: its recipes, its lines and the oldest such recipe (22, UI-11)."""
+    rows = await db.execute(
+        select(
+            RecipeIngredient.name_norm,
+            func.count(distinct(RecipeIngredient.recipe_id)),
+            func.count(),
+            func.min(Recipe.created_at),
+        )
+        .join(Recipe, Recipe.id == RecipeIngredient.recipe_id)
+        .where(*_QUEUED)
+        .group_by(RecipeIngredient.name_norm)
+    )
+    return [(name, recipes, lines, since) for name, recipes, lines, since in rows]
+
+
 @dataclass
 class _Group:
     raw_names: Counter[str]

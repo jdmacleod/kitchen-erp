@@ -8,6 +8,7 @@ from fastapi import APIRouter, Query
 
 from app.api.deps import CurrentUser, DbSession
 from app.schemas.price_changes import (
+    LastWeek,
     ListedGroup,
     PriceChangesOut,
     PriceChangeTrend,
@@ -29,6 +30,12 @@ async def get_price_changes(_: CurrentUser, db: DbSession) -> PriceChangesOut:
 async def get_price_change_trend(_: CurrentUser, db: DbSession) -> PriceChangeTrend:
     """How many repeat purchases cost more, the same and less, for the last eight quarters."""
     return await price_changes.trend(db)
+
+
+@router.get("/last-week", response_model=LastWeek)
+async def get_last_week(_: CurrentUser, db: DbSession) -> LastWeek:
+    """The biggest rise last week on something bought often, for Home's weekly summary."""
+    return await price_changes.last_week(db)
 
 
 @router.get("/items", response_model=RepeatPurchaseList)

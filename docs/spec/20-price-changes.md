@@ -151,6 +151,11 @@ and purchase id of both purchases; `effect`, `ratio` and `group`; `same_store`;
 and `sale_then` and `sale_now`. A price is a sale under the existing rule:
 `is_promo`, or a regular price above it (issue 381).
 
+`GET /api/v1/price-changes/last-week` (`22`, UI-11) returns `week`, the Monday last
+week started on, and `rise`: the repeat purchase from that week with the largest
+`effect`, at the same store, for something also bought in the year before, and not
+after a sale price. It is null when nothing rose.
+
 Money and ratios are decimal strings. Unit prices are shown in the household's
 display units through `unit_display`; the calculation doesn't use them.
 

@@ -56,6 +56,11 @@ const GROUPS: { kind: CleanupKind; title: string; hint: string }[] = [
     hint: "A brand that only says none or describes the food, or a brand on a product sold loose. Loose produce has no brand.",
   },
   {
+    kind: "product_page_brand",
+    title: "Brands left out of packed produce",
+    hint: "Packed produce whose page named a brand that was left out when it was saved. A store brand on the brand list is sure; any other is a guess.",
+  },
+  {
     kind: "product_pack",
     title: "Sold by the bunch",
     hint: "Produce whose name says bunch and whose pack doesn't. With the pack in bunches, its prices compare per bunch, and by weight once one bunch is weighed.",

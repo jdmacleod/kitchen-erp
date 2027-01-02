@@ -503,7 +503,7 @@ describe("the Home badge after a decision (UI-7.2)", () => {
     created_at: "2026-10-09T12:00:00Z",
   });
 
-  it("counts the recipe row once, and drops it from the badge without a reload once the last name is resolved", async () => {
+  it("counts a recipe name asked this week, and drops it from the badge without a reload once the last name is resolved", async () => {
     // The inbox as the server keeps it: the recipe row counts the names still queued.
     let queued = 1;
     let inboxFetches = 0;
@@ -513,6 +513,8 @@ describe("the Home badge after a decision (UI-7.2)", () => {
           inboxFetches += 1;
           return jsonResponse(200, {
             items: queued > 0 ? [recipeRow(queued), identify] : [identify],
+            // The names are asked among the week's questions (22, UI-11).
+            questions: { left: queued + 1, more: 0 },
             reading: { count: 0, oldest_at: null, stalled: false },
           });
         },
