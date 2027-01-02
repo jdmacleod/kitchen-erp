@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError, api, errorMessage, isApiError, newIdempotencyKey } from "../../api/client";
-import { useVendors } from "../../api/geo";
 import type { KnownProduct, Proposal } from "../../api/proposals";
 import { useLogin, useMe } from "../../api/queries";
 import {
@@ -13,6 +12,13 @@ import {
   usesTarget,
   UseKnownForLines,
 } from "../../components/capture/ClipForLines";
+import {
+  isAnswered,
+  NO_OWNER,
+  ownerBody,
+  PageOwner,
+  type Owner,
+} from "../../components/capture/PageOwner";
 import { Alert, Button, Field, focusRing } from "../../components/ui";
 import { CLIP_VERSION } from "../../lib/bookmarklet";
 import { readClipTarget } from "../../lib/clipFor";
@@ -87,6 +93,8 @@ interface AddressPreview {
   title: string | null;
   item_number: string | null;
   known?: KnownProduct | null;
+  /** The maker a person said this site belongs to (issue 683). */
+  maker?: string | null;
 }
 
 type State =
@@ -223,18 +231,19 @@ function Preview({
   onTooLarge: () => void;
 }) {
   const [preview, setPreview] = useState<AddressPreview | null>(null);
-  const [vendorId, setVendorId] = useState<string>("");
-  const [withoutStore, setWithoutStore] = useState(false);
+  // Whose page it is, once the person says; until then, the site's maker if one is known.
+  const [answered, setAnswered] = useState<Owner | null>(null);
+  const owner: Owner =
+    answered ?? (preview?.maker ? { kind: "maker", name: preview.maker } : NO_OWNER);
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
   const key = useRef(newIdempotencyKey());
-  const vendors = useVendors("", false, preview?.vendor === null);
   // The lines a To identify card marked (04, 2D): for them by default when the page
   // is that store's.
   const [target] = useState(() => readClipTarget());
   const [useFor, setUseFor] = useState<boolean | null>(null);
   const [mismatch, setMismatch] = useState<Mismatch | null>(null);
-  const storeId = preview?.vendor?.id ?? (vendorId || null);
+  const storeId = preview?.vendor?.id ?? (owner.kind === "vendor" ? owner.vendorId || null : null);
   const forLines = usesTarget(target, useFor, storeId);
   const warned = forLines ? mismatch : null;
 
@@ -268,8 +277,7 @@ function Preview({
       const body = {
         ...page,
         channel: "clip",
-        vendor_id: preview?.vendor ? preview.vendor.id : vendorId || undefined,
-        without_store: !preview?.vendor && !vendorId && withoutStore,
+        ...(preview?.vendor ? { vendor_id: preview.vendor.id } : ownerBody(owner)),
         for_lines: linesFor(target, withLines),
         not_for_lines: linesFor(target, !withLines),
       };
@@ -306,7 +314,7 @@ function Preview({
     }
   };
 
-  const needsChoice = preview?.vendor === null && !vendorId && !withoutStore;
+  const needsChoice = preview?.vendor === null && !isAnswered(owner);
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-1 text-sm">
@@ -330,34 +338,12 @@ function Preview({
       ) : preview?.vendor ? (
         <p className="text-sm">From {preview.vendor.name}</p>
       ) : preview ? (
-        <div className="flex flex-col gap-2 rounded-md border border-amber-400 p-3 text-sm dark:border-amber-600">
-          <p className="text-amber-900 dark:text-amber-200">Not one of your vendors.</p>
-          <label className="flex flex-col gap-1">
-            Which vendor is this?
-            <select
-              value={vendorId}
-              disabled={withoutStore}
-              onChange={(e) => setVendorId(e.target.value)}
-              className={`min-h-11 rounded-md border border-neutral-300 bg-white px-2 dark:border-neutral-700 dark:bg-neutral-900 ${focusRing}`}
-            >
-              <option value="">Choose a vendor</option>
-              {(vendors.data ?? []).map((v) => (
-                <option key={v.id} value={v.id}>
-                  {v.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="inline-flex min-h-11 items-center gap-2">
-            <input
-              type="checkbox"
-              checked={withoutStore}
-              onChange={(e) => setWithoutStore(e.target.checked)}
-              className={`size-4 ${focusRing}`}
-            />
-            Save without a store (no listing or price)
-          </label>
-        </div>
+        <PageOwner
+          owner={owner}
+          onChange={setAnswered}
+          remembered={answered ? null : (preview.maker ?? null)}
+          suggestedMaker={(clip.meta["og:site_name"] ?? "").trim().slice(0, 120)}
+        />
       ) : null}
       {preview?.known ? <KnownNotice known={preview.known} /> : null}
       {preview && target && warned ? (

@@ -17,6 +17,7 @@ from app.schemas.proposals import (
     AcceptIn,
     CaptureOut,
     ClipMatchList,
+    MakerPageList,
     MatchUndone,
     ProductJobOut,
     ProposalEditIn,
@@ -29,6 +30,7 @@ from app.services import (
     clip_undo,
     identify_queue,
     lookups,
+    maker_pages,
     product_short_names,
     product_updates,
     proposals,
@@ -58,6 +60,7 @@ async def proposal_out(db: AsyncSession, proposal: ProductProposal) -> ProposalO
         else [],  # type: ignore[arg-type]
         listing=proposal.listing,
         vendor=await proposals.vendor_context(db, proposal),  # type: ignore[arg-type]
+        maker=await maker_pages.of_proposal(db, proposal),  # type: ignore[arg-type]
         price=proposal.price,
         photos=[
             ProductPhotoOut.model_validate(p) for p in await proposals.photos_of(db, proposal.id)
@@ -158,6 +161,26 @@ async def undo_match(proposal_id: uuid.UUID, user: CurrentUser, db: DbSession) -
 async def clip_matches(product_id: uuid.UUID, _: CurrentUser, db: DbSession) -> ClipMatchList:
     """The product's matches from clipped pages that can still be undone."""
     return ClipMatchList(items=await clip_undo.matches_of(db, product_id))  # type: ignore[arg-type]
+
+
+@router.get("/products/{product_id}/maker-pages", response_model=MakerPageList)
+async def product_maker_pages(
+    product_id: uuid.UUID, _: CurrentUser, db: DbSession
+) -> MakerPageList:
+    """The product's pages on its maker's site. Their prices are for reference only."""
+    return MakerPageList(
+        items=[
+            {
+                "name": p.maker_name,
+                "url": p.canonical_url,
+                "price": {"amount": p.price_amount, "qty": p.price_qty, "unit": p.price_unit}
+                if p.price_amount is not None
+                else None,
+                "last_captured_at": p.last_captured_at,
+            }
+            for p in await maker_pages.pages_of(db, product_id)
+        ]  # type: ignore[list-item]
+    )
 
 
 @router.post("/product-proposals/{proposal_id}/reject", response_model=ProposalOut)

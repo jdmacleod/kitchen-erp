@@ -38,6 +38,7 @@ from app.models.flyers import (
 from app.models.identity import ApiToken, AppUser, IdempotencyKey, Session
 from app.models.line_words import LineWord
 from app.models.lookups import ListingPriceChange, LookupAnswer, LookupRequest
+from app.models.maker_pages import MakerPage, MakerSite
 from app.models.photos import ProductImage, ProductJob, ProductStageResult
 from app.models.plan import (
     ShoppingList,
@@ -125,6 +126,8 @@ __all__ = [
     "ListingPriceChange",
     "LookupAnswer",
     "LookupRequest",
+    "MakerPage",
+    "MakerSite",
     "NamingSuggestion",
     "PriceNorm",
     "PriceObservation",

@@ -104,6 +104,13 @@ export interface ProposalVendor {
   suggested_location_id: string | null;
 }
 
+/** The maker's own page a proposal came from; its price is for reference (issue 683). */
+export interface MakerPage {
+  name: string;
+  url: string;
+  price: PriceBasis | null;
+}
+
 export interface ProductJob {
   id: string;
   kind: string;
@@ -135,6 +142,7 @@ export interface Proposal {
   look_alikes?: { id: string; title: string | null }[];
   listing: { vendor_id: string; canonical_url: string; title?: string } | null;
   vendor: ProposalVendor | null;
+  maker?: MakerPage | null;
   price: { amount: string; qty?: string; unit?: string; is_promo?: boolean } | null;
   photos: ProductPhoto[];
   jobs: ProductJob[];

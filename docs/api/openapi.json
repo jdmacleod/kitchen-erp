@@ -202,6 +202,17 @@
               }
             ]
           },
+          "maker": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maker"
+          },
           "title": {
             "anyOf": [
               {
@@ -11401,6 +11412,83 @@
         "title": "MadeFromOut",
         "type": "object"
       },
+      "MakerPageList": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MakerPageOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "MakerPageList",
+        "type": "object"
+      },
+      "MakerPageOut": {
+        "additionalProperties": false,
+        "properties": {
+          "last_captured_at": {
+            "format": "date-time",
+            "title": "Last Captured At",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MakerPrice"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "url",
+          "price",
+          "last_captured_at"
+        ],
+        "title": "MakerPageOut",
+        "type": "object"
+      },
+      "MakerPrice": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "string"
+          },
+          "qty": {
+            "title": "Qty",
+            "type": "string"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "amount",
+          "qty",
+          "unit"
+        ],
+        "title": "MakerPrice",
+        "type": "object"
+      },
       "MakesOut": {
         "additionalProperties": false,
         "description": "Front matter `yield:` as read: the text as written, and when it is an amount\nand a mass or volume unit, the amount, its unit, and the same in the\nhousehold's display unit (\"16.9\" \"fl oz\" for 500 ml).",
@@ -14422,6 +14510,18 @@
             "title": "Images",
             "type": "array"
           },
+          "maker": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maker"
+          },
           "meta": {
             "additionalProperties": {
               "maxLength": 4000,
@@ -17400,6 +17500,37 @@
         "title": "ProposalList",
         "type": "object"
       },
+      "ProposalMaker": {
+        "additionalProperties": false,
+        "description": "The maker's own page a proposal was clipped from, and its price for reference.",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MakerPrice"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "url",
+          "price"
+        ],
+        "title": "ProposalMaker",
+        "type": "object"
+      },
       "ProposalOut": {
         "additionalProperties": false,
         "properties": {
@@ -17517,6 +17648,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/LookupState"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "maker": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProposalMaker"
               },
               {
                 "type": "null"
@@ -34349,6 +34490,50 @@
         "summary": "Look Up Product Page",
         "tags": [
           "products helper"
+        ]
+      }
+    },
+    "/api/v1/products/{product_id}/maker-pages": {
+      "get": {
+        "description": "The product's pages on its maker's site. Their prices are for reference only.",
+        "operationId": "product_maker_pages_api_v1_products__product_id__maker_pages_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "product_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Product Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MakerPageList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Product Maker Pages",
+        "tags": [
+          "product proposals"
         ]
       }
     },

@@ -118,6 +118,28 @@ class ProposalForLines(ApiModel):
     shares_word: bool
 
 
+class MakerPrice(ApiModel):
+    amount: DecimalStr
+    qty: DecimalStr
+    unit: str
+
+
+class ProposalMaker(ApiModel):
+    """The maker's own page a proposal was clipped from, and its price for reference."""
+
+    name: str
+    url: str
+    price: MakerPrice | None
+
+
+class MakerPageOut(ProposalMaker):
+    last_captured_at: datetime
+
+
+class MakerPageList(ApiModel):
+    items: list[MakerPageOut]
+
+
 class ProposalOut(ApiModel):
     id: uuid.UUID
     kind: ProposalKind
@@ -135,6 +157,7 @@ class ProposalOut(ApiModel):
     look_alikes: list[LookAlikeOut] = []  # noqa: RUF012
     listing: dict[str, Any] | None
     vendor: ProposalVendor | None = None
+    maker: ProposalMaker | None = None
     price: dict[str, Any] | None
     photos: list[ProductPhotoOut]
     jobs: list[ProductJobOut]

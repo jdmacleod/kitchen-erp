@@ -552,6 +552,7 @@ Reached from the inbox at `/catalog/products/review/:id`; no nav item. Laid out 
   - Past the waiting threshold it turns squash: "No answer yet · Check System".
   - Answers carry the source badge "Lookup helper".
 - **Sticky bar:** Reject (secondary) and Accept (primary). Accept stays disabled with its reason while something blocks it ("Choose an ingredient to accept").
+- **A maker's own page** (04, 2M, #683): the header says "From Larkspur Foods, its maker". Price says what the maker sells it for and that it is never compared with stores' prices, with nothing to record. The product's page links to it in a "From the maker" card, with the maker's price and the day it was saved.
 - **Above the bar, when the page shares no word with the lines it was clipped for** (04, 2D, #684): a squash-bordered box says what each says, with an unticked "Match these 2 lines at Juniper Market to it anyway". It never blocks Accept. The notice afterwards says what was matched, with "Undo the match", or that the lines still wait. The product's page keeps the offer in a "Matched from a clipped page" card, one row for each wording with its store, line count and Undo, until it is used.
 - **After deciding:** while other proposals wait, the next oldest opens with the Notice "Added {name} · Open it"; after the last, the product's page. Reject has no confirmation dialog; its Notice reads "Rejected. The capture is kept."
 - **States:**
@@ -571,7 +572,7 @@ A small window, about 420×560, with no app chrome. h1 "Save this product".
 - **Shows:**
   - the page title and address as text;
   - how many images came along;
-  - the matched vendor, or "Not one of your vendors" with a vendor picker and "Save without a store".
+  - the matched vendor, or "Not one of your vendors" with a vendor picker, "The maker's own page" and "Save without a store". The maker's page asks "Who makes it?", filled from the site's own name, and is remembered for the site (#683): the next page there says "From Larkspur Foods, its maker", with Change.
 - **Actions:** primary Save, and Cancel.
 - **States:**
   - "Waiting for the page…" until the page answers.

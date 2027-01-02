@@ -38,6 +38,7 @@ import {
   needsCategory,
   type IngredientChoice,
 } from "../../components/catalog/IngredientPicker";
+import { MakerPriceSection } from "../../components/catalog/MakerPriceSection";
 import { ProductThumb } from "../../components/catalog/ProductThumb";
 import {
   identifiedNote,
@@ -58,11 +59,19 @@ import {
   focusRing,
   sectionHeading,
 } from "../../components/ui";
-import { formatDate, formatDateTime } from "../../lib/format";
+import { formatDateTime } from "../../lib/format";
 import { usePageTitle } from "../../lib/usePageTitle";
 import { piecesFit } from "./ProductForm";
 import { defaultMain, PhotoSize, pixels } from "./reviewPhotos";
-import { comparedPrice, fieldChanges, parsePieces, showPrice, showValue } from "./reviewValues";
+import {
+  captureText,
+  strongNote,
+  comparedPrice,
+  fieldChanges,
+  parsePieces,
+  showPrice,
+  showValue,
+} from "./reviewValues";
 import { WhatsNew } from "./WhatsNew";
 
 export { basisText, parsePieces, showPrice, showValue } from "./reviewValues";
@@ -419,16 +428,7 @@ function Review({ proposal }: { proposal: Proposal }) {
 
   return (
     <div onKeyDown={onKeyDown} className="pb-24 lg:pb-0">
-      <PageHeader
-        title={heading}
-        description={[
-          vendor ? `From ${vendor.name}` : null,
-          how[0].toUpperCase() + how.slice(1),
-          formatDate(when),
-        ]
-          .filter(Boolean)
-          .join(" · ")}
-      />
+      <PageHeader title={heading} description={captureText(proposal, how, when)} />
       <StatusNotice proposal={proposal} />
       <div className="flex flex-col gap-8 lg:grid lg:grid-cols-[20rem_1fr] lg:items-start">
         <aside aria-label="Evidence" className="flex flex-col gap-2 lg:sticky lg:top-4">
@@ -730,6 +730,7 @@ function Review({ proposal }: { proposal: Proposal }) {
             </section>
           ) : null}
 
+          <MakerPriceSection maker={proposal.maker} headingClass={reviewHeading} />
           {proposal.price ? (
             <section aria-labelledby={`${id}-price`}>
               <h2 id={`${id}-price`} className={reviewHeading}>
@@ -910,12 +911,6 @@ function matchName(match: string, proposal: Proposal, strongName: string | undef
   return proposal.match.candidates?.find((c) => c.product_id === pid)?.name ?? "product";
 }
 
-const STRONG_NOTES: Record<NonNullable<Proposal["match"]["strong"]>["reason"], string> = {
-  identifier: "Same barcode",
-  listing: "Same store page",
-  lookup: "Looked up for this product",
-};
-
 /** What a candidate's verdict says beside it (2P). A note informs; it never preselects. */
 export function verdictNote(c: ReviewCandidate): string {
   switch (c.verdict) {
@@ -952,7 +947,7 @@ function matchOptions(proposal: Proposal, strongName: string | undefined): Match
     out.push({
       value: `update:${strong.product_id}`,
       label: `Update ${strongName ?? "the matching product"}`,
-      note: STRONG_NOTES[strong.reason],
+      note: strongNote(proposal),
     });
   const label = (c: { name: string; brand: string | null }) =>
     `Update ${c.name}${c.brand ? ` (${c.brand})` : ""}`;

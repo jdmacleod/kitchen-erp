@@ -128,6 +128,7 @@ async def capture_page(
             images=[(i.url, i.data_base64) for i in payload.images],
             vendor_id=payload.vendor_id,
             without_store=payload.without_store,
+            maker=payload.maker,
             for_lines=(payload.for_lines.vendor_id, payload.for_lines.raw_text_norm)
             if payload.for_lines
             else None,
@@ -166,4 +167,5 @@ async def preview_address(payload: AddressIn, _: CurrentUser, db: DbSession) -> 
         title=found.title,
         item_number=found.item_number,
         known=found.known,  # type: ignore[arg-type]
+        maker=found.maker,
     )
