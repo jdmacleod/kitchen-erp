@@ -2,6 +2,7 @@ import CaptureKit
 import CoreGraphics
 import Foundation
 import Observation
+import UIKit
 
 /// What the receipt list shows, kept in step with what is on the phone.
 @MainActor @Observable
@@ -51,8 +52,8 @@ final class ShelfModel {
   private let open: () async throws -> Contents
   private let location = LocationFinder()
   private var store: ReceiptStore?
-  /// Two attempts at once would each settle the same interrupted saves.
-  private var isStarting = false
+  /// Shared by all who ask, since two at once would each settle the same interrupted saves.
+  private var starting: Task<Void, Never>?
 
   init(open: @escaping () async throws -> Contents) {
     self.open = open
@@ -66,14 +67,20 @@ final class ShelfModel {
   }
 
   func start() async {
-    guard store == nil, !isStarting else { return }
-    isStarting = true
-    defer { isStarting = false }
+    guard store == nil else { return }
+    let task = starting ?? Task { await openStorage() }
+    starting = task
+    await task.value
+    starting = nil
+  }
+
+  private func openStorage() async {
     phase = .opening
     do {
       let contents = try await open()
       let store = contents.receipts
       recovery = try await store.recover()
+      await clearOld(in: store)
       shelf = try await store.contents()
       // Stores only help to name a receipt, so a list that can't be read never stops the app.
       stores = (try? contents.stores.read()) ?? []
@@ -81,9 +88,58 @@ final class ShelfModel {
         receipts: store, stores: contents.stores, usesVault: contents.usesVault)
       self.store = store  // only once read, so that "Try again" starts over
       phase = .open
+      await Badge.show(shelf.unsentCount)
     } catch {
       phase = .unreadable
     }
+  }
+
+  // MARK: Coming and going
+
+  func appOpened() async {
+    await start()
+    await sync.sync()
+  }
+
+  /// Back in front, perhaps after the phone was locked, when nothing here could be read.
+  func appReturned() async {
+    sync.appReturned()
+    guard phase != .opening else { return }  // `appOpened` is on its way
+    if let store {
+      await clearOld(in: store)
+      await refresh()
+    } else if !isSaving {
+      await start()
+    }
+    await sync.sync()
+  }
+
+  func appLeft() {
+    sync.appLeft()
+    requestRefresh()
+  }
+
+  /// A visit from iOS. Scans can't be read while the phone is locked, so then it only asks
+  /// for another.
+  func refreshInBackground() async {
+    guard UIApplication.shared.isProtectedDataAvailable else {
+      return BackgroundRefresh.request(true)
+    }
+    await start()
+    await sync.sync()
+    requestRefresh()
+  }
+
+  private func requestRefresh() {
+    // Storage that couldn't be read may hold something to send.
+    let isWaiting = store == nil || shelf.receipts.contains { $0.state == .waiting }
+    BackgroundRefresh.request(isWaiting && (store == nil || sync.connection != nil))
+  }
+
+  /// What the server has had for 30 days goes from the phone (R4).
+  private func clearOld(in store: ReceiptStore) async {
+    let moment = Date.now.addingTimeInterval(-30 * 24 * 3600)
+    try? await store.clearSent(before: moment, except: opened?.id)
   }
 
   /// The person has read what an interrupted save came to.
@@ -168,7 +224,11 @@ final class ShelfModel {
     guard let store else { return }
     do {
       shelf = try await store.contents()
+      await Badge.show(shelf.unsentCount)
     } catch {
+      // Behind a locked phone this is expected: `appReturned` reads it all again.
+      let app = UIApplication.shared
+      guard app.isProtectedDataAvailable, app.applicationState != .background else { return }
       self.store = nil
       phase = .unreadable
     }

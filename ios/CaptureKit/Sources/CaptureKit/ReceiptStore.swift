@@ -23,6 +23,9 @@ public struct Shelf: Equatable, Sendable {
 }
 
 extension Shelf {
+  /// How many are only on this phone.
+  public var unsentCount: Int { receipts.count { $0.state != .onServer } }
+
   /// The stores receipts were lately filed under, newest first, each once.
   public var recentStores: [StoreChoice] {
     receipts.compactMap(\.store).reduce(into: []) { found, store in
@@ -253,6 +256,16 @@ public actor ReceiptStore {
   /// Deletes a receipt and its pages from this phone. The caller has asked first.
   public func delete(_ id: UUID) throws {
     try FileManager.default.removeItem(at: shelf.folder(id))
+  }
+
+  /// Removes receipts the server took before `moment` (R4). One that is only on this phone
+  /// is never touched, however old (6C.8), nor is one that no longer matches its record.
+  public func clearSent(before moment: Date, except held: UUID? = nil) throws {
+    for receipt in try contents().receipts where receipt.id != held {
+      guard receipt.state == .onServer, let sentAt = receipt.sentAt, sentAt < moment
+      else { continue }
+      try delete(receipt.id)
+    }
   }
 
   // MARK: Files

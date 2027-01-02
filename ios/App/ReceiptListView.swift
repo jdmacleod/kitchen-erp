@@ -31,7 +31,9 @@ struct ReceiptListView: View {
       ReceiptEditor(model: model, receipt: $0, isNew: false)
     }
     .sheet(isPresented: $isShowingSettings) {
-      SettingsView(sync: model.sync, storeCount: model.stores.count)
+      SettingsView(
+        sync: model.sync, storeCount: model.stores.count,
+        unsentCount: model.shelf.unsentCount)
     }
     .alert(
       "The scan wasn't saved",
@@ -101,7 +103,7 @@ struct ReceiptListView: View {
 
   /// How many are only here is always in view, with what sending is waiting for.
   private var header: some View {
-    let unsent = model.shelf.receipts.count { $0.state != .onServer }
+    let unsent = model.shelf.unsentCount
     return VStack(alignment: .leading) {
       if unsent == 0 {
         Text("All on the server")

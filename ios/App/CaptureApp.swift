@@ -9,17 +9,17 @@ struct CaptureApp: App {
   var body: some Scene {
     WindowGroup {
       ReceiptListView(model: model)
-        .task {
-          await model.start()
-          await model.sync.sync()
-        }
+        .task { await model.appOpened() }
         .onChange(of: phase) { _, phase in
           switch phase {
-          case .active: Task { await model.sync.sync() }
-          case .background: model.sync.appLeft()
+          case .active: Task { await model.appReturned() }
+          case .background: model.appLeft()
           default: break
           }
         }
+    }
+    .backgroundTask(.appRefresh(BackgroundRefresh.identifier)) { [model] in
+      await model.refreshInBackground()
     }
   }
 

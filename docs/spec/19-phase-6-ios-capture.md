@@ -194,12 +194,17 @@ A receipt on the server is removed from the phone after 30 days (R4).
 **When.** The app syncs when it is opened, after a scan, and on "Sync now". It
 also asks iOS for background refreshes. iOS decides whether and when those run,
 so the app never promises them: receipts may wait until it is next opened, and
-the icon's badge counts those still only on the phone. "Always" location, to wake
+the icon's badge, once allowed in the app's settings, counts those still only on
+the phone. "Always" location, to wake
 the app on arriving home, is not asked for (R3).
 
 **How.** Say `hello` and check the answer; refresh the store list; then send
-receipts oldest first, one at a time, through a background `URLSession` so an
-upload under way survives leaving the app. Failing to reach the server is normal
+receipts oldest first, one at a time. When the app is left, it asks iOS for a
+little extra time (usually about 30 seconds) to finish; what is left over waits
+for a background refresh or the next opening. A background `URLSession` would go
+on for longer, but iOS would need a copy of each scan that it can read while the
+phone is locked, so it is not used (ruling of 2027-01-01). A background refresh
+on a locked phone sends nothing and asks for another. Failing to reach the server is normal
 away from home and shows as "Waiting for home", not as an error.
 
 | Answer | What the phone does |

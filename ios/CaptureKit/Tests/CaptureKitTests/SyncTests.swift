@@ -90,14 +90,17 @@ private actor FakeServer {
       timeZone: .gmt, store: store)
   }
 
+  private func round() throws -> Sync {
+    let connection = try Connection(code: code("http://kitchen.local:8080"))
+    let server = Server(connection) { [server] in try await server.answer($0, $1) }
+    return Sync(server: server, receipts: receipts, storeList: StoreList(root: root))
+  }
+
   @discardableResult
   private func sync(
     holding held: UUID? = nil, progress: @escaping @Sendable () async -> Void = {}
   ) async throws -> SyncReport {
-    let connection = try Connection(code: code("http://kitchen.local:8080"))
-    let server = Server(connection) { [server] in try await server.answer($0, $1) }
-    return await Sync(server: server, receipts: receipts, storeList: StoreList(root: root))
-      .run(claim: { $0 != held }, progress: progress)
+    try await round().run(claim: { $0 != held }, progress: progress)
   }
 
   private func states() async throws -> [Receipt.State] {
@@ -217,5 +220,34 @@ private actor FakeServer {
     let text = try String(contentsOf: file, encoding: .utf8)
     #expect(!text.contains("document") && !text.contains("refusal"))
     #expect(receipt.state == .waiting)
+  }
+
+  /// 6C.8, R4
+  @Test func onlyWhatTheServerHasHadForLongIsCleared() async throws {
+    try await scan(1)
+    try await sync()
+    let held = try await scan(2)
+    try await sync()
+    try await scan(3)
+    #expect(try await receipts.contents().unsentCount == 1)
+    try await receipts.clearSent(before: .now.addingTimeInterval(-3600))
+    #expect(try await receipts.contents().receipts.count == 3)
+    try await receipts.clearSent(before: .distantFuture, except: held.id)
+    #expect(try await states() == [.onServer, .waiting])
+    try await receipts.clearSent(before: .distantFuture)
+    #expect(try await states() == [.waiting])
+  }
+
+  /// 6C.3: leaving the app can end a round at any point.
+  @Test func aRoundCutShortLosesNothing() async throws {
+    for number in 1...3 { try await scan(number) }
+    let sync = try round()
+    let cut = Task {
+      await sync.run(claim: { _ in true }, progress: { withUnsafeCurrentTask { $0?.cancel() } })
+    }
+    #expect(await cut.value.sent == 1)
+    #expect(try await states() == [.onServer, .waiting, .waiting])
+    #expect(try await self.sync().sent == 2)
+    #expect(await server.documents.count == 3)
   }
 }
