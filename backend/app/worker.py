@@ -41,6 +41,7 @@ from app.services import (
     reread,
     resolution,
     row_boxes,
+    store_decisions,
     store_filling,
     waiting_lines,
 )
@@ -199,7 +200,7 @@ async def _fill_store_proposal(sessionmaker: async_sessionmaker[AsyncSession]) -
     filled never holds up the work after it."""
     try:
         async with sessionmaker() as db:
-            return await store_filling.fill_once(db)
+            return await store_decisions.settle_once(db) or await store_filling.fill_once(db)
     except Exception as exc:
         log.error("store proposal error", extra=loop_error_fields(exc))
         return False
