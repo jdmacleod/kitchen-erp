@@ -30,6 +30,7 @@ from app.api import (
     rereads,
     same_receipt,
     search,
+    store_proposals,
     to_identify,
     units,
     users,
@@ -63,6 +64,7 @@ router.include_router(price_changes.router)
 router.include_router(inbox.router)
 router.include_router(search.router)
 router.include_router(vendor_suggestions.router)
+router.include_router(store_proposals.router)
 router.include_router(product_photos.router)
 router.include_router(product_proposals.router)
 router.include_router(product_captures.router)

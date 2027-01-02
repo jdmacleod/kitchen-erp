@@ -19,6 +19,7 @@ import { PostedPricesInUsePage } from "./pages/cook/PostedPricesInUsePage";
 import { RecipeDetailPage } from "./pages/cook/RecipeDetailPage";
 import { RecipesPage } from "./pages/cook/RecipesPage";
 import { ResolveRecipesPage } from "./pages/cook/ResolveRecipesPage";
+import { NewStoresPage } from "./pages/geo/NewStoresPage";
 import { VendorDetailPage } from "./pages/geo/VendorDetailPage";
 import { VendorsPage } from "./pages/geo/VendorsPage";
 import { HomePage } from "./pages/HomePage";
@@ -132,6 +133,7 @@ export function App() {
             <Route path="/catalog/products/posted-prices" element={<PostedPricesPage />} />
             <Route path="/catalog/products/:id" element={<ProductDetailPage />} />
             <Route path="/catalog/vendors" element={<VendorsPage />} />
+            <Route path="/catalog/vendors/new-stores" element={<NewStoresPage />} />
             <Route path="/catalog/vendors/:id" element={<VendorDetailPage />} />
             <Route path="/catalog/bridges" element={<NeedsBridgePage />} />
 
