@@ -26,6 +26,7 @@ final class ShelfModel {
   struct Contents {
     let receipts: ReceiptStore
     let stores: StoreList
+    let kitchen: KitchenCopy
     /// False for samples, which must never touch the real connection.
     var usesVault = true
     /// Shows the introduction, which otherwise only a phone with nothing on it gets.
@@ -49,6 +50,7 @@ final class ShelfModel {
   /// The receipt opened from the list.
   var opened: Receipt?
   let sync = SyncModel()
+  let recipes = RecipesModel()
   var isIntroducing = false
   /// Opens the scanner, as its button does.
   var wantsScan = false
@@ -82,6 +84,7 @@ final class ShelfModel {
     }
     sync.onChange = { [weak self] in await self?.refresh() }
     sync.onStores = { [weak self] in self?.known = $0 }
+    sync.onKitchen = { [recipes] in await recipes.load() }
   }
 
   func start() async {
@@ -105,8 +108,9 @@ final class ShelfModel {
       try? await store.forgetUnusedNewStores()
       newStores = (try? await store.newStores()) ?? []
       try sync.open(
-        receipts: store, stores: contents.stores, usesVault: contents.usesVault,
-        sample: contents.connection)
+        receipts: store, stores: contents.stores, kitchen: contents.kitchen,
+        usesVault: contents.usesVault, sample: contents.connection)
+      recipes.open(contents.kitchen)
       self.store = store  // only once read, so that "Try again" starts over
       // Before anything that waits for iOS, so the empty list doesn't show first.
       let isNew = shelf == Shelf() && recovery == Recovery() && sync.connection == nil

@@ -8,17 +8,20 @@ struct CaptureApp: App {
 
   var body: some Scene {
     WindowGroup {
-      ReceiptListView(model: model)
-        // The asset catalogue's accent colour alone isn't picked up on iOS 26.
-        .tint(Color(.accent))
-        .task { await model.appOpened() }
-        .onChange(of: phase) { _, phase in
-          switch phase {
-          case .active: Task { await model.appReturned() }
-          case .background: model.appLeft()
-          default: break
-          }
+      TabView {
+        Tab("Receipts", systemImage: "doc.text.viewfinder") { ReceiptListView(model: model) }
+        Tab("Recipes", systemImage: "book") { RecipesView(model: model.recipes, sync: model.sync) }
+      }
+      // The asset catalogue's accent colour alone isn't picked up on iOS 26.
+      .tint(Color(.accent))
+      .task { await model.appOpened() }
+      .onChange(of: phase) { _, phase in
+        switch phase {
+        case .active: Task { await model.appReturned() }
+        case .background: model.appLeft()
+        default: break
         }
+      }
     }
     .backgroundTask(.appRefresh(BackgroundRefresh.identifier)) { [model] in
       await model.refreshInBackground()
@@ -32,6 +35,8 @@ struct CaptureApp: App {
       }
     #endif
     let root = URL.applicationSupportDirectory
-    return .init(receipts: try ReceiptStore(root: root), stores: StoreList(root: root))
+    return .init(
+      receipts: try ReceiptStore(root: root), stores: StoreList(root: root),
+      kitchen: KitchenCopy(root: root))
   }
 }

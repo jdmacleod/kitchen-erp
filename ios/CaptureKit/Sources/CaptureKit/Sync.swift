@@ -10,6 +10,8 @@ public struct SyncReport: Equatable, Sendable {
   public var stores: [Store]?
   /// With the address that answered first, and any the server has added.
   public var connection: Connection?
+  /// Whether it may carry the recipes. Nil when that wasn't learned.
+  public var kitchen: KitchenAccess?
 
   public init() {}
 }
@@ -19,15 +21,18 @@ public struct Sync: Sendable {
   private let connection: Connection
   private let receipts: ReceiptStore
   private let storeList: StoreList
+  private let kitchen: KitchenCopy?
   private let exchange: Server.Exchange
 
   public init(
     _ connection: Connection, receipts: ReceiptStore, storeList: StoreList,
+    kitchen: KitchenCopy? = nil,
     exchange: @escaping Server.Exchange = Server.overTheNetwork
   ) {
     self.connection = connection
     self.receipts = receipts
     self.storeList = storeList
+    self.kitchen = kitchen
     self.exchange = exchange
   }
 
@@ -63,8 +68,12 @@ public struct Sync: Sendable {
         }
         await progress()
       }
+      report.kitchen = try await refreshKitchen(from: server)
     } catch let trouble as ServerTrouble {
       report.trouble = trouble
+      // Removed on the web: the recipes go, and receipts not yet sent stay (21, 6E.8). The
+      // greeting can only say that it doesn't know this phone.
+      if trouble == .refusedToken || trouble == .unknownPhone { try? kitchen?.forget() }
     } catch {
       report.trouble = .unwell
     }
@@ -91,6 +100,17 @@ public struct Sync: Sendable {
       // It may be this receipt that upsets it, so the others still get their turn.
       report.trouble = .unwell
     }
+  }
+
+  /// Last, so that recipes never hold a receipt up, and quietly: the copy still serves.
+  private func refreshKitchen(from server: Server) async throws -> KitchenAccess? {
+    guard let kitchen else { return nil }
+    try Task.checkCancellation()
+    do {
+      return try await server.refresh(kitchen)
+    } catch ServerTrouble.refusedToken {
+      throw ServerTrouble.refusedToken
+    } catch { return nil }
   }
 
   private func waiting() async throws -> [UUID] {

@@ -5,7 +5,8 @@ import SwiftUI
 /// The household's server, as sections of a form: connecting to it, or what it is.
 struct ServerSections: View {
   let sync: SyncModel
-  let storeCount: Int
+  /// Nil leaves the stores out.
+  let storeCount: Int?
   /// See `scansServerCode`, which the form around these carries.
   let onScan: () -> Void
 
@@ -99,7 +100,9 @@ struct ServerSections: View {
   @ViewBuilder private func connected(_ connection: Connection) -> some View {
     Section {
       addressRow(connection)
-      LabeledContent("Stores") { Text(stores).foregroundStyle(.caption) }
+      if let storeCount {
+        LabeledContent("Stores") { Text(stores(storeCount)).foregroundStyle(.caption) }
+      }
       checkLink
     } header: {
       Text("Server").foregroundStyle(.caption)
@@ -131,9 +134,9 @@ struct ServerSections: View {
     }
   }
 
-  private var stores: LocalizedStringKey {
+  private func stores(_ count: Int) -> LocalizedStringKey {
     guard let updated = sync.storesUpdatedAt else { return "Not fetched yet" }
-    return "\(storeCount), updated \(updated.formatted(.relative(presentation: .named)))"
+    return "\(count), updated \(updated.formatted(.relative(presentation: .named)))"
   }
 }
 
