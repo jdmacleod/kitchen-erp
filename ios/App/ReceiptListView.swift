@@ -33,7 +33,7 @@ struct ReceiptListView: View {
     .sheet(isPresented: $isShowingSettings) {
       SettingsView(
         sync: model.sync, storeCount: model.stores.count,
-        unsentCount: model.shelf.unsentCount)
+        unsentCount: { model.shelf.unsentCount })
     }
     .alert(
       "The scan wasn't saved",
