@@ -23,6 +23,7 @@ from app.services.packs import CTX as _CTX
 from app.services.packs import basket as _basket
 from app.services.packs import money as _money
 from app.services.packs import pack_canonical_qty as _pack_canonical_qty
+from app.services.run_cache import kept_by, once
 from app.services.units import build_context
 from app.units import CanonicalQty, ConversionContext, ConversionFailure, convert
 from app.units.convert import qualified_measures
@@ -123,6 +124,23 @@ async def qualifying_prices(
     """The prices that qualify for the ingredients, by ingredient: real ones, or
     with ``posted`` the posted (listing) prices alone, under the same scoping. The
     prices of its kinds' products are listed with its own, marked ``of_kind``."""
+    kept = kept_by(db)
+    if kept is None:
+        return await _read_prices(db, ingredient_ids, min_quality, home_base_id, posted)
+    known = kept.setdefault(("prices", min_quality, home_base_id, posted), {})
+    if missing := ingredient_ids - known.keys():
+        found = await _read_prices(db, missing, min_quality, home_base_id, posted)
+        known.update({i: found.get(i, []) for i in missing})
+    return {i: known[i] for i in ingredient_ids if known[i]}
+
+
+async def _read_prices(
+    db: AsyncSession,
+    ingredient_ids: set[uuid.UUID],
+    min_quality: int | None,
+    home_base_id: uuid.UUID | None,
+    posted: bool,
+) -> dict[uuid.UUID, list[QualifyingPrice]]:
     out: dict[uuid.UUID, list[QualifyingPrice]] = {}
     if not ingredient_ids:
         return out
@@ -179,6 +197,52 @@ def choose(
     total = sum((p.norm_unit_price for p in window), Decimal(0))
     mean = _CTX.divide(total, Decimal(len(window))).quantize(_SIX, rounding=ROUND_HALF_EVEN)
     return Chosen(mean, _latest(window))
+
+
+# --- rows every recipe shares -----------------------------------------------------------
+
+
+async def product_of(db: AsyncSession, product_id: uuid.UUID) -> Product | None:
+    return await once(db, ("product", product_id), lambda: db.get(Product, product_id))
+
+
+async def ingredient_row(db: AsyncSession, ingredient_id: uuid.UUID) -> Ingredient | None:
+    """The ingredient with its measures, merged or not."""
+
+    async def read() -> Ingredient | None:
+        rows = await db.execute(
+            select(Ingredient)
+            .options(selectinload(Ingredient.measures))
+            .where(Ingredient.id == ingredient_id)
+        )
+        return rows.scalar_one_or_none()
+
+    return await once(db, ("ingredient", ingredient_id), read)
+
+
+async def load_shared(db: AsyncSession, ingredient_ids: set[uuid.UUID]) -> None:
+    """Read at once what costing lines of these ingredients will ask for one by one:
+    the ingredients, their prices, and the products of those prices. Inside a
+    ``run_cache`` only; what this misses is read when it is asked for."""
+    kept = kept_by(db)
+    if kept is None or not ingredient_ids:
+        return
+    real = await qualifying_prices(db, ingredient_ids, None)
+    posted = await qualifying_prices(db, ingredient_ids, None, posted=True)
+    prices = [p for found in (real, posted) for ps in found.values() for p in ps]
+    products = await db.execute(
+        select(Product).where(Product.id.in_({p.product_id for p in prices}))
+    )
+    for product in products.scalars():
+        kept["product", product.id] = product
+    wanted = ingredient_ids | {p.ingredient_id for p in prices}
+    ingredients = await db.execute(
+        select(Ingredient)
+        .options(selectinload(Ingredient.measures))
+        .where(Ingredient.id.in_(wanted))
+    )
+    for ingredient in ingredients.scalars():
+        kept["ingredient", ingredient.id] = ingredient
 
 
 # --- one line ---------------------------------------------------------------------------
@@ -312,7 +376,7 @@ async def cost_line(
     product_id = (
         offer.product_id if offer else chosen.observation.product_id if chosen else pin_product_id
     )
-    product = await db.get(Product, product_id) if product_id is not None else None
+    product = await product_of(db, product_id) if product_id is not None else None
     out.product_id = product_id
     context = await build_context(db, ingredient, product)
     if context.product is not None and (
@@ -368,12 +432,9 @@ async def _pack_of(
     """The product's pack in the canonical unit, by its own ingredient's density and
     measures as its price was normalized: a kind's can differ from the line's (#525)."""
     if product.ingredient_id != ingredient.id:
-        own = await db.execute(
-            select(Ingredient)
-            .options(selectinload(Ingredient.measures))
-            .where(Ingredient.id == product.ingredient_id)
-        )
-        context = await build_context(db, own.scalar_one(), product)
+        own = await ingredient_row(db, product.ingredient_id)
+        assert own is not None  # noqa: S101  the product's foreign key
+        context = await build_context(db, own, product)
     return _pack_canonical_qty(product, context)
 
 

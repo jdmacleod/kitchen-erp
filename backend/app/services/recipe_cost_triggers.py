@@ -69,6 +69,7 @@ from app.services import (
     recipe_costing,
 )
 from app.services.recipe_cost_sources import RecipeGraph
+from app.services.run_cache import run_cache
 
 log = get_logger(__name__)
 
@@ -138,6 +139,26 @@ async def _recompute(
         for members in graph.cycles():
             if ids.intersection(members):
                 log.warning("recipe_cycle members=%s", [str(m) for m in sorted(members, key=str)])
+    with run_cache(db) as kept:
+        await _recompute_each(db, order, graph, kept, out)
+    if commit:
+        await db.commit()
+    return out
+
+
+async def _recompute_each(
+    db: AsyncSession,
+    order: list[uuid.UUID],
+    graph: RecipeGraph | None,
+    kept: dict,
+    out: RecomputeResult,
+) -> None:
+    try:
+        async with db.begin_nested():
+            await recipe_costing.load_shared_by(db, order)
+    except Exception:  # only the head start is lost: each recipe reads what it needs
+        log.exception("recipe cost shared load failed")
+        kept.clear()
     failed: set[uuid.UUID] = set()
     for recipe_id in order:
         if graph is not None and (stale := graph.edges.get(recipe_id, set()) & failed):
@@ -154,9 +175,7 @@ async def _recompute(
             log.exception("recipe cost recompute failed", extra={"recipe_id": str(recipe_id)})
             out.recipes_failed += 1
             failed.add(recipe_id)
-    if commit:
-        await db.commit()
-    return out
+            kept.clear()  # the rollback may have expired rows it holds
 
 
 async def _find(db: AsyncSession, what: str, finder) -> set[uuid.UUID]:
