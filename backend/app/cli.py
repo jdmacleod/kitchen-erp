@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import os
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -23,7 +22,7 @@ from app.cli_receipts import receipts_cli
 from app.cli_recipes import recipes_cli
 from app.cli_travel import travel_legs_cli
 from app.cli_updates import updates_cli
-from app.core.config import DEV_VERSION, UNKNOWN_COMMIT
+from app.core.build_identity import version_line
 from app.core.logging import configure_logging
 
 cli = typer.Typer(help="Kitchen ERP administration.", no_args_is_help=True)
@@ -44,24 +43,10 @@ cli.add_typer(updates_cli, name="product-updates")  # app/cli_updates.py
 _BACKEND_ROOT = Path(__file__).resolve().parent.parent
 
 
-def _version_line() -> str:
-    """The build identity, read straight from the environment.
-
-    Deliberately not through `Settings`: `database_url` and `migration_database_url`
-    are declared without defaults, so constructing settings raises `ValidationError`
-    when they are unset. A version check that needs a configured database is not a
-    version check — the first thing an operator runs on a container that will not
-    start is `kerp --version`.
-    """
-    version = os.environ.get("BUILD_VERSION", DEV_VERSION)
-    commit = os.environ.get("BUILD_COMMIT", UNKNOWN_COMMIT)
-    return f"kitchen-erp {version} ({commit})"
-
-
 def _show_version(value: bool) -> None:
     if not value:
         return
-    typer.echo(_version_line())
+    typer.echo(version_line())
     raise typer.Exit()
 
 

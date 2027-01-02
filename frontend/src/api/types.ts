@@ -46,6 +46,7 @@ export interface Health {
   version?: string;
   commit?: string;
   is_dev?: boolean;
+  built_at?: string;
   // The navigation sections whose migrations the database has applied (S4, D11),
   // on the authenticated branch only. They add to the Phase 1–2 defaults.
   features?: string[];

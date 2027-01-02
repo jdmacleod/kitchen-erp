@@ -1,5 +1,6 @@
 import { useHealth } from "../api/queries";
 import type { Health } from "../api/types";
+import { formatDateTime } from "../lib/format";
 
 /**
  * The status dot's colour per state, measured rather than chosen (issue #21).
@@ -37,6 +38,8 @@ export interface BuildIdentity {
   /** The friendly label, when it says something the sha does not. */
   secondary: string | null;
   isDev: boolean;
+  /** False when the image was built without a commit, so `primary` is words, not a sha. */
+  commitKnown: boolean;
   /** The whole identity, matching what `kerp --version` prints. */
   title: string;
 }
@@ -57,11 +60,22 @@ export function buildIdentity(health: Health): BuildIdentity | null {
   const version = typeof health.version === "string" ? health.version : null;
   const commit = typeof health.commit === "string" ? health.commit : null;
   if (!version || !commit) return null;
+  if (commit === "unknown") {
+    // Nothing recorded a commit; the build time still tells two builds apart.
+    return {
+      primary: "Commit not recorded",
+      secondary: health.built_at ? `built ${formatDateTime(health.built_at)}` : null,
+      isDev: health.is_dev === true,
+      commitKnown: false,
+      title: `kitchen-erp ${version} (${commit})`,
+    };
+  }
   const versionRestatesTheSha = version.startsWith(commit);
   return {
     primary: versionRestatesTheSha ? version : commit,
     secondary: versionRestatesTheSha ? null : version,
     isDev: health.is_dev === true,
+    commitKnown: true,
     title: `kitchen-erp ${version} (${commit})`,
   };
 }
@@ -100,7 +114,7 @@ export function HealthStatus() {
               dev
             </span>
           )}
-          <span className="font-mono">{build.primary}</span>
+          <span className={build.commitKnown ? "font-mono" : undefined}>{build.primary}</span>
           {build.secondary && <span> · {build.secondary}</span>}
         </p>
       )}
