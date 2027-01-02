@@ -84,6 +84,32 @@ async def test_a_missing_file_the_database_refers_to_fails_the_backup(
     assert not (files / "out" / "manifest.json").exists()
 
 
+async def test_a_discarded_upload_needs_no_file(
+    files: Path, admin_client, owner_conn: asyncpg.Connection
+):
+    """Discarding deletes the file and keeps the row (#652). Any other still needs its own."""
+    user = await owner_conn.fetchval("SELECT id FROM app_user LIMIT 1")
+    for name in ("thrown-away.png", "kept.png"):
+        await owner_conn.execute(_insert_receipt(user, name))
+    for name, status in (("thrown-away.png", "discarded"), ("kept.png", "done")):
+        await owner_conn.execute(
+            "INSERT INTO ingest_job (id, receipt_document_id, status, stage) "
+            "SELECT gen_random_uuid(), id, $2, 'captured' FROM receipt_document "
+            "WHERE image_path = $1",
+            name,
+            status,
+        )
+
+    async with get_sessionmaker()() as db:
+        with pytest.raises(VerifyFailed, match=r"1 file\(s\) .* missing: kept\.png"):
+            await backup(db, files / "out")
+        (files / "receipts" / "kept.png").write_bytes(b"one")
+        manifest = await backup(db, files / "out")
+
+    assert manifest["counts"]["receipt_document"] == 2
+    backup_service.verify_backup(files / "out")
+
+
 async def test_a_file_tidied_away_during_the_copy(files: Path, admin_client, monkeypatch):
     """The photo jobs delete an old file once its new path is committed. One that no
     row refers to is skipped; one the snapshot refers to fails the backup."""

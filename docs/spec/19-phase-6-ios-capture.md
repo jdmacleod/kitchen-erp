@@ -107,7 +107,11 @@ The code holds one line of JSON, version 1:
 `POST /api/v1/capture/phones` makes the token and returns the code as rows of
 squares. It keeps no replay of its answer, which would store the token in the
 clear. The address is filled in from the browser and can be changed, because the
-computer may reach the server by a name the phone can't.
+computer may reach the server by a name the phone can't. A page opened at
+`localhost` offers the address `make up` found instead (`SERVER_ADDRESS` overrides
+it; System shows it), and an address that means the phone itself is refused. The
+page then waits for the phone's first request and says it is connected; until then
+it lists what to check (#643).
 
 **Proving the server.** Home addresses such as `192.168.1.20` exist on other
 networks too, and a phone must not hand its token to a stranger's device.

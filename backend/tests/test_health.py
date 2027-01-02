@@ -68,6 +68,7 @@ async def test_health_public_hides_the_build_identity(client: httpx.AsyncClient)
     assert "version" not in body
     assert "commit" not in body
     assert "is_dev" not in body
+    assert "server_address" not in body
 
 
 async def test_health_reports_the_build_identity_when_authenticated(
@@ -450,3 +451,12 @@ async def test_two_missed_nights_in_a_row_degrade(
     backup = (await admin_client.get("/api/v1/health")).json()["checks"]["backup"]
     assert backup["status"] == "degraded"
     assert "no backup for 9 days" in backup["summary"]
+
+
+@pytest.mark.parametrize("address", ["http://192.168.1.20:8080", ""])
+async def test_health_says_how_a_phone_reaches_the_server(
+    admin_client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch, address: str
+):
+    monkeypatch.setattr(get_settings(), "server_address", address)
+    body = (await admin_client.get("/api/v1/health")).json()
+    assert body.get("server_address") == (address or None)
