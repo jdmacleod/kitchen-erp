@@ -52,6 +52,7 @@ final class ShelfModel {
   var isIntroducing = false
   /// Opens the scanner, as its button does.
   var wantsScan = false
+  private(set) var cameraGrant = Grant.notAsked
   private(set) var locationGrant = Grant.notAsked
   private(set) var badgeGrant = Grant.unknown
   private var hasDeclinedCount = false
@@ -173,7 +174,8 @@ final class ShelfModel {
   }
 
   /// They can be changed in the Settings app at any time.
-  private func checkGrants() async {
+  func checkGrants() async {
+    cameraGrant = .camera
     locationGrant = location.grant
     badgeGrant = await Badge.permission()
   }
@@ -184,7 +186,7 @@ final class ShelfModel {
     guard sync.trouble == .unreachable,
       sync.absence == .noAnswer || sync.absence == .nameNotFound
     else { return nil }
-    return shelf.overdue(lastReached: sync.storesUpdatedAt, at: .now)
+    return shelf.overdue(lastReached: sync.reachedAt, at: .now)
   }
 
   // MARK: Coming and going

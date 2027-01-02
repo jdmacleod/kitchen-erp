@@ -42,7 +42,11 @@ Nobody keeps a stock list by hand.
 | **6I Capture more** | Products; then recipe links and pages | 6C | — |
 | **6J Decide together** | A shortlist that people say yes or no to | 6G | More than one person uses the app |
 
-The table is in building order. 6E, 6H, 6F, 5A and 6G are the medium term, 6I and 6J
+**Order (2027-01-01, `22`).** Dinner comes first, so 5A is proposed ahead of 6E, for the web
+page in 5B. It brings the `staple` flag described under 6E with it. The phone slices keep
+their order.
+
+Apart from that, the table is in building order. 6E, 6H, 6F, 5A and 6G are the medium term, 6I and 6J
 the longer term. 6E comes first because the later slices need the copy, and because it
 answers the shrimp question by itself, before any guessing. 6H follows it because the
 household's list goes unused mostly for want of working in the shop (Q7). Each slice

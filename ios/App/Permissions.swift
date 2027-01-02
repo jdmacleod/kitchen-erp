@@ -34,7 +34,7 @@ struct PermissionsSection: View {
 
   var body: some View {
     Section {
-      row("Camera", "To scan receipts and your server's code", .camera)
+      row("Camera", "To scan receipts and your server's code", model.cameraGrant)
       row("Local network", "To reach your server at home", model.sync.localNetwork)
       row(
         "Location",
@@ -56,6 +56,7 @@ struct PermissionsSection: View {
     } footer: {
       Text("iOS asks about each one when you first need it.").foregroundStyle(.caption)
     }
+    .task { await model.checkGrants() }
   }
 
   private func row(

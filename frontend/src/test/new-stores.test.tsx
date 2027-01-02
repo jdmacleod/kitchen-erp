@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { StoreProposal } from "../api/storeProposals";
 import { adminUser, errorResponse, jsonResponse, mockApi, renderApp } from "./helpers";
+import { instances } from "./maplibre-stub";
 
 vi.mock("maplibre-gl", () => import("./maplibre-stub"));
 
@@ -179,5 +180,33 @@ describe("new stores", () => {
     open([{ ...quill, fields: { name: { value: markup, source: "receipt" } } }]);
     expect(await screen.findByRole("heading", { name: markup })).toBeInTheDocument();
     expect(document.querySelector('img[src="x"]')).toBeNull();
+  });
+});
+
+describe("checking a new store", () => {
+  it("moves the map to a pin that was typed", async () => {
+    open([{ ...quill, pin: null }]);
+    await screen.findByLabelText("Coordinates");
+    await waitFor(() => expect(instances.length).toBeGreaterThan(0));
+    const user = userEvent.setup();
+    await user.click(screen.getByLabelText("Coordinates"));
+    await user.paste("33.512, -120.487");
+    await waitFor(() => expect(instances.at(-1)?.jumps.at(-1)?.center).toEqual([-120.487, 33.512]));
+  });
+
+  it("keeps what was typed while another store is looked at", async () => {
+    open([quill, second]);
+    const user = userEvent.setup();
+    const name = await screen.findByLabelText("Store name");
+    await user.clear(name);
+    await user.type(name, "Quillfish");
+    const coordinates = screen.getByLabelText("Coordinates");
+    await user.clear(coordinates);
+    await user.type(coordinates, "33.6, -120.5");
+    await user.click(screen.getByRole("button", { name: "Review" }));
+    await waitFor(() => expect(screen.getByLabelText("Store name")).toHaveValue("Gullwing Books"));
+    await user.click(screen.getByRole("button", { name: "Review" }));
+    await waitFor(() => expect(screen.getByLabelText("Store name")).toHaveValue("Quillfish"));
+    expect(screen.getByLabelText("Coordinates")).toHaveValue("33.6, -120.5");
   });
 });

@@ -17,7 +17,8 @@ struct CheckView: View {
           CheckRow(title: step.title, outcome: check.outcome(of: step))
         }
       } footer: {
-        Text("No receipts are sent while checking.").foregroundStyle(.caption)
+        Text("The check itself sends no receipts. Syncing may still send them.").foregroundStyle(
+          .caption)
       }
       if check.isFinished {
         Section {

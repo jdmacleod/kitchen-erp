@@ -16,6 +16,7 @@ const ZERO_ROW_FLAGS = [
   "continuation_row",
   "points_not_money",
   "rate_note",
+  "savings_summary",
   "deposit_rate_row",
   "deposit_total",
   "department_heading",
@@ -129,16 +130,39 @@ export function checks(purchase: Purchase): Check[] {
     });
   }
   if (printed.item_count !== null && printed.item_count !== undefined) {
-    const read = purchasedItems(purchase).length;
+    const items = purchasedItems(purchase);
+    const read = printed.item_count === items.length ? String(items.length) : pieces(items);
     out.push({
       key: "items",
       label: "Items",
       printed: String(printed.item_count),
-      read: String(read),
-      ok: printed.item_count === read,
+      read,
+      ok: cmp(String(printed.item_count), read) === 0,
     });
   }
   return out;
+}
+
+/**
+ * How many things were bought, as a till counts them: two of one item on one line
+ * are two, and a weight is one. A till that counts lines instead gives that number.
+ */
+function pieces(items: PurchaseLine[]): string {
+  return items.reduce((n, l) => {
+    const counted =
+      l.unit === "each" &&
+      l.qty !== null &&
+      isDecimal(l.qty) &&
+      cmp(l.qty, "0") > 0 &&
+      cmp(l.qty, roundTo(l.qty, 0)) === 0;
+    return add(n, counted ? roundTo(l.qty ?? "1", 0) : "1");
+  }, "0");
+}
+
+/** The lines come to the total the receipt prints, which was read and not stood in for. */
+export function linesMatch(purchase: Purchase): boolean {
+  const { gap } = breakdown(purchase);
+  return gap !== null && near(gap, "0") && !purchase.flags.includes("total_missing");
 }
 
 /** Whether the printed total is what was paid, so the lines are what is off. */
@@ -298,7 +322,9 @@ export function commitGapWords(
     off === null
       ? ""
       : `The lines are ${formatMoney(off.replace("-", ""))} ${off.startsWith("-") ? "short of" : "over"} the receipt's total.`;
-  if (unread) return `${words} Part of the receipt was not read, so some lines are missing.`.trim();
+  // Lines that come to the total have nothing missing, whatever row was passed over (issue 676).
+  if (unread && !linesMatch(purchase))
+    return `${words} Part of the receipt was not read, so some lines are missing.`.trim();
   return words || null;
 }
 

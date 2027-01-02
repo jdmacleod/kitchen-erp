@@ -54,7 +54,7 @@ describe("why the lines are off (2S, U1–U3)", () => {
     const printed = within(await panel()).getByRole("list", {
       name: "What the receipt prints about itself",
     });
-    expect(printed).toHaveTextContent("The receipt counts 2 items; 1 line is an item.");
+    expect(printed).toHaveTextContent("The receipt counts 2 items; the lines have 1.");
   });
 
   it("counts every saving as already in the price in one click", async () => {

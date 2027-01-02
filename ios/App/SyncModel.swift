@@ -38,11 +38,12 @@ final class SyncModel {
   private(set) var absence: Absence?
   /// The receipt being sent now.
   private(set) var sending: UUID?
-  /// Every good round fetches the store list, so this is also when the server was last
-  /// reached.
+  /// When the store list last came. Settings shows it.
   private(set) var storesUpdatedAt: Date?
   /// Whether the server has answered since the app opened.
   private var hasAnswered = false
+  /// When the server last proved itself, even if the connection dropped right after.
+  private(set) var reachedAt: Date?
 
   /// iOS doesn't say, so this is what connecting has shown.
   var localNetwork: Grant {
@@ -83,6 +84,9 @@ final class SyncModel {
     }
     files = Files(receipts: receipts, stores: stores, usesVault: usesVault)
     storesUpdatedAt = stores.updatedAt
+    // A phone from before this was kept has only the list to go by.
+    let kept = usesVault ? UserDefaults.standard.object(forKey: Self.reached) as? Date : nil
+    reachedAt = [kept, stores.updatedAt].compactMap(\.self).max()
   }
 
   /// Takes a scanned code. iOS asks about the local network the first time, so it is
@@ -124,7 +128,7 @@ final class SyncModel {
         }
         stopJoining()
         connection = found
-        hasAnswered = true
+        noteAnswer()
         clearTrouble()
         await sync()
       } catch {
@@ -143,7 +147,9 @@ final class SyncModel {
   private func prove(_ new: Connection) async throws(Joining.Problem) -> Connection {
     // Also waits while iOS asks about the local network.
     let absence = await Self.absence(of: new)
-    if absence == .notAllowed || absence == .noWiFi { throw .absent(absence ?? .noAnswer) }
+    if let absence, absence == .notAllowed || absence == .noWiFi, new.isOnlyOnLocalNetwork {
+      throw .absent(absence)
+    }
     do {
       let found = try await Server.find(new)
       return found.learning(from: try await Server(found).stores())
@@ -188,6 +194,14 @@ final class SyncModel {
     if let absence = await Self.absence(of: new) { throw .absent(absence) }
     do { try await Server(new).prove() } catch { throw .server(error) }
     return new
+  }
+
+  private static let reached = "serverReachedAt"
+
+  private func noteAnswer() {
+    hasAnswered = true
+    reachedAt = .now
+    if files?.usesVault == true { UserDefaults.standard.set(reachedAt, forKey: Self.reached) }
   }
 
   private func remember(_ found: Connection) {
@@ -262,16 +276,18 @@ final class SyncModel {
     repeat {
       wantsAnother = false
       // As it is now, with any address the last round learned.
+      let asked = self.connection ?? connection
       let round = Sync(
-        self.connection ?? connection, receipts: files.receipts, storeList: files.stores)
+        asked, receipts: files.receipts, storeList: files.stores)
       let report = await round.run(
         claim: { [weak self] id in await self?.claim(id, for: connection) ?? false },
         progress: { [weak self] in await self?.step() })
       // Disconnected meanwhile: what this round met no longer matters.
-      guard self.connection?.tokenID == connection.tokenID, !Task.isCancelled else { break }
+      guard let kept = self.connection, kept.tokenID == connection.tokenID, !Task.isCancelled
+      else { break }
       if let found = report.connection {
-        hasAnswered = true
-        remember(found)
+        noteAnswer()
+        remember(kept.after(found, from: asked))
       }
       trouble = report.trouble
       absence = await whyAbsent(connection)

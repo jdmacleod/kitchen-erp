@@ -54,14 +54,9 @@ public struct ConnectionCheck: Equatable, Sendable {
     progress: @Sendable (ConnectionCheck) async -> Void = { _ in }
   ) async -> ConnectionCheck {
     var check = ConnectionCheck()
-    let absences = await withTaskGroup(of: (Int, Absence?).self) { group in
-      for (place, address) in connection.addresses.enumerated() {
-        group.addTask { (place, await reach(address)) }
-      }
-      return await group.reduce(into: [Int: Absence?]()) { $0[$1.0] = .some($1.1) }
-    }
+    let absences = await probe(connection.addresses, reach)
     for (place, address) in connection.addresses.enumerated() {
-      let found = (absences[place] ?? nil)?.code ?? "answered"
+      let found = absences[place].map { $0?.code ?? "answered" } ?? "not waited for"
       check.notes.append("address \(place + 1) (\(kind(of: address))): \(found)")
     }
     if let absence = worst(of: Array(absences.values)) {
@@ -102,6 +97,34 @@ public struct ConnectionCheck: Equatable, Sendable {
     }
     check.notes += await log.lines
     return check
+  }
+
+  /// What keeps each address from answering, by place. Once one answers, the others get
+  /// only a moment more, for the report: an old address mustn't hold up the check.
+  private static func probe(
+    _ addresses: [URL], _ reach: @escaping @Sendable (URL) async -> Absence?
+  ) async -> [Int: Absence?] {
+    await withTaskGroup(of: (place: Int, absence: Absence?)?.self) { group in
+      for (place, address) in addresses.enumerated() {
+        group.addTask { (place, await reach(address)) }
+      }
+      var found: [Int: Absence?] = [:]
+      var hasAnswer = false
+      for await result in group {
+        guard let result else { break }  // the moment is over
+        found[result.place] = .some(result.absence)
+        if found.count == addresses.count { break }
+        if result.absence == nil, !hasAnswer {
+          hasAnswer = true
+          group.addTask {
+            try? await Task.sleep(for: .milliseconds(500))
+            return nil
+          }
+        }
+      }
+      group.cancelAll()
+      return found
+    }
   }
 
   private mutating func fail(_ trouble: ServerTrouble) {
