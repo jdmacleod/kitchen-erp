@@ -23,6 +23,7 @@ from __future__ import annotations
 import json
 import re
 import shutil
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -143,29 +144,36 @@ def dir_bytes(path: Path) -> int:
     return sum(p.stat().st_size for p in path.rglob("*") if p.is_file())
 
 
-def monthly_slots(root: Path, months: int, night: str) -> frozenset[str]:
+def monthly_slots(
+    root: Path, months: int, night: str, intact: Callable[[Path], bool]
+) -> frozenset[str]:
     """The newest good slot of each of the ``months`` calendar months before the
     month of ``night``, the slot being filled.
 
     Slots are named for local dates, so the months are the household's. A month
     with no good backup is skipped, and no older month takes its place.
+
+    A manifest alone does not say a backup was checked: a run can die between the
+    two. So while a month still has several, the newest that is ``intact`` is the
+    one to keep. The last one left is never checked again, nor given up.
     """
     year, month = int(night[:4]), int(night[5:7])
     good = good_slots(root)
     found = set()
     for _ in range(months):
         year, month = (year - 1, 12) if month == 1 else (year, month - 1)
-        newest = next((p.name for p in good if p.name.startswith(f"{year:04d}-{month:02d}-")), None)
-        if newest is not None:
-            found.add(newest)
+        slots = [p for p in good if p.name.startswith(f"{year:04d}-{month:02d}-")]
+        if slots:
+            best = slots[0] if len(slots) == 1 else next(filter(intact, slots), slots[0])
+            found.add(best.name)
     return frozenset(found)
 
 
-def held(root: Path, keep: int, monthly: frozenset[str]) -> dict[str, Any]:
-    """What the target holds: nightly and monthly backups, and the oldest's night.
+def held(root: Path, keep: int, months: int) -> dict[str, Any]:
+    """What the target holds after a prune: nightly and monthly backups, and the oldest's night.
     A month's backup that is still among the nightly ones counts as nightly."""
     names = [p.name for p in good_slots(root)]
-    by_month = sum(name in monthly for name in names[max(keep, 1) :])
+    by_month = min(max(len(names) - max(keep, 1), 0), max(months, 0))
     return {
         "nightly": len(names) - by_month,
         "monthly": by_month,

@@ -226,6 +226,24 @@ async def test_a_pass_keeps_one_a_month_and_records_what_is_held(
     assert counts["held"] == {"nightly": 1, "monthly": 2, "oldest": ends[1]}
 
 
+async def test_a_half_written_backup_is_not_kept_for_the_month(
+    target: Path, owner_conn: asyncpg.Connection, monkeypatch
+):
+    """A run that dies while writing its manifest leaves one that does not parse."""
+    monkeypatch.setattr(get_settings(), "backup_keep", 1)
+    monkeypatch.setattr(get_settings(), "backup_keep_monthly", 1)
+    assert await run_once(root=target) is True
+    last = date.fromisoformat(_today(target).name).replace(day=1) - timedelta(days=1)
+    good, torn = target / (last - timedelta(days=1)).isoformat(), target / last.isoformat()
+    _today(target).rename(good)
+    torn.mkdir()
+    (torn / "manifest.json").write_text('{"format": "kitch')
+
+    await run_pass(root=target)
+
+    assert [p.name for p in sched.good_slots(target)] == [_today(target).name, good.name]
+
+
 async def test_a_full_drive_keeps_its_monthly_backups(
     target: Path, owner_conn: asyncpg.Connection, monkeypatch
 ):

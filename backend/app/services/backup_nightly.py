@@ -148,12 +148,22 @@ async def _recorded_ok(db: AsyncSession, slot: str) -> bool:
     return found.first() is not None
 
 
-def _with_held(counts: dict[str, Any] | None, root: Path, slot: str) -> dict[str, Any]:
+def _intact(slot: Path) -> bool:
+    """Whether a backup already on the target still matches its manifest."""
+    try:
+        verify_backup(slot)
+    except (VerifyFailed, KeyError, TypeError, OSError) as exc:
+        log.warning("not kept as a month's backup", extra={"slot": slot.name, "why": str(exc)})
+        return False
+    return True
+
+
+def _with_held(counts: dict[str, Any] | None, root: Path) -> dict[str, Any]:
     """A good run's counts plus what the target holds after it. The API cannot see
     the target, so the row is where Settings > System reads this."""
     settings = get_settings()
-    monthly = sched.monthly_slots(root, settings.backup_keep_monthly, slot)
-    return {**(counts or {}), "held": sched.held(root, settings.backup_keep, monthly)}
+    held = sched.held(root, settings.backup_keep, settings.backup_keep_monthly)
+    return {**(counts or {}), "held": held}
 
 
 async def _recover(db: AsyncSession, path: Path) -> int | None:
@@ -179,7 +189,7 @@ async def _recover(db: AsyncSession, path: Path) -> int | None:
         status="ok",
         code="ok",
         path=path.name,
-        counts=_with_held(manifest.get("counts"), path.parent, path.name),
+        counts=_with_held(manifest.get("counts"), path.parent),
         size=size,
     )
     return size
@@ -206,7 +216,7 @@ async def run_pipeline(db: AsyncSession, slot: str, *, root: Path = BACKUP_ROOT)
         raise TargetMissing
     # Pre-prune so a drive already holding BACKUP_KEEP backups can take the next
     # one; never below one, so a failure leaves the last good backup in place.
-    monthly = sched.monthly_slots(root, settings.backup_keep_monthly, slot)
+    monthly = sched.monthly_slots(root, settings.backup_keep_monthly, slot, _intact)
     sched.prune(root, max(settings.backup_keep - 1, 1), monthly)
     needed = sched.space_needed(root, await _fallback_estimate(db))
     free = shutil.disk_usage(root).free
@@ -294,7 +304,7 @@ async def run_pass(*, root: Path = BACKUP_ROOT) -> PassResult:
                     status="ok",
                     code="ok",
                     path=slot,
-                    counts=_with_held(manifest.get("counts"), root, slot),
+                    counts=_with_held(manifest.get("counts"), root),
                     size=size,
                 )
                 return PassResult("ok", slot, size=size)

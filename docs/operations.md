@@ -100,7 +100,9 @@ At `BACKUP_AT` in `HOUSEHOLD_TIMEZONE`, in this order:
 **Monthly backups.** Both prunes leave the newest good backup of each of the last
 `BACKUP_KEEP_MONTHLY` calendar months (three by default, in `HOUSEHOLD_TIMEZONE`),
 so a mistake noticed weeks later still has a backup from before it. They are the
-nights' own directories, not second copies. A month with no good backup is
+nights' own directories, not second copies. While a month still has several, each
+run checks the newest against its manifest, and keeps the next one if it does not
+match. A month with no good backup is
 skipped, and no older month is kept in its place. They are never deleted to make
 room: a drive that is too full fails the run with `insufficient_space`. Lowering
 the setting deletes the extra ones on the next run; `0` keeps none.
