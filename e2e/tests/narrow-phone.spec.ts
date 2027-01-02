@@ -101,6 +101,13 @@ test("the phone shell shows the tab bar and every control is a 44px target", asy
     "/catalog/ingredients",
     "/catalog/vendors",
     "/settings/kitchens",
+    // The review queues, whose row links were 15 to 40px high (issue 593). An
+    // empty queue has nothing to measure, so a pass here only means something
+    // when the stack has lines waiting.
+    "/shop/receipts/identify",
+    "/catalog/products/posted-prices",
+    "/catalog/bridges",
+    "/catalog/cleanup",
   ]) {
     await page.goto(path);
     await expect(tabs).toBeVisible();

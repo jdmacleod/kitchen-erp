@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useLocation } from "react-router";
+import { Link } from "react-router";
 import { useUnits } from "../../api/catalog";
 import { errorMessage } from "../../api/client";
 import { useNeedsBridge } from "../../api/pricebook";
+import { useUsdaReview } from "../../api/usdaReview";
 import { useNotice } from "../../components/Notice";
 import {
   Alert,
@@ -11,6 +12,7 @@ import {
   secondaryLinkClass,
   sectionHeading,
 } from "../../components/ui";
+import { useHashScroll } from "../../lib/hashScroll";
 import { usePageTitle } from "../../lib/usePageTitle";
 import { BridgeTable } from "./BridgeTable";
 import { UnconfirmedSection } from "./UnconfirmedSection";
@@ -20,6 +22,8 @@ import { UsdaReviewSection } from "./UsdaReviewSection";
 export function NeedsBridgePage() {
   usePageTitle("Needs a bridge");
   const list = useNeedsBridge();
+  // Read from the cache the section above already fills; no second request.
+  const usda = useUsdaReview();
   const items = list.data ?? [];
   const notice = useNotice();
   // The product whose pack is being set in place (issue 186); one at a time.
@@ -34,15 +38,11 @@ export function NeedsBridgePage() {
   const units = useUnits().data ?? [];
   const counted = (unit: string | null) =>
     units.find((u) => u.code === unit)?.dimension === "count";
-  const location = useLocation();
   const section = useRef<HTMLElement>(null);
 
-  // Home's bridge row links to #products, past the USDA suggestions above.
-  useEffect(() => {
-    if (location.hash === "#products" && list.data) {
-      section.current?.scrollIntoView({ block: "start" });
-    }
-  }, [location.hash, list.data]);
+  // Home's bridge row links to #products, past the USDA suggestions above: wait
+  // for those, or this scroll is undone when they render (see useHashScroll).
+  useHashScroll("#products", section, list.data !== undefined && !usda.isPending);
 
   // On a phone the table scrolls sideways, and "Set the pack" sits at its far
   // right; bring it back to the start so the editor and the product name show.
@@ -120,7 +120,7 @@ export function NeedsBridgePage() {
           </div>
         )}
       </section>
-      <UnconfirmedSection />
+      <UnconfirmedSection above={!usda.isPending && !list.isPending} />
     </>
   );
 }

@@ -72,9 +72,7 @@ describe("a location's circular", () => {
 
     const section = await card();
     expect(
-      await within(section).findByText(
-        "Hosted circular · example_hosted · merchant larkspur, store 0042 · new each Wednesday",
-      ),
+      await within(section).findByText("Hosted circular · new each Wednesday"),
     ).toBeInTheDocument();
     const reads = within(section).getByRole("list", { name: "Last reads" });
     expect(
@@ -187,6 +185,112 @@ describe("a location's circular", () => {
       "aria-checked",
       "false",
     );
+  });
+});
+
+describe("a circular's configuration (2U-4)", () => {
+  it("keeps the configuration off the page, where it can be read over a shoulder", async () => {
+    // store_ref is free-form and holds whatever the household put there, which
+    // on one source was an access token. The card used to print the adapter and
+    // every store id beside the mechanism.
+    mockApi(routes(() => read));
+    renderApp(`/catalog/vendors/${chainVendorId}`);
+
+    const section = await card();
+    await within(section).findByText("Hosted circular · new each Wednesday");
+    expect(section).not.toHaveTextContent("example_hosted");
+    expect(section).not.toHaveTextContent("larkspur");
+    expect(section).not.toHaveTextContent("0042");
+  });
+
+  it("masks a credential in the form, and keeps it when it is not edited", async () => {
+    const withToken: CircularSource = {
+      ...source,
+      store_ref: { merchant: "larkspur", access_token: "invented-not-a-real-token" },
+    };
+    let circular: Circular = { ...read, source: withToken };
+    const calls = mockApi(
+      routes(() => circular, {
+        [`PUT ${circularPath}`]: (call) => {
+          circular = { ...circular, source: { ...withToken, ...(call.body as object) } };
+          return jsonResponse(200, circular);
+        },
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp(`/catalog/vendors/${chainVendorId}`);
+
+    const section = await card();
+    await user.click(await within(section).findByRole("button", { name: "Edit circular" }));
+
+    // The key still names it, so the household can see a token is set; the value
+    // is not in the document at all.
+    const ids = within(section).getByLabelText("Store ids");
+    expect(ids).toHaveValue("merchant: larkspur\naccess_token: ••••••••");
+    expect(section).not.toHaveTextContent("invented-not-a-real-token");
+
+    // Saving without touching it must not write the bullets over the token.
+    await user.click(within(section).getByRole("button", { name: "Save circular" }));
+    await waitFor(() => expect(calls.find((c) => c.method === "PUT")).toBeDefined());
+    expect(
+      (calls.find((c) => c.method === "PUT")?.body as { store_ref: Record<string, string> })
+        .store_ref,
+    ).toEqual({ merchant: "larkspur", access_token: "invented-not-a-real-token" });
+  });
+});
+
+describe("a circular's credentials (#593)", () => {
+  it("masks a credential whose key uses an underscore or camel case", async () => {
+    // `\bkey\b` matched neither api_key — an underscore is a word character, so
+    // there is no boundary — nor apiKey, and both were printed in clear.
+    const withKeys: CircularSource = {
+      ...source,
+      store_ref: {
+        merchant: "larkspur",
+        api_key: "invented-snake-value",
+        apiKey: "invented-camel-value",
+      },
+    };
+    mockApi(routes(() => ({ ...read, source: withKeys })));
+    const user = userEvent.setup();
+    renderApp(`/catalog/vendors/${chainVendorId}`);
+
+    const section = await card();
+    await user.click(await within(section).findByRole("button", { name: "Edit circular" }));
+
+    expect(within(section).getByLabelText("Store ids")).toHaveValue(
+      "merchant: larkspur\napi_key: ••••••••\napiKey: ••••••••",
+    );
+    expect(section).not.toHaveTextContent("invented-snake-value");
+    expect(section).not.toHaveTextContent("invented-camel-value");
+  });
+
+  it("refuses a renamed credential instead of saving the mask over it", async () => {
+    // Renaming a masked entry left the mask unresolvable, and the save replaced
+    // the credential with bullets: the reader then authenticates with them.
+    const withToken: CircularSource = {
+      ...source,
+      store_ref: { access_token: "invented-not-a-real-token" },
+    };
+    const calls = mockApi(
+      routes(() => ({ ...read, source: withToken }), {
+        [`PUT ${circularPath}`]: () => jsonResponse(200, read),
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp(`/catalog/vendors/${chainVendorId}`);
+
+    const section = await card();
+    await user.click(await within(section).findByRole("button", { name: "Edit circular" }));
+    const ids = within(section).getByLabelText("Store ids");
+    await user.clear(ids);
+    await user.type(ids, "auth_token: ••••••••");
+    await user.click(within(section).getByRole("button", { name: "Save circular" }));
+
+    expect(within(section).getByRole("alert")).toHaveTextContent(
+      "Type the value for auth_token again",
+    );
+    expect(calls.find((c) => c.method === "PUT")).toBeUndefined();
   });
 });
 

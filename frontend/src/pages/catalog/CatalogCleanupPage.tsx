@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation } from "react-router";
 import {
   useApplyCleanup,
@@ -211,6 +211,29 @@ function Group({
   const guesses = rows.some(isGuess);
   const { apply, accept, failed, confirming, setConfirming } = useAccept(rows, chosen);
   const busy = apply.isPending || skip.isPending;
+  // Which row to focus once the change has applied. A ref, not state: nothing
+  // renders from it, and clearing it in the effect below would be a setState in
+  // an effect, which cascades renders.
+  const focusNext = useRef<string | null>(null);
+
+  // After an accepted row leaves, focus the next row's Accept, so a queue can be
+  // worked through without reaching for the mouse (as Resolve recipe names does).
+  // Gated on `busy`: every Accept is disabled while a change is applying, and
+  // focusing a disabled button does nothing, which is how focus was lost before.
+  useEffect(() => {
+    if (focusNext.current === null || busy) return;
+    document.getElementById(`accept-${focusNext.current}`)?.focus();
+    focusNext.current = null;
+  }, [busy, rows]);
+
+  /** The row that will be under the caret once `key` has gone. */
+  const afterAccepting = (key: string): string | null => {
+    const at = visible.findIndex((s) => s.key === key);
+    if (at < 0) return null;
+    if (at + 1 < visible.length) return visible[at + 1].key;
+    if (at > 0) return visible[at - 1].key;
+    return null;
+  };
   const headingId = `cleanup-${kind}`;
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-2">
@@ -250,18 +273,24 @@ function Group({
               }
               error={failed?.key === s.key ? failed.message : null}
               onChoose={(value) => setChosen({ ...chosen, [s.key]: value })}
-              onAccept={() =>
-                s.kind === "unit_mismatch" && s.confidence === "guess"
-                  ? setConfirming(confirming === s.key ? null : s.key)
-                  : accept([s.key])
-              }
+              onAccept={() => {
+                if (s.kind === "unit_mismatch" && s.confidence === "guess") {
+                  setConfirming(confirming === s.key ? null : s.key);
+                  return;
+                }
+                focusNext.current = afterAccepting(s.key);
+                accept([s.key]);
+              }}
               confirm={
                 confirming === s.key ? (
                   <UnitSwitchConfirm
                     suggestion={s}
                     pending={apply.isPending}
                     error={failed?.key === s.key ? failed.message : null}
-                    onConfirm={() => accept([s.key])}
+                    onConfirm={() => {
+                      focusNext.current = afterAccepting(s.key);
+                      accept([s.key]);
+                    }}
                     onCancel={() => {
                       setConfirming(null);
                       document.getElementById(`accept-${s.key}`)?.focus();
@@ -370,7 +399,13 @@ function Proposal({
   return (
     <div className="min-w-0">
       <p className="flex flex-wrap items-center gap-2">
-        <Link to={subjectRoute(s)} className={`font-medium underline ${focusRing}`}>
+        {/* 44px below lg (08): measured at 24px high, and it is the link people
+            reach for on a phone. A flex item on its own line, so a taller box
+            changes no sentence; desktop keeps the text height. */}
+        <Link
+          to={subjectRoute(s)}
+          className={`inline-flex min-h-11 items-center font-medium underline lg:min-h-0 ${focusRing}`}
+        >
           {s.subject}
         </Link>
         {guess ? <Badge tone="warn">Check this</Badge> : null}
