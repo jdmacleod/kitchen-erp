@@ -497,7 +497,7 @@ function Review({ proposal }: { proposal: Proposal }) {
 
           <SizePicker
             proposal={proposal}
-            readOnly={readOnly}
+            readOnly={readOnly || accept.isPending}
             onOpen={setSizeOpen}
             headingClass={reviewHeading}
           />

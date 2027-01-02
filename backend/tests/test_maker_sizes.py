@@ -12,9 +12,11 @@ from tests import geo_helpers as gh
 from tests import test_page_captures as captures
 from tests.test_maker_pages import API, MAKER, URL, _accept
 from tests.test_page_captures import page
+from tests.test_products_helper import answer, ask, helper, post_answer
 
 no_network = gh.no_network
 media_root = captures.media_root
+__all__ = ["helper"]
 SMALL, LARGE = "0036000291452", "4006381333931"
 
 
@@ -140,6 +142,26 @@ async def test_each_size_is_its_own_product_found_again(admin_client, no_network
     # Only one of the two waiting for this size is left.
     old = (await admin_client.get(f"{API}/product-proposals/{again['id']}")).json()
     assert old["status"] == "superseded"
+
+
+@pytest.mark.parametrize("first", [True, False])
+async def test_a_helpers_answer_never_mixes_sizes(admin_client, helper, no_network, first):
+    """Which size a looked-up page describes can't be told, before choosing or after."""
+    proposal = await _clip(admin_client)
+    asked = await ask(admin_client, proposal["id"])
+    if first:
+        await _choose(admin_client, proposal, f"0{LARGE}")
+    r = await post_answer(helper, answer(asked["id"]))  # says 1.5 kg
+    assert r.json()["outcome"] == "merged", r.text
+    url = f"{API}/product-proposals/{proposal['id']}"
+    fields = (await admin_client.get(url)).json()["fields"]
+    if first:
+        assert fields["pack"]["value"] == {"qty": "24", "unit": "oz"}
+        assert fields["pack"]["alternatives"] == []
+    else:
+        assert "pack" not in fields
+    brands = [fields["brand"]["value"], *(a["value"] for a in fields["brand"]["alternatives"])]
+    assert "Larkfield" in brands  # what holds for every size is kept
 
 
 async def test_a_size_the_page_does_not_list_is_refused(admin_client, no_network):

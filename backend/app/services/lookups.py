@@ -56,6 +56,7 @@ from app.models.geo import Vendor, VendorLocation
 from app.schemas.products_interchange import HelperAnswer, ListingPriceReport, PriceValue
 from app.services import (
     media,
+    page_sizes,
     pricebook,
     product_photos,
     product_updates,
@@ -689,6 +690,7 @@ async def answer(  # noqa: C901, PLR0915
     await _note_refresh(db, request, parsed, now)
 
     proposal = await db.get(ProductProposal, request.proposal_id) if request.proposal_id else None
+    candidates = await page_sizes.unsized(db, proposal, candidates)
     product_id = request.product_id or (proposal.product_id if proposal else None)
     if proposal is not None and proposal.status == "pending":
         locked = await proposals.get_proposal(db, proposal.id, lock=True)

@@ -34,6 +34,18 @@ def listed(capture: ProductCapture | None) -> list[dict[str, Any]]:
     ]
 
 
+async def unsized(
+    db: AsyncSession, proposal: ProductProposal | None, found: list[merging.Candidate]
+) -> list[merging.Candidate]:
+    """A helper's answer, less what belongs to one size when the page lists several: which
+    one it describes can't be told, before a size is chosen or after."""
+    if proposal is None or proposal.capture_id is None:
+        return found
+    if not listed(await db.get(ProductCapture, proposal.capture_id)):
+        return found
+    return [c for c in found if c.field not in sizes.SIZED]
+
+
 async def choose(
     db: AsyncSession, proposal_id: uuid.UUID, key: str, count: int | None
 ) -> ProductProposal:
