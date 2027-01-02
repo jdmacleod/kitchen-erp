@@ -561,18 +561,26 @@ async def _catalog_cleanup(db: AsyncSession) -> list[InboxItem]:
 
 
 async def _posted_prices(db: AsyncSession) -> list[InboxItem]:
-    changes = await posted_price_changes.pending(db)
-    if not changes:
+    # Products, as the page lists them, so the counts agree; a price that only went on
+    # or off sale is no change of price, and is named only when nothing else waits (#712).
+    rows = await posted_price_changes.rows(db)
+    if not rows:
         return []
-    n = len(changes)
+    moved = [r for r in rows if r["price_changed"]]
+    n = len(moved or rows)
+    products = f"{n} {'product' if n == 1 else 'products'}"
     return [
         InboxItem(
             kind="posted_prices",
-            title=f"{n} posted {'price' if n == 1 else 'prices'} changed",
-            detail="Accept the ones to record. Posted prices are not counted in cheapest.",
+            title=f"Posted prices changed on {products}"
+            if moved
+            else f"Sale labels changed on {products}",
+            detail="Accept the ones to record. Posted prices are not counted in cheapest."
+            if moved
+            else "The prices are the same as the ones recorded.",
             action_label="Review",
             action_route="/catalog/products/posted-prices",
-            created_at=changes[0]["created_at"],
+            created_at=min(r["created_at"] for r in moved or rows),
         )
     ]
 

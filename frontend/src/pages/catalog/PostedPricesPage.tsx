@@ -66,10 +66,15 @@ export function PostedPricesPage() {
   // The stores a person chose, by row; the suggested one stands for the rest.
   const [stores, setStores] = useState<Record<string, string | undefined>>({});
   const rows = changes.data?.items ?? [];
-  const ordinary = rows.filter((r) => r.reasons.length === 0);
-  const look = rows.filter((r) => r.reasons.length > 0);
+  // The same price, only on or off sale since: apart from the real changes (issue 712).
+  const label = rows.filter((r) => !r.price_changed);
+  const moved = rows.filter((r) => r.price_changed);
+  const ordinary = moved.filter((r) => r.reasons.length === 0);
+  const look = moved.filter((r) => r.reasons.length > 0);
   const count = ordinary.reduce((n, r) => n + r.changes.length, 0);
   const storeOf = (r: PriceChangeRow) => stores[keyOf(r)] ?? r.vendor_location_id ?? "";
+  const labelReady = label.filter((r) => storeOf(r) !== "");
+  const labelCount = labelReady.reduce((n, r) => n + r.changes.length, 0);
 
   const run = (action: "record" | "reject", chosen: PriceChangeRow[], left: number) =>
     decide.mutate(
@@ -91,8 +96,8 @@ export function PostedPricesPage() {
       },
     );
 
-  const list = (label: string, shown: PriceChangeRow[]) => (
-    <ul aria-label={label} className="flex flex-col gap-3">
+  const list = (name: string, shown: PriceChangeRow[]) => (
+    <ul aria-label={name} className="flex flex-col gap-3">
       {shown.map((r) => (
         <li key={keyOf(r)}>
           <Card>
@@ -143,14 +148,34 @@ export function PostedPricesPage() {
         ) : null}
         {look.length > 0 ? (
           <section className="flex flex-col gap-3">
-            <h2 className={sectionHeading}>Worth a look</h2>
+            <h2 className={sectionHeading}>Worth a look ({look.length})</h2>
             {list("Worth a look", look)}
           </section>
         ) : null}
         {ordinary.length > 0 ? (
           <section className="flex flex-col gap-3">
-            <h2 className={sectionHeading}>Ordinary changes</h2>
+            <h2 className={sectionHeading}>Ordinary changes ({ordinary.length})</h2>
             {list("Ordinary changes", ordinary)}
+          </section>
+        ) : null}
+        {label.length > 0 ? (
+          <section className="flex flex-col gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className={sectionHeading}>Same price, sale changed ({label.length})</h2>
+              {labelCount > 0 ? (
+                <Button
+                  variant="secondary"
+                  disabled={decide.isPending}
+                  onClick={() => run("record", labelReady, look.length)}
+                >
+                  Record {labelCount === 1 ? "this one" : `these ${labelCount}`}
+                </Button>
+              ) : null}
+            </div>
+            <p className={`text-sm ${muted}`}>
+              The store page shows the price already recorded, now on sale or no longer on sale.
+            </p>
+            {list("Same price, sale changed", label)}
           </section>
         ) : null}
       </div>
@@ -184,7 +209,8 @@ function Row({
         <span className={`tabular-nums ${muted}`}>
           {row.was_amount && row.was_qty && row.was_unit && row.was_at ? (
             <>
-              last recorded {moneyForQty(row.was_amount, row.was_qty, row.was_unit)},{" "}
+              last recorded {moneyForQty(row.was_amount, row.was_qty, row.was_unit)}
+              {row.was_promo ? " on sale" : ""},{" "}
               <time dateTime={row.was_at}>{formatDateTime(row.was_at)}</time>
             </>
           ) : (
@@ -201,7 +227,11 @@ function Row({
         {row.changes.map((c) => (
           <li key={c.id} className="tabular-nums">
             {moneyForQty(c.amount, c.qty, c.unit)}{" "}
-            {c.is_promo ? <Badge tone="good">on sale</Badge> : null}{" "}
+            {c.is_promo ? (
+              <Badge tone="good">on sale</Badge>
+            ) : row.was_promo ? (
+              <Badge>not on sale</Badge>
+            ) : null}{" "}
             <span className={muted}>
               seen <time dateTime={c.seen_at}>{formatDateTime(c.seen_at)}</time>
             </span>

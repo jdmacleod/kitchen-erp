@@ -79,23 +79,29 @@ def reasons(
     return out
 
 
+def price_changed(change: dict[str, Any], was: tuple[Decimal, Decimal, str] | None) -> bool:
+    """Whether the price itself moved: an unchanged one differs only in being on sale."""
+    return was is None or (change["amount"], change["qty"], change["unit"]) != was
+
+
 async def rows(db: AsyncSession) -> list[dict[str, Any]]:
     """One row per product and vendor: the last recorded posted price, each change seen
     since, oldest first, and the store they would be recorded at."""
     found = await db.execute(
         text(
             """
-            SELECT c.id, c.amount, c.qty, c.unit, c.is_promo, c.seen_at,
+            SELECT c.id, c.amount, c.qty, c.unit, c.is_promo, c.seen_at, c.created_at,
                    l.canonical_url, p.id AS product_id, p.name AS product_name,
                    p.brand AS product_brand, v.id AS vendor_id, v.name AS vendor_name,
                    was.price AS was_amount, was.qty AS was_qty, was.unit AS was_unit,
-                   was.observed_at AS was_at, store.id AS vendor_location_id
+                   was.is_promo AS was_promo, was.observed_at AS was_at,
+                   store.id AS vendor_location_id
             FROM listing_price_change c
             JOIN vendor_listing l ON l.id = c.listing_id
             JOIN product p ON p.id = l.product_id
             JOIN vendor v ON v.id = l.vendor_id
             LEFT JOIN LATERAL (
-                SELECT o.price, o.qty, o.unit, o.observed_at
+                SELECT o.price, o.qty, o.unit, o.is_promo, o.observed_at
                 FROM price_observation o
                 JOIN vendor_listing ol ON ol.id = o.listing_id
                 WHERE ol.product_id = l.product_id AND ol.vendor_id = l.vendor_id
@@ -119,11 +125,14 @@ async def rows(db: AsyncSession) -> list[dict[str, Any]]:
     for r in found.mappings():
         row = out.setdefault(
             (r["product_id"], r["vendor_id"]),
-            {k: v for k, v in r.items() if k not in _SEEN} | {"changes": [], "reasons": []},
+            {k: v for k, v in r.items() if k not in _SEEN}
+            | {"changes": [], "reasons": [], "price_changed": False},
         )
+        row["created_at"] = min(row["created_at"], r["created_at"])
         row["canonical_url"] = r["canonical_url"]  # the page seen last
         row["changes"].append({k: r[k] for k in _SEEN})
         was = (r["was_amount"], r["was_qty"], r["was_unit"]) if r["was_unit"] else None
+        row["price_changed"] = row["price_changed"] or price_changed(dict(r), was)
         for reason in reasons(dict(r), was, r["vendor_location_id"] is not None):
             if reason not in row["reasons"]:
                 row["reasons"].append(reason)

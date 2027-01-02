@@ -36,6 +36,8 @@ const oats: PriceChangeRow = {
   was_qty: "1",
   was_unit: "each",
   was_at: minutesAgo(9000),
+  was_promo: false,
+  price_changed: true,
   vendor_location_id: harbour,
   changes: [seen("oats-1", "3.0900"), seen("oats-2", "3.1900")],
   reasons: [],
@@ -177,6 +179,48 @@ describe("posted prices", () => {
       await screen.findByRole("button", { name: "Reject Fellside Rolled oats tin" }),
     );
     expect(await screen.findByText("Something went wrong.")).toBeInTheDocument();
+  });
+});
+
+describe("posted prices that only went on or off sale", () => {
+  it("keeps an unchanged price that went on sale apart from the real changes", async () => {
+    const rye: PriceChangeRow = {
+      ...oats,
+      product_id: "0192a1b2-3c4d-7e5f-8a6b-1c2d3e4f9d42",
+      product_name: "Rye flakes",
+      price_changed: false,
+      changes: [{ ...seen("rye-1", "2.8900"), is_promo: true }],
+    };
+    const noStore: PriceChangeRow = {
+      ...rye,
+      product_id: "0192a1b2-3c4d-7e5f-8a6b-1c2d3e4f9d43",
+      product_name: "Spelt flakes",
+      was_promo: true,
+      vendor_location_id: null,
+      changes: [seen("spelt-1", "2.8900")],
+      reasons: ["no_store"],
+    };
+    const calls = open(
+      () => [oats, rye, noStore],
+      () => jsonResponse(200, { decided: 1, skipped: [] }),
+    );
+    const user = userEvent.setup();
+    const list = await screen.findByRole("list", { name: "Same price, sale changed" });
+    expect(screen.getByRole("heading", { name: "Ordinary changes (1)" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Same price, sale changed (2)" }),
+    ).toBeInTheDocument();
+    expect(within(list).getByText("on sale")).toBeInTheDocument();
+    expect(within(list).getByText("not on sale")).toBeInTheDocument();
+    // The main button counts the real changes only.
+    expect(screen.getByRole("button", { name: "Record 2 prices" })).toBeInTheDocument();
+    // The one with no store known waits for a person to choose it.
+    await user.click(screen.getByRole("button", { name: "Record this one" }));
+    await waitFor(() =>
+      expect(sent(calls)).toEqual([
+        { action: "record", changes: [{ id: "rye-1", vendor_location_id: harbour }] },
+      ]),
+    );
   });
 });
 

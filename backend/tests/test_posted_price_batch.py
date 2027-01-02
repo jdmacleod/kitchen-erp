@@ -156,6 +156,32 @@ async def test_one_change_worth_a_look_makes_the_whole_row_so(
     assert {row["vendor_location_id"] for row in found.values()} == {market["id"]}
 
 
+async def test_a_price_that_only_went_on_sale_is_not_counted_as_changed(
+    admin_client, admin, market, owner_conn
+):
+    """Home counts products whose price moved, as the page groups them (#712)."""
+
+    async def home() -> list[str]:
+        items = (await admin_client.get("/api/v1/inbox")).json()["items"]
+        return [i["title"] for i in items if i["kind"] == "posted_prices"]
+
+    _, [same] = await waiting(admin_client, admin, market, "Rye", "2.00", "2.00")
+    await owner_conn.execute(
+        "UPDATE listing_price_change SET is_promo = true WHERE id = $1", uuid.UUID(same)
+    )
+    assert await home() == ["Sale labels changed on 1 product"]
+    # Seen at two prices, one the recorded one: one product, and its price did move.
+    await waiting(admin_client, admin, market, "Oats", "2.00", "2.10", "2.00")
+    await waiting(admin_client, admin, market, "Spelt", None, "3.00")
+    assert await home() == ["Posted prices changed on 2 products"]
+    found = await rows(admin_client)
+    assert {n: (r["price_changed"], r["was_promo"]) for n, r in found.items()} == {
+        "Rye": (False, False),
+        "Oats": (True, False),
+        "Spelt": (True, None),
+    }
+
+
 async def test_what_cannot_be_recorded_is_named_and_the_rest_go_on(
     admin_client, admin, market, owner_conn
 ):

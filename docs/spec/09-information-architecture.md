@@ -56,7 +56,7 @@ Keep the old paths as client-side redirects for at least one release, preserving
 | `/catalog/products`, `/catalog/products/:id` | `/products`, `/products/:id` |
 | `/catalog/products/review/:id` | new in 2L (reached from the inbox; no nav item, PD1) |
 | `/catalog/products/photograph` | new in 2L: Capture's "Photograph a product" (PD12; no nav item) |
-| `/catalog/products/posted-prices` | new in 2N: the "posted prices changed" inbox row's Review (no nav item) |
+| `/catalog/products/posted-prices` | new in 2N: the "Posted prices changed" inbox row's Review (no nav item) |
 | `/catalog/vendors`, `/catalog/vendors/:id` | `/vendors`, `/vendors/:id` |
 | `/catalog/vendors?view=map` | `/map` (T9) |
 | `/catalog/bridges` | `/price-book/needs-bridge` (reached from the inbox; no nav item) |
@@ -157,7 +157,7 @@ Every queue of work the system could not finish on its own feeds one list on Hom
 | Product update | Pending product-update proposals, one aggregate row (2N) | "2 product updates to review" | Review → the oldest |
 | Re-read | Re-read proposals ready with changes, one aggregate row (04, 2S) | "3 re-read receipts to review" | Review → the oldest |
 | Older rules | Drafts read with older line rules that Re-check works on, one aggregate row (04, 2S; issue 382). Committed purchases are left out, and a draft stops counting once re-checked under today's rules | "3 drafts were read with older rules" | Re-check them → `/shop/receipts/recheck` |
-| Posted prices | Refreshed listing prices awaiting a decision, one aggregate row (2N) | "4 posted prices changed" | Review |
+| Posted prices | Refreshed listing prices awaiting a decision, one aggregate row (2N) | "Posted prices changed on 4 products", or "Sale labels changed on 2 products" when no price did (#712) | Review |
 | Flyer offers | Relevant circular offers waiting to be matched to a product, one aggregate row (18, 2U) | "12 flyer offers to match" | Match → `/shop/offers/match` |
 | Flyer source | A circular a person can do something about: its current week failed or isn't allowed after its last attempt, or nothing was published for three weeks. A week not published yet makes no row (#592). One row per source (18, 2U) | "Larkspur Market's circular couldn't be read this week" | Open → its vendor location |
 | Recipe | Distinct normalized recipe names that resolve to no ingredient and are not ignored, one aggregate row like Identify (07, 3C; Phase 3 review, 2026-10-09). The detail names how many recipes they touch | "14 recipe names to resolve" | Resolve → `/cook/recipes/resolve` |
