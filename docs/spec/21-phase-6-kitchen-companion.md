@@ -83,6 +83,7 @@ Each part is its own endpoint with its own `ETag`, answering `304` when unchange
 |---|---|---|
 | `GET /api/v1/phone/recipes` | 6E | Recipes with status `ok`: title, path, tags, servings, time, source, steps, and ingredient lines with the ingredient each resolves to |
 | `GET /api/v1/phone/ingredients` | 6E | Active ingredients: name, spellings, `category_key`, the kind they belong to, and whether they are a staple, `assumed` or `said` |
+| `GET /api/v1/phone/from-shopping` | 6E, if the count passes | For receipts this person sent, dated in the last two days and read: the receipt's id, its date, and the ids of the ingredients recognised on it. No text, price or store |
 | `GET /api/v1/phone/at-home` | 5A | Per kitchen: the guess for each ingredient, its reason and its dates |
 | `GET /api/v1/phone/list` | 6H | Each kitchen's open list |
 | `GET /api/v1/phone/prices` | 6H | Per product and per ingredient: usual price, best recent price, with unit, store and date; barcodes |
@@ -160,8 +161,8 @@ Choosing one lists the recipes that use it, fewest things to buy first.
 **Staples** are ingredients a household always has: salt, oil, flour. The server assumes
 them, and nobody confirms a list: an ingredient is assumed to be a staple when at least
 one recipe in twelve uses it, at least five do, and it keeps for months (`shelf_stable` or
-`shelf_months`, `15`). Onions and eggs are in many recipes and are still bought, so they
-are never assumed. Setting the 17 most common names aside took the median recipe from 10
+`shelf_months`, `15`). Produce, meat, seafood and dairy are never assumed, however long
+they keep: onions and eggs are in many recipes and are still bought. Setting the 17 most common names aside took the median recipe from 10
 ingredients to 6; the last condition will leave somewhat more.
 
 An assumed staple reads "probably at home", never as a fact. One tap says "we don't keep
@@ -194,13 +195,19 @@ dinners", with what each still needs.
   does not ask for the other lines to be matched.
 - A recipe counts when it uses at least two things from the receipt that are not staples,
   and needs at most two more.
+- **How it reaches the phone.** `from-shopping` needs only `kitchen:read`, which still
+  opens no receipt. The phone asks at each sync, and when the app is opened at home within
+  two days of sending a receipt, since reading one takes a few minutes. It keeps only the
+  receipts it sent itself, and works out the dinners from its own copy of the recipes, as
+  Shop does.
 - It is shown once, in the app, for shopping no more than two days old. It is not a
   notification, and nothing is shown when there is nothing to offer.
 
 **A count comes first.** `kerp dinners-from-shopping` reads past receipts, changes nothing
 and prints counts only: for how many receipts there would have been a dinner, and how many
 each. It is built only if at least half of the grocery receipts with five or more
-recognised lines give one. The numbers above may be adjusted once.
+recognised lines give one. The numbers above may be adjusted once. If it still falls
+short, this part is dropped, 6E.17 to 6E.19 with it, and 6E is complete without them.
 
 ### Acceptance criteria
 
@@ -220,9 +227,9 @@ recognised lines give one. The numbers above may be adjusted once.
 - **6E.14** A test with every private field filled in finds no price, store, kitchen, server address, file path or kept note in what is shared, as text or as a page.
 - **6E.15** Sharing works in airplane mode, with VoiceOver and with the largest text.
 - **6E.16** Saying an ingredient is or is not a staple offline reaches the server once, holds on every phone, and is not undone when recipes change.
-- **6E.17** Dinners from today's shopping uses only recognised lines, commits nothing, and appears before the receipt is reviewed.
-- **6E.18** It is shown once for a receipt, never for shopping more than two days old, and never empty.
-- **6E.19** Every recipe it names uses two or more things bought that day that are not staples, and lists everything else it needs.
+- **6E.17** *(If the count passes.)* Dinners from today's shopping uses only recognised lines, commits nothing, and appears before the receipt is reviewed.
+- **6E.18** *(If the count passes.)* It is shown once for a receipt, never for shopping more than two days old, and never empty.
+- **6E.19** *(If the count passes.)* Every recipe it names uses two or more things bought that day that are not staples, and lists everything else it needs.
 
 ## 6F — At the stove
 
