@@ -22,19 +22,16 @@ final class LocationFinder: NSObject, @MainActor CLLocationManagerDelegate {
     listen()
   }
 
-  func stop() {
-    isLooking = false
-    manager.stopUpdatingLocation()
+  /// The scanner has closed: stops listening, gives the best fix so far and forgets it.
+  func finish() -> Fix? {
+    stop()
+    defer { fix = nil }
+    return fix
   }
 
-  /// The best fix so far, waiting a moment if a good one is still on its way.
-  func result(within seconds: Double = 2) async -> Fix? {
-    let deadline = Date.now.addingTimeInterval(seconds)
-    while isLooking, Date.now < deadline {
-      try? await Task.sleep(for: .milliseconds(100))
-    }
-    stop()
-    return fix
+  private func stop() {
+    isLooking = false
+    manager.stopUpdatingLocation()
   }
 
   private func listen() {
