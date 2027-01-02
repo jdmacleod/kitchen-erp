@@ -643,6 +643,8 @@ A small window, about 420×560, with no app chrome. h1 "Save this product".
 
 **System (everyone).** A "Password" card sits between Status and Sessions: Current password, New password, and New password again. Changing the password keeps this session and signs out every other one. A wrong current password shows an inline error.
 
+A "Receipts that file themselves" card follows Status (`22`, 2Z). It says that it is a trial and that nothing is filed, then "Trial: 12 of 30 in a row", how many receipts were checked and met the bar, why the others missed it, and each one that would have been filed wrongly, linked, with what the person changed. At 30 it says the trial has passed; it offers **Turn on** only once filing is built.
+
 ## Search palette (Search palette)
 
 - **Container:** a centred dialog, 640px wide, over a scrim.

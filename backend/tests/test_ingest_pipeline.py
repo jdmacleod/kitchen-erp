@@ -44,7 +44,7 @@ receipts_dir = ih.receipts_dir
 recorded = ih.recorded
 ocr_registry = ih.ocr_registry
 
-STAGES = ["captured", "ocr", "header", "lines", "resolve"]
+STAGES = ["captured", "ocr", "header", "lines", "resolve", "file"]
 
 
 @pytest.fixture(autouse=True)
@@ -502,7 +502,7 @@ async def test_rerunning_lines_keeps_one_purchase(
             .all()
         )
     assert len(purchases) == 1
-    assert sorted(r.stage for r in results) == sorted(STAGES + ["lines", "resolve"])  # noqa: RUF005
+    assert sorted(r.stage for r in results) == sorted(STAGES + ["lines", "resolve", "file"])  # noqa: RUF005
 
 
 async def test_vendor_parser_is_consulted_first(

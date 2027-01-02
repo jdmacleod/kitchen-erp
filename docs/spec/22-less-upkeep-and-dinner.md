@@ -42,8 +42,8 @@ person sees. 5B is the first new thing to use. Each slice gets its own approval.
 A receipt meets the bar when all of these hold:
 
 1. **The store is certain.** Either the model read a store number that belongs to
-   exactly one active location, and the printed merchant name fits that location's
-   vendor; or a person chose the store on the phone (`store_source = person`) and
+   exactly one active location, the receipt prints that number, and the merchant name
+   fits that location's vendor; or a person chose the store on the phone (`store_source = person`) and
    nothing printed points elsewhere. A store guessed from nearness, name, address,
    phone number or a number found only in the text is not enough.
 2. **The date was printed and read**, is not after the upload, and is not more than a

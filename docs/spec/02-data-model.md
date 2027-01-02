@@ -320,7 +320,7 @@ store_proposal(                              -- 6D; a store the household doesn'
 
 ingest_job(
   id, receipt_document_id FK UNIQUE,
-  stage CHECK IN (captured, ocr, header, lines, resolve, review, committed),
+  stage CHECK IN (captured, ocr, header, lines, resolve, file, review, committed),   -- file: 22, 2Z
   status CHECK IN (pending, running, needs_review, done, failed, discarded),   -- discarded: the receipt was removed (#74)
   attempts INT, last_error?, locked_at?, locked_by?,
   purchase_id FK?,

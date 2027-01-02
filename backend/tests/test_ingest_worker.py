@@ -71,6 +71,7 @@ async def test_run_once_claims_and_runs_one_stage(
         assert await run_once(db, locked_by="test-worker") is True  # header
         assert await run_once(db, locked_by="test-worker") is True  # lines
         assert await run_once(db, locked_by="test-worker") is True  # resolve
+        assert await run_once(db, locked_by="test-worker") is True  # file
         assert await run_once(db, locked_by="test-worker") is False  # review: a person's turn
     final = await load_job(job["id"])
     assert (final.stage, final.status) == ("review", "needs_review")
@@ -371,7 +372,7 @@ async def test_convert_reviewed_job_reuses_its_draft_purchase(
     assert purchases[0].receipt_document_id == uuid.UUID(document["id"])
     assert purchases[0].total == Decimal("30.39")
     assert lines == []
-    assert len(results) == 5  # the audit trail stays
+    assert len(results) == 6  # the audit trail stays
 
 
 async def test_run_stage_is_noop_at_review(

@@ -37,7 +37,14 @@ from app.models import (
     ReceiptAlias,
 )
 from app.models.geo import Vendor
-from app.services import best_by, brands, code_wording, pricebook, recipe_cost_triggers
+from app.services import (
+    best_by,
+    brands,
+    code_wording,
+    filing_record,
+    pricebook,
+    recipe_cost_triggers,
+)
 from app.services.aliases import upsert_alias
 from app.services.catalog import search_products
 from app.services.normalize import NORMALIZE_VERSION, normalize_receipt_text
@@ -757,6 +764,7 @@ async def commit_purchase(db: AsyncSession, user: AppUser, purchase_id: uuid.UUI
         .where(IngestJob.purchase_id == purchase.id, IngestJob.status == "needs_review")
         .values(status="done", stage="committed")
     )
+    await filing_record.note_commit(db, purchase)
     await db.flush()
     # Its prices qualify for recipe costing from here (3D, criterion 27a).
     await recipe_cost_triggers.after_purchase_changed(db, purchase.id)
