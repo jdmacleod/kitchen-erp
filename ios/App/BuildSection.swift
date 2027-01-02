@@ -12,10 +12,9 @@ struct BuildSection: View {
   var body: some View {
     Section {
       LabeledContent("Version") { value(Text(verbatim: version)) }
-      LabeledContent("Commit") {
-        value(Text(verbatim: info.commit ?? "unknown").monospaced())
-        if let committed = info.committed { value(Text(committed, format: Self.time)) }
-        if info.hasChanges { value(Text("With uncommitted changes")) }
+      LabeledContent("Commit") { value(Text(verbatim: info.identity).monospaced()) }
+      if let committed = info.committed {
+        LabeledContent("Committed") { value(Text(committed, format: Self.time)) }
       }
       if let built = info.built {
         LabeledContent("Built") { value(Text(built, format: Self.time)) }
@@ -28,6 +27,10 @@ struct BuildSection: View {
       }
     } header: {
       Text("This build").foregroundStyle(.caption)
+    } footer: {
+      if info.hasChanges {
+        Text("Built with changes that aren't in the commit.").foregroundStyle(.caption)
+      }
     }
   }
 
