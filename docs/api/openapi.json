@@ -15004,6 +15004,15 @@
             "title": "Changes",
             "type": "array"
           },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "price_changed": {
+            "title": "Price Changed",
+            "type": "boolean"
+          },
           "product_brand": {
             "anyOf": [
               {
@@ -15082,6 +15091,17 @@
             ],
             "title": "Was At"
           },
+          "was_promo": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Was Promo"
+          },
           "was_qty": {
             "anyOf": [
               {
@@ -15111,6 +15131,8 @@
           "vendor_id",
           "vendor_name",
           "canonical_url",
+          "price_changed",
+          "created_at",
           "changes",
           "reasons"
         ],
