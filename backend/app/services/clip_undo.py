@@ -74,8 +74,12 @@ async def _matched(
     else:  # accepted before the lines were recorded
         by_wording.append("manual")
     if not await _had_it_before(db, result, product):
+        # Lines that were this product already are not the clip's: the wording may have
+        # meant it once, then something else.
+        older = [uuid.UUID(i) for i in result.get("older_line_ids") or []]
         made.append(
             and_(
+                PurchaseLine.id.not_in(older),
                 VendorLocation.vendor_id == proposal.for_vendor_id,
                 PurchaseLine.raw_text_norm == proposal.for_raw_text_norm,
                 PurchaseLine.resolution.in_(by_wording),
