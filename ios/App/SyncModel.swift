@@ -190,6 +190,7 @@ final class SyncModel {
       do { try ConnectionVault.clear(.household) } catch { return false }
     }
     retry?.cancel()
+    running?.cancel()  // what it hasn't sent waits for the next server
     connection = nil
     clearTrouble()
     return true
@@ -226,7 +227,7 @@ final class SyncModel {
       let round = Sync(
         self.connection ?? connection, receipts: files.receipts, storeList: files.stores)
       let report = await round.run(
-        claim: { [weak self] id in await self?.claim(id) ?? false },
+        claim: { [weak self] id in await self?.claim(id, for: connection) ?? false },
         progress: { [weak self] in await self?.step() })
       // Disconnected meanwhile: what this round met no longer matters.
       guard self.connection?.tokenID == connection.tokenID, !Task.isCancelled else { break }
@@ -240,7 +241,12 @@ final class SyncModel {
     } while await shouldGoAgain(&quickTries)
     isSyncing = false
     running = nil
-    if !Task.isCancelled { planRetry() }
+    if let current = self.connection, current.tokenID != connection.tokenID {
+      // Connected while this was stopping, and has had no round yet.
+      Task { await sync() }
+    } else if !Task.isCancelled {
+      planRetry()
+    }
   }
 
   /// Asked only in front, where there is someone to read it.
@@ -270,9 +276,10 @@ final class SyncModel {
     if joining?.step == .failed(.absent(.notAllowed)) { tryJoining() }
   }
 
-  /// Takes a receipt for sending, in one step with the check that nobody is naming it.
-  private func claim(_ id: UUID) -> Bool {
-    guard connection != nil, !isHeld(id) else { return false }
+  /// Takes a receipt for sending, in one step with the check that nobody is naming it. A
+  /// round for a server that is no longer the connected one gets none.
+  private func claim(_ id: UUID, for server: Connection) -> Bool {
+    guard connection?.tokenID == server.tokenID, !isHeld(id) else { return false }
     sending = id
     return true
   }
