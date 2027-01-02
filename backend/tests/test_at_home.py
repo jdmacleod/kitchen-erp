@@ -230,7 +230,7 @@ async def test_the_command_writes_a_sheet(admin_client, admin, owner_conn, tmp_p
     result = await run(*args)
     assert result.exit_code == 0, result.output
     assert "Wrote 1 ingredient(s)" in result.output and "1 from a store with no" in result.output
-    assert "_ plum jam" in (tmp_path / "main" / "round-1-sheet.txt").read_text()
+    assert "_ plum jam" in (next(tmp_path.glob("main-*/round-1-sheet.txt"))).read_text()
 
 
 async def test_several_kitchens_need_a_name(admin_client, owner_conn):
@@ -290,7 +290,7 @@ def test_each_kitchen_has_its_own_rounds(tmp_path: Path):
     guesses = many(probably=5)
     for name in ("Main", "The Cabin"):
         mine = trial.kitchen_folder(tmp_path, HomeBase(id=uuid.uuid4(), name=name))
-        sheet, count = trial.write_round(mine, guesses, TODAY, seeded(1))
+        sheet, count = trial.write_round(mine, name, guesses, TODAY, seeded(1))
         assert (sheet.name, count) == ("round-1-sheet.txt", 5)
     args = ["at-home", "score", "--folder", str(tmp_path)]
     result = CliRunner().invoke(cli, args)
@@ -302,7 +302,7 @@ def test_each_kitchen_has_its_own_rounds(tmp_path: Path):
 def test_a_round_from_sheet_to_score(tmp_path: Path):
     guesses = many(probably=40, maybe=10, unlikely=10, unknown=10)
     folder = tmp_path / "main"
-    sheet, count = trial.write_round(folder, guesses, TODAY, seeded(2))
+    sheet, count = trial.write_round(folder, "Main", guesses, TODAY, seeded(2))
     assert count == 40
     # Nothing on the sheet gives the guess away.
     assert "why" not in sheet.read_text()
@@ -319,7 +319,7 @@ def test_a_round_from_sheet_to_score(tmp_path: Path):
     assert missing[0] in runner.invoke(cli, [*args, "--missed"]).output
 
     # A fresh sheet asks about nothing twice, and passes with 13 of 16.
-    second, _ = trial.write_round(folder, guesses, TODAY, seeded(3))
+    second, _ = trial.write_round(folder, "Main", guesses, TODAY, seeded(3))
     names = trial._guesses(folder, 2)
     assert not names.keys() & trial._guesses(folder, 1).keys()
     missing = sorted(n for n in names if n.startswith("probably"))
@@ -338,7 +338,9 @@ def test_eight_in_ten_passes(right: int, passed: bool):
 
 @pytest.mark.parametrize("line", ["maybe plum jam", "y something else", "y plum jam\ny plum jam"])
 def test_a_sheet_that_cannot_be_read_says_which_line(tmp_path: Path, line: str):
-    sheet, _ = trial.write_round(tmp_path, {"plum jam": Guess("maybe", "why")}, TODAY, seeded(1))
+    sheet, _ = trial.write_round(
+        tmp_path, "Main", {"plum jam": Guess("maybe", "why")}, TODAY, seeded(1)
+    )
     sheet.write_text(line)
     with pytest.raises(trial.SheetError, match=r"Line \d of the sheet"):
         trial.score_round(tmp_path, 1)
@@ -347,3 +349,25 @@ def test_a_sheet_that_cannot_be_read_says_which_line(tmp_path: Path, line: str):
 def test_scoring_with_no_sheet_says_what_to_do(tmp_path: Path):
     result = CliRunner().invoke(cli, ["at-home", "score", "--folder", str(tmp_path)])
     assert result.exit_code == 1 and "kerp at-home sheet" in result.output
+
+
+def test_kitchens_whose_names_read_alike_keep_their_own_rounds(tmp_path):
+    jam = {"plum jam": Guess("maybe", "why")}
+    folders = []
+    for name in ("Main kitchen", "Main-kitchen", "台所"):
+        kitchen = HomeBase(id=uuid.uuid4(), name=name)
+        mine = trial.kitchen_folder(tmp_path, kitchen)
+        trial.write_round(mine, name, jam, TODAY, seeded(1))
+        assert trial.only_folder(tmp_path, name.upper()) == mine
+        kitchen.name = "Renamed"
+        assert trial.kitchen_folder(tmp_path, kitchen) == mine
+        folders.append(mine)
+    assert len(set(folders)) == 3
+
+
+def test_a_name_with_a_line_break_takes_one_line(tmp_path):
+    jam = {"plum\n  jam\u2028(tart)": Guess("maybe", "why")}
+    sheet, _ = trial.write_round(tmp_path, "Main", jam, TODAY, seeded(1))
+    marked = sheet.read_text(encoding="utf-8").replace("_ plum jam (tart)", "y plum jam (tart)")
+    sheet.write_text(marked, encoding="utf-8")
+    assert trial.score_round(tmp_path, 1).right["maybe"] == 1

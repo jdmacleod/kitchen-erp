@@ -36,19 +36,20 @@ def sheet(
 
     today = local_date(datetime.now(UTC))
 
-    async def _run() -> tuple[Path, service.Kitchen]:
+    async def _run() -> tuple[Path, str, service.Kitchen]:
         try:
             async with get_sessionmaker()() as db:
                 found = await service.find_kitchen(db, kitchen)
-                kitchen_id, mine = found.id, service.kitchen_folder(folder, found)
+                kitchen_id, name = found.id, found.name
+                mine = service.kitchen_folder(folder, found)
                 await db.rollback()  # the guesses are read in a read-only transaction
-                return mine, await service.guess_all(db, kitchen_id, today)
+                return mine, name, await service.guess_all(db, kitchen_id, today)
         finally:
             await dispose_engine()
 
     try:
-        mine, seen = asyncio.run(_run())
-        path, count = service.write_round(mine, seen.guesses, today, random.SystemRandom())
+        mine, name, seen = asyncio.run(_run())
+        path, count = service.write_round(mine, name, seen.guesses, today, random.SystemRandom())
     except service.SheetError as exc:
         typer.echo(f"error: {exc}", err=True)
         raise typer.Exit(1) from None

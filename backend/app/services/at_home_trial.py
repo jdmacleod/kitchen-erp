@@ -150,15 +150,25 @@ def pick(guesses: dict[str, Guess], rng: random.Random) -> list[str]:
 
 
 def kitchen_folder(folder: Path, kitchen: HomeBase) -> Path:
-    """Each kitchen has its own rounds, and may ask about what another one did."""
-    return folder / slugify(kitchen.name, str(kitchen.id))
+    """Each kitchen has its own rounds, and may ask about what another one did. Its id
+    keeps apart two whose names read alike, such as "Main" and "Main!", and finds the
+    rounds of one that was renamed."""
+    key = kitchen.id.hex[-8:]
+    started = sorted(folder.glob(f"*-{key}"))
+    return started[0] if started else folder / f"{slugify(kitchen.name, 'kitchen')}-{key}"
+
+
+def _kitchen_of(folder: Path) -> str:
+    """The name of the kitchen whose rounds these are, as its last sheet had it."""
+    kept = _paths(folder, rounds(folder))[1].read_text(encoding="utf-8")
+    return json.loads(kept)["kitchen"]
 
 
 def only_folder(folder: Path, name: str | None) -> Path:
     """The folder of the kitchen named, or of the only one with a round."""
     started = sorted(p for p in folder.glob("*") if rounds(p)) if folder.is_dir() else []
     if name is not None:
-        started = [p for p in started if p.name == slugify(name, name)]
+        started = [p for p in started if _kitchen_of(p).casefold() == name.casefold()]
     if not started:
         raise SheetError("There is no such round: start one with kerp at-home sheet.")
     if len(started) > 1:
@@ -184,9 +194,11 @@ def _guesses(folder: Path, number: int) -> dict[str, Guess]:
 
 
 def write_round(
-    folder: Path, guesses: dict[str, Guess], today: date, rng: random.Random
+    folder: Path, kitchen: str, guesses: dict[str, Guess], today: date, rng: random.Random
 ) -> tuple[Path, int]:
     """Start the next round with names no earlier round asked about."""
+    # One line each: a name may hold a line break.
+    guesses = {" ".join(name.split()): g for name, g in guesses.items()}
     done = rounds(folder)
     asked = {name for n in range(1, done + 1) for name in _guesses(folder, n)}
     names = pick({n: g for n, g in guesses.items() if n not in asked}, rng)
@@ -196,6 +208,7 @@ def write_round(
     folder.mkdir(parents=True, exist_ok=True)
     sheet.write_text(HEAD + "".join(f"_ {name}\n" for name in names), encoding="utf-8")
     record = {
+        "kitchen": kitchen,
         "day": today.isoformat(),
         "values": asdict(VALUES),
         "guesses": {name: asdict(guesses[name]) for name in sorted(names)},
