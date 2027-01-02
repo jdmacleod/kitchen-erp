@@ -126,3 +126,43 @@ describe("api tokens", () => {
     expect(await within(list).findByText(/Read and suggest vendor facts/)).toBeInTheDocument();
   });
 });
+
+describe("phones among the tokens", () => {
+  it("says when each phone last connected, and when that was long ago (#649)", async () => {
+    const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+    const entry = (name: string, last: string | null, more: Partial<ApiToken> = {}): ApiToken => ({
+      id: `0192a1b2-3c4d-7e5f-8a6b-${name.replace(/ /g, "").padEnd(12, "0")}`,
+      name,
+      scopes: ["receipts:capture"],
+      created_at: daysAgo(60),
+      last_used_at: last,
+      revoked_at: null,
+      ...more,
+    });
+    const items = [
+      entry("near", daysAgo(6)),
+      entry("far", daysAgo(8)),
+      entry("new", null),
+      entry("gone", daysAgo(30), { revoked_at: daysAgo(20) }),
+      entry("script", daysAgo(30), { scopes: ["*"] }),
+    ];
+    mockApi({
+      "GET /auth/me": () => jsonResponse(200, adminUser),
+      "GET /health": () => jsonResponse(200, { status: "ok" }),
+      "GET /api-tokens": () => jsonResponse(200, { items }),
+    });
+    renderApp("/settings/tokens");
+
+    const list = await screen.findByRole("list", { name: "Your tokens" });
+    const [near, far, fresh, gone, script] = within(list).getAllByRole("listitem");
+    const quiet = /hasn’t connected for over a week/;
+    expect(near).toHaveTextContent("Last connected");
+    expect(near).not.toHaveTextContent(quiet);
+    expect(far).toHaveTextContent(quiet);
+    expect(fresh).toHaveTextContent("Never connected");
+    expect(fresh).not.toHaveTextContent(quiet);
+    expect(gone).not.toHaveTextContent(quiet);
+    expect(script).toHaveTextContent("Last used");
+    expect(script).not.toHaveTextContent(quiet);
+  });
+});
