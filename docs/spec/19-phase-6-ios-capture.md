@@ -48,7 +48,9 @@ away on the strength of this until nightly backups are running (#551; R1).
 
 ## Decisions
 
-- **iOS 27 or later, iPhone, SwiftUI.** No third-party dependencies without a reason.
+- **iOS 26 or later, iPhone, SwiftUI.** No third-party dependencies without a reason.
+  This first said iOS 27, with no reason given. Nothing here needs it, and the app is
+  built for 26. Raise it only for a feature that needs the newer version.
 - **Capture never waits.** Scanning works with no server, no network and no
   location permission. Nothing the app cannot work out may block saving a scan.
 - **The name is a label, not data.** `2026-12-27-larkspur-market` helps a person
