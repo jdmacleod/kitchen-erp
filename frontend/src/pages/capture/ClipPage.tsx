@@ -244,7 +244,8 @@ function Preview({
   const [useFor, setUseFor] = useState<boolean | null>(null);
   const [mismatch, setMismatch] = useState<Mismatch | null>(null);
   const storeId = preview?.vendor?.id ?? (owner.kind === "vendor" ? owner.vendorId || null : null);
-  const forLines = usesTarget(target, useFor, storeId);
+  const isMakers = preview?.vendor === null && owner.kind === "maker";
+  const forLines = usesTarget(target, useFor, storeId, isMakers);
   const warned = forLines ? mismatch : null;
 
   useEffect(() => {

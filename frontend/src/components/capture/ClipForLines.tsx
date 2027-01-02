@@ -4,14 +4,16 @@ import { useApplyToIdentify } from "../../api/toIdentify";
 import { announceClip, clearClipTarget, type ClipTarget } from "../../lib/clipFor";
 import { Alert, Button, focusRing } from "../ui";
 
-/** Whether the clip is for the marked lines: as chosen, else when it is their store's page. */
+/** Whether the clip is for the marked lines: as chosen, else when it is their store's page,
+ * or a maker's, clipped because the store had none (issue 683). */
 export function usesTarget(
   target: ClipTarget | null,
   chosen: boolean | null,
   storeId: string | null,
+  isMakers = false,
 ): boolean {
   if (target === null) return false;
-  return chosen ?? storeId === target.vendor_id;
+  return chosen ?? (isMakers || storeId === target.vendor_id);
 }
 
 /** The capture's `for_lines`, when the clip is for the marked lines. */

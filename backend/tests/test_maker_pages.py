@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import uuid
 from decimal import Decimal
 
 import pytest
@@ -68,9 +69,12 @@ async def test_a_makers_page_gives_its_details_and_no_price(admin_client, db_ses
     assert (proposal["vendor"], proposal["price"]) == (None, None)
     assert proposal["maker"] == {
         "name": MAKER, "url": URL, "price": {"amount": "6.25", "qty": "1", "unit": "each"},
+        "bought_at": None,
     }  # fmt: skip
     assert proposal["fields"]["brand"]["value"] == "Larkspur"
     assert proposal["fields"]["brand"]["source"] == "manufacturer"
+    title = proposal["fields"]["title"]
+    assert (title["source"], title["via"]) == ("page_data", "maker")
 
     product_id = (await _accept(admin_client, proposal))["product_id"]
     pages = (await admin_client.get(f"{API}/products/{product_id}/maker-pages")).json()["items"]
@@ -197,3 +201,70 @@ async def test_a_merge_moves_the_makers_page(admin_client, no_network):
     assert r.status_code == 200, r.text
     pages = (await admin_client.get(f"{API}/products/{kept_id}/maker-pages")).json()["items"]
     assert [p["url"] for p in pages] == [URL]
+
+
+async def _store(client, name: str) -> str:
+    r = await client.post(f"{API}/vendors", json={"name": name, "kind": "independent"})
+    assert r.status_code == 201, r.text
+    return r.json()["id"]
+
+
+async def _bought_at(client, product_id: str) -> dict | None:
+    pages = (await client.get(f"{API}/products/{product_id}/maker-pages")).json()["items"]
+    return pages[0]["bought_at"]
+
+
+async def test_the_store_it_is_bought_at_is_kept_without_a_price(
+    admin_client, db_session, no_network
+):
+    store = await _store(admin_client, "Juniper Market")
+    oats = await admin_client.post(
+        f"{API}/ingredients", json={"name": "Oats", "category": "pantry"}
+    )
+    new = {"action": "new", "ingredient_id": oats.json()["id"]}
+    first = (await _clip(admin_client, maker=MAKER)).json()
+    accept = f"{API}/product-proposals/{first['id']}/accept"
+    r = await admin_client.post(accept, json={**new, "bought_at_vendor_id": str(uuid.uuid4())})
+    assert r.status_code == 404
+    done = await _accept(admin_client, first, **new, bought_at_vendor_id=store)
+    product_id = done["product_id"]
+    named = {"id": store, "name": "Juniper Market"}
+    assert await _bought_at(admin_client, product_id) == named
+    assert await db_session.scalar(select(func.count()).select_from(PriceObservation)) == 0
+    await db_session.rollback()
+
+    # The next clip offers it again, and the person may take it off.
+    again = (await _clip(admin_client, product={"description": "In stock"})).json()
+    assert again["maker"]["bought_at"] == named
+    update = {"action": "update", "product_id": product_id}
+    await _accept(admin_client, again, **update)
+    assert await _bought_at(admin_client, product_id) == named  # nothing was said
+    third = (await _clip(admin_client, product={"description": "Sold out"})).json()
+    await _accept(admin_client, third, **update, bought_at_vendor_id=None)
+    assert await _bought_at(admin_client, product_id) is None
+
+
+async def test_a_receipt_lines_store_is_offered_as_where_it_is_bought(
+    admin_client, admin, db_session, no_network
+):
+    store, _ = await _setup(admin_client, admin, db_session)
+    for_lines = {"vendor_id": store["vendor"]["id"], "raw_text_norm": OATS}
+    proposal = (await _clip(admin_client, maker=MAKER, for_lines=for_lines)).json()
+    assert proposal["maker"]["bought_at"]["name"] == "Juniper Market"
+
+
+async def test_details_can_be_added_to_a_similar_product(admin_client, no_network):
+    oats = await admin_client.post(
+        f"{API}/ingredients", json={"name": "Oats", "category": "pantry"}
+    )
+    mine = await admin_client.post(f"{API}/products", json={
+        "ingredient_id": oats.json()["id"], "name": "Stone-cut oats", "kind": "loose",
+    })  # fmt: skip
+    product_id = mine.json()["id"]
+    gtin = {"gtin13": "0036000291452"}
+    proposal = (await _clip(admin_client, maker=MAKER, product=gtin)).json()
+    assert product_id in [c["product_id"] for c in proposal["candidates"]]
+    await _accept(admin_client, proposal, action="update", product_id=product_id)
+    product = (await admin_client.get(f"{API}/products/{product_id}")).json()
+    assert (product["name"], product["brand"]) == ("Stone-cut oats", MAKER)
+    assert product["barcode"] is not None

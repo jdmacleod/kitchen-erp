@@ -56,4 +56,8 @@ class MakerPage(UUIDPrimaryKey, Timestamped, Base):
     price_amount: Mapped[Decimal | None] = mapped_column(Numeric(12, 4))
     price_qty: Mapped[Decimal | None] = mapped_column(Numeric)
     price_unit: Mapped[str | None] = mapped_column(String(16), ForeignKey("unit.code"))
+    # The store a person said they buy it at. It is a link only, never a price.
+    bought_at_vendor_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("vendor.id", ondelete="SET NULL")
+    )
     last_captured_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

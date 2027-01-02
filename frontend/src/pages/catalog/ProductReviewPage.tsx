@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router";
-import { formatPack, useProduct, useUnits } from "../../api/catalog";
+import { useProduct, useUnits } from "../../api/catalog";
 import { errorMessage, isApiError } from "../../api/client";
 import {
   ROLE_LABELS,
@@ -11,7 +11,7 @@ import {
 import {
   CHANNEL_WORDS,
   KIND_LABELS,
-  SOURCE_BADGES,
+  sourceBadge,
   isReading,
   readingWords,
   takenBy,
@@ -29,7 +29,6 @@ import {
   type ProductKind,
   type Proposal,
   type ProposalField,
-  type ReviewCandidate,
 } from "../../api/proposals";
 import { Badge } from "../../components/catalog/fields";
 import {
@@ -38,7 +37,7 @@ import {
   needsCategory,
   type IngredientChoice,
 } from "../../components/catalog/IngredientPicker";
-import { MakerPriceSection } from "../../components/catalog/MakerPriceSection";
+import { MakerSection } from "../../components/catalog/MakerSection";
 import { ProductThumb } from "../../components/catalog/ProductThumb";
 import {
   identifiedNote,
@@ -62,10 +61,10 @@ import {
 import { formatDateTime } from "../../lib/format";
 import { usePageTitle } from "../../lib/usePageTitle";
 import { piecesFit } from "./ProductForm";
+import { matchName, matchOptions } from "./reviewMatch";
 import { defaultMain, PhotoSize, pixels } from "./reviewPhotos";
 import {
   captureText,
-  strongNote,
   comparedPrice,
   fieldChanges,
   parsePieces,
@@ -199,6 +198,7 @@ function Review({ proposal }: { proposal: Proposal }) {
     Boolean(proposal.price && vendor?.suggested_location_id),
   );
   const [location, setLocation] = useState<string | null>(vendor?.suggested_location_id ?? null);
+  const [storeId, setStoreId] = useState(proposal.maker?.bought_at?.id ?? null);
   // A page that prices per different quantities (per lb and each) must be settled by a person.
   const priceConflict = Boolean(fields.price?.conflict);
   const pagePrice: PriceBasis | null = proposal.price
@@ -375,6 +375,7 @@ function Review({ proposal }: { proposal: Proposal }) {
       photo_roles: roles,
       hidden_photo_ids: [...hidden],
       match_lines: matchLines,
+      bought_at_vendor_id: proposal.maker ? storeId : undefined,
       record_price: recordPrice,
       price:
         recordPrice && priceEdit
@@ -644,7 +645,7 @@ function Review({ proposal }: { proposal: Proposal }) {
                           field && kept(name)
                             ? `Kept from the product. ${field.via === "helper" ? "The lookup helper" : "The page"} says “${showValue(name, field.value)}”; type here to change it.`
                             : field
-                              ? `${field.via === "helper" ? "Lookup helper" : SOURCE_BADGES[field.source]}${field.source === "model" ? " · a guess" : ""}`
+                              ? `${sourceBadge(field)}${field.source === "model" ? " · a guess" : ""}`
                               : undefined
                         }
                       />
@@ -730,7 +731,13 @@ function Review({ proposal }: { proposal: Proposal }) {
             </section>
           ) : null}
 
-          <MakerPriceSection maker={proposal.maker} headingClass={reviewHeading} />
+          <MakerSection
+            maker={proposal.maker}
+            storeId={storeId}
+            onStore={setStoreId}
+            readOnly={readOnly}
+            headingClass={reviewHeading}
+          />
           {proposal.price ? (
             <section aria-labelledby={`${id}-price`}>
               <h2 id={`${id}-price`} className={reviewHeading}>
@@ -905,74 +912,6 @@ function Review({ proposal }: { proposal: Proposal }) {
   );
 }
 
-function matchName(match: string, proposal: Proposal, strongName: string | undefined): string {
-  const pid = match.slice("update:".length);
-  if (proposal.match.strong?.product_id === pid && strongName) return strongName;
-  return proposal.match.candidates?.find((c) => c.product_id === pid)?.name ?? "product";
-}
-
-/** What a candidate's verdict says beside it (2P). A note informs; it never preselects. */
-export function verdictNote(c: ReviewCandidate): string {
-  switch (c.verdict) {
-    case "same":
-      return "Likely the same product";
-    case "other_size": {
-      const pack = formatPack(c.pack_qty, c.pack_unit);
-      return pack ? `Different size (${pack})` : "Different size";
-    }
-    case "variant": {
-      if (c.reasons.includes("gtin")) return "Different variant (another barcode)";
-      const theirs = c.only_there.join(" ");
-      const mine = c.only_here.join(" ");
-      const words = theirs && mine ? `${theirs}, not ${mine}` : theirs || `not ${mine}`;
-      return `Different variant (${words})`;
-    }
-    default:
-      return c.reasons.includes("brand") ? "Same name, another brand" : "Similar name";
-  }
-}
-
-interface MatchOption {
-  value: string;
-  label: string;
-  note?: string;
-  pack?: string;
-  candidate?: ReviewCandidate;
-}
-
-function matchOptions(proposal: Proposal, strongName: string | undefined): MatchOption[] {
-  const out: MatchOption[] = [];
-  const strong = proposal.match.strong;
-  if (strong)
-    out.push({
-      value: `update:${strong.product_id}`,
-      label: `Update ${strongName ?? "the matching product"}`,
-      note: strongNote(proposal),
-    });
-  const label = (c: { name: string; brand: string | null }) =>
-    `Update ${c.name}${c.brand ? ` (${c.brand})` : ""}`;
-  if (proposal.candidates) {
-    for (const c of proposal.candidates) {
-      if (c.product_id === strong?.product_id) continue;
-      const pack = formatPack(c.pack_qty, c.pack_unit, c.pack_count, c.piece_name);
-      out.push({
-        value: `update:${c.product_id}`,
-        label: label(c),
-        note: [verdictNote(c), c.brand_note].filter(Boolean).join(" · "),
-        pack: pack || undefined,
-        candidate: c,
-      });
-    }
-  } else {
-    for (const c of proposal.match.candidates ?? []) {
-      if (c.product_id === strong?.product_id) continue;
-      out.push({ value: `update:${c.product_id}`, label: label(c), note: "Similar name" });
-    }
-  }
-  out.push({ value: "new", label: "Create new product" });
-  return out;
-}
-
 function RadioRow({
   name,
   checked,
@@ -1056,7 +995,7 @@ function Alternatives({
             outline={c.source === "model"}
           >
             <span className="mr-2">{showValue(name, c.value)}</span>
-            <Badge>{c.via === "helper" ? "Lookup helper" : SOURCE_BADGES[c.source]}</Badge>
+            <Badge>{sourceBadge(c)}</Badge>
           </RadioRow>
         ))}
       </div>

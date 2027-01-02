@@ -124,12 +124,19 @@ class MakerPrice(ApiModel):
     unit: str
 
 
+class BoughtAt(ApiModel):
+    id: uuid.UUID
+    name: str
+
+
 class ProposalMaker(ApiModel):
     """The maker's own page a proposal was clipped from, and its price for reference."""
 
     name: str
     url: str
     price: MakerPrice | None
+    # The store it is bought at: for a proposal, the one to offer first.
+    bought_at: BoughtAt | None = None
 
 
 class MakerPageOut(ProposalMaker):
@@ -243,5 +250,7 @@ class AcceptIn(ApiModel):
     main_photo_id: uuid.UUID | None = None
     photo_roles: dict[uuid.UUID, PhotoRole] = {}  # noqa: RUF012
     hidden_photo_ids: list[uuid.UUID] = []  # noqa: RUF012
+    # For a maker's page: the store the product is bought at, if the person says (#683).
+    bought_at_vendor_id: uuid.UUID | None = None
     # False leaves the waiting lines it was clipped for in To identify (#684).
     match_lines: bool = True

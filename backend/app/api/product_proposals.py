@@ -134,7 +134,9 @@ async def accept_proposal(
     proposal_id: uuid.UUID, payload: AcceptIn, user: CurrentUser, db: DbSession
 ) -> ProposalOut:
     """Create or update the product, its codes, listing, photos and posted price, together."""
-    data = proposals.AcceptInput(**payload.model_dump(exclude={"match_lines"}))
+    # A store that wasn't mentioned is not the same as none.
+    unsaid = {"bought_at_vendor_id"} - payload.model_fields_set
+    data = proposals.AcceptInput(**payload.model_dump(exclude={"match_lines"} | unsaid))
     accepted = await proposals.accept(db, user, proposal_id, data)
     if accepted.product_id:
         # Proposals clipped before this product existed now see it (2P).
@@ -168,19 +170,7 @@ async def product_maker_pages(
     product_id: uuid.UUID, _: CurrentUser, db: DbSession
 ) -> MakerPageList:
     """The product's pages on its maker's site. Their prices are for reference only."""
-    return MakerPageList(
-        items=[
-            {
-                "name": p.maker_name,
-                "url": p.canonical_url,
-                "price": {"amount": p.price_amount, "qty": p.price_qty, "unit": p.price_unit}
-                if p.price_amount is not None
-                else None,
-                "last_captured_at": p.last_captured_at,
-            }
-            for p in await maker_pages.pages_of(db, product_id)
-        ]  # type: ignore[list-item]
-    )
+    return MakerPageList(items=await maker_pages.pages_of(db, product_id))  # type: ignore[arg-type]
 
 
 @router.post("/product-proposals/{proposal_id}/reject", response_model=ProposalOut)

@@ -31,6 +31,18 @@
             "title": "Action",
             "type": "string"
           },
+          "bought_at_vendor_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bought At Vendor Id"
+          },
           "edits": {
             "additionalProperties": true,
             "default": {},
@@ -1552,6 +1564,26 @@
           "image"
         ],
         "title": "Body_upload_receipt_api_v1_receipts_post",
+        "type": "object"
+      },
+      "BoughtAt": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "BoughtAt",
         "type": "object"
       },
       "BrandCompletions": {
@@ -11432,6 +11464,16 @@
       "MakerPageOut": {
         "additionalProperties": false,
         "properties": {
+          "bought_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BoughtAt"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "last_captured_at": {
             "format": "date-time",
             "title": "Last Captured At",
@@ -17504,6 +17546,16 @@
         "additionalProperties": false,
         "description": "The maker's own page a proposal was clipped from, and its price for reference.",
         "properties": {
+          "bought_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BoughtAt"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "name": {
             "title": "Name",
             "type": "string"

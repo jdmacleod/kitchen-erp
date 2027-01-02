@@ -87,20 +87,6 @@ function pageOwnerText(proposal: Proposal): string | null {
   return proposal.maker ? `From ${proposal.maker.name}, its maker` : null;
 }
 
-/** Why the matching product is certain. */
-export function strongNote(proposal: Proposal): string | undefined {
-  switch (proposal.match.strong?.reason) {
-    case "identifier":
-      return "Same barcode";
-    case "listing":
-      return proposal.maker ? "Same maker's page" : "Same store page";
-    case "lookup":
-      return "Looked up for this product";
-    default:
-      return undefined;
-  }
-}
-
 /** The line under the title: whose page, how it was captured and when. */
 export function captureText(proposal: Proposal, how: string, when: string): string {
   const captured = how[0].toUpperCase() + how.slice(1);

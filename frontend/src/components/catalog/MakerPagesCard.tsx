@@ -36,6 +36,7 @@ export function MakerPagesCard({ productId }: { productId: string }) {
                 ? `The maker's own price was ${showPrice(p.price)}. Not a store's price. `
                 : ""}
               Saved {formatDate(p.last_captured_at)}.
+              {p.bought_at ? ` You buy it at ${p.bought_at.name}.` : ""}
             </p>
           </li>
         ))}
