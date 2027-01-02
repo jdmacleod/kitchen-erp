@@ -9093,6 +9093,11 @@
             ],
             "title": "After Seq"
           },
+          "in_price": {
+            "default": false,
+            "title": "In Price",
+            "type": "boolean"
+          },
           "line_kind": {
             "default": "item",
             "enum": [
@@ -15399,6 +15404,20 @@
               }
             ],
             "title": "Repeats Read"
+          },
+          "rows_not_needed": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rows Not Needed"
           },
           "savings_total": {
             "anyOf": [
@@ -24176,6 +24195,28 @@
           "suggestion"
         ],
         "title": "UnitSwitchOut",
+        "type": "object"
+      },
+      "UnreadRowIn": {
+        "additionalProperties": false,
+        "description": "Say a row the reader did not read as a line is not needed, or take that back (#676).",
+        "properties": {
+          "not_needed": {
+            "title": "Not Needed",
+            "type": "boolean"
+          },
+          "row": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Row",
+            "type": "string"
+          }
+        },
+        "required": [
+          "row",
+          "not_needed"
+        ],
+        "title": "UnreadRowIn",
         "type": "object"
       },
       "UploadBatchCreate": {
@@ -35719,6 +35760,60 @@
           }
         },
         "summary": "Store Code Offer",
+        "tags": [
+          "purchases"
+        ]
+      }
+    },
+    "/api/v1/purchases/{purchase_id}/unread-rows": {
+      "post": {
+        "description": "Answer a row the reader did not read as a line: not needed, or open again (#676).",
+        "operationId": "settle_unread_row_api_v1_purchases__purchase_id__unread_rows_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "purchase_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Purchase Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnreadRowIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Settle Unread Row",
         "tags": [
           "purchases"
         ]

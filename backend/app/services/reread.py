@@ -417,6 +417,18 @@ def _applied_output(
     return output
 
 
+def _keep_answers(old: dict[str, Any] | None, new: dict[str, Any] | None) -> dict[str, Any] | None:
+    """The new reading's checks, with a person's "not needed" kept for each row that
+    the new reading did not read as a line either (#676)."""
+    still = list((new or {}).get("unread_rows") or [])
+    kept = []
+    for row in (old or {}).get("rows_not_needed") or []:
+        if row in still:
+            still.remove(row)
+            kept.append(row)
+    return {**(new or {}), "rows_not_needed": kept} if kept else new
+
+
 async def apply(db: AsyncSession, user: AppUser, reread_id: uuid.UUID) -> LineReread:
     started = time.perf_counter()
     reread = await get(db, reread_id)
@@ -476,7 +488,7 @@ async def apply(db: AsyncSession, user: AppUser, reread_id: uuid.UUID) -> LineRe
         *proposal["after"]["flags"],
     ]
     if "printed_checks" in proposal:  # proposals made before 0057 carry none
-        purchase.printed_checks = proposal["printed_checks"]
+        purchase.printed_checks = _keep_answers(purchase.printed_checks, proposal["printed_checks"])
     if transcript is not None:
         _record_transcript(db, job, purchase, transcript)
         location_id = (transcript.get("fill") or {}).get("vendor_location_id")

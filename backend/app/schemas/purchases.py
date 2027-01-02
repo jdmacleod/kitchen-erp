@@ -278,6 +278,8 @@ class PrintedChecks(ApiModel):
     unread_rows: list[str] | None = None
     # For an unread row that repeats one that was read: how many lines already have its text.
     repeats_read: dict[str, int] | None = None
+    # Unread rows a person said are not needed, one entry per row (#676).
+    rows_not_needed: list[str] | None = None
 
 
 class PurchaseOut(ApiModel):
@@ -435,6 +437,15 @@ class LineAdd(ApiModel):
     parent_line_id: uuid.UUID | None = None
     product_id: uuid.UUID | None = None
     after_seq: int | None = None
+    # A saving already in its item's price: kept with its amount, counted as nothing (#676).
+    in_price: bool = False
+
+
+class UnreadRowIn(ApiModel):
+    """Say a row the reader did not read as a line is not needed, or take that back (#676)."""
+
+    row: str = Field(min_length=1, max_length=500)
+    not_needed: bool
 
 
 class LineRow(ApiModel):
