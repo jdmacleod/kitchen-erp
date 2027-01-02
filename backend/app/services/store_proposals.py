@@ -7,12 +7,19 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.ids import new_id
-from app.models import AppUser, ReceiptDocument, StoreProposal
+from app.models import (
+    AppUser,
+    IngestJob,
+    IngestStageResult,
+    Purchase,
+    ReceiptDocument,
+    StoreProposal,
+)
 from app.models.store_proposals import PROPOSAL_OPEN
 from app.services import capture
 
@@ -96,3 +103,39 @@ async def close_as(
             capture_location_source=None if location_id is None else "person",
         )
     )
+    await give_store(db)
+
+
+async def give_store(db: AsyncSession) -> int:
+    """Set the store on drafts that have none, from a proposal that ended in one.
+
+    For receipts read before the decision, whose match could not know of it: those
+    drafted by then, and one whose lines were still being read. A receipt read since
+    has weighed it already. The caller commits.
+    """
+    read_since = (
+        select(IngestStageResult.id)
+        .where(
+            IngestStageResult.job_id == IngestJob.id,
+            IngestStageResult.stage == "header",
+            IngestStageResult.created_at > StoreProposal.decided_at,
+        )
+        .exists()
+    )
+    given = await db.execute(
+        update(Purchase)
+        .where(
+            Purchase.status == "draft",
+            Purchase.vendor_location_id.is_(None),
+            IngestJob.purchase_id == Purchase.id,
+            IngestJob.receipt_document_id == ReceiptDocument.id,
+            ReceiptDocument.store_proposal_id == StoreProposal.id,
+            StoreProposal.status.in_(("accepted", "matched")),
+            StoreProposal.vendor_location_id.is_not(None),
+            ~read_since,
+        )
+        .values(vendor_location_id=StoreProposal.vendor_location_id, updated_at=func.now())
+        .returning(Purchase.id)
+        .execution_options(synchronize_session="fetch")
+    )
+    return len(given.all())
