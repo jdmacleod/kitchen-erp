@@ -552,6 +552,7 @@ Reached from the inbox at `/catalog/products/review/:id`; no nav item. Laid out 
   - Past the waiting threshold it turns squash: "No answer yet · Check System".
   - Answers carry the source badge "Lookup helper".
 - **Sticky bar:** Reject (secondary) and Accept (primary). Accept stays disabled with its reason while something blocks it ("Choose an ingredient to accept").
+- **Above the bar, when the page shares no word with the lines it was clipped for** (04, 2D, #684): a squash-bordered box says what each says, with an unticked "Match these 2 lines at Juniper Market to it anyway". It never blocks Accept. The notice afterwards says what was matched, with "Undo the match", or that the lines still wait. The product's page keeps the offer in a "Matched from a clipped page" card, one row for each wording with its store, line count and Undo, until it is used.
 - **After deciding:** while other proposals wait, the next oldest opens with the Notice "Added {name} · Open it"; after the last, the product's page. Reject has no confirmation dialog; its Notice reads "Rejected. The capture is kept."
 - **States:**
   - **Still reading:** skeleton rows, "Reading this page…".
@@ -581,7 +582,8 @@ A small window, about 420×560, with no app chrome. h1 "Save this product".
   - A failed save says what happened to the page and what to do next, ending "Try again, or paste the address in Add product." It never repeats a photo upload's wording: a page image that can't be used is skipped by the server, and an older server's refusal reads "Couldn't save this page: one of its images isn't a photo Kitchen ERP can use." A server failure reads "Couldn't save this page: something went wrong in Kitchen ERP."
   - "Already saved · Open it".
   - Success: "Saved · Review it in Needs you". The window stays open until closed.
-  - A To identify card marked the lines it is for (04, 2D): a checkbox "Use for HC ROLLED OATS at Juniper Market (2 lines)", ticked when the page is that store's. When the page is already a product, a secondary "Use <product> for <wording>" identifies the lines at once and says "Identified 2 lines as <product>."
+  - A To identify card marked the lines it is for (04, 2D): a checkbox "Use for HC ROLLED OATS at Juniper Market (2 lines)", ticked when the page is that store's. When the page is already a product, a secondary "Use <product> for <wording>" identifies the lines at once and says "Matched 2 lines reading <wording> to <product>."
+  - **The page is about something else** (04, 2D, #684): in place of that checkbox and Save, a squash-bordered box says "This page says Aged Gouda. The line says PICKLED BEETS.", with two equal secondary buttons, "Save for this line anyway" and "Save without the line".
 
 ## Settings: capture (2M; PD19)
 

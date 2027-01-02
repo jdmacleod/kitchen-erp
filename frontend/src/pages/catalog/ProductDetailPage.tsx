@@ -13,6 +13,7 @@ import {
   type ProductUpdateInput,
 } from "../../api/catalog";
 import { errorMessage, isApiError } from "../../api/client";
+import { ClipMatchesCard } from "../../components/catalog/ClipMatchesCard";
 import { Badge, ConfirmedBadge } from "../../components/catalog/fields";
 import { ProductCategoryCard } from "../../components/catalog/ProductCategoryCard";
 import { ProductCodesCard } from "../../components/catalog/ProductCodesCard";
@@ -239,6 +240,7 @@ function ProductDetail({ product }: { product: Product }) {
           </Card>
         ) : null}
 
+        {merged ? null : <ClipMatchesCard productId={product.id} />}
         <ProductCategoryCard product={product} />
         {merged ? null : <ProductCodesCard productId={product.id} />}
         <ProductPrices product={product} />

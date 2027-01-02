@@ -39,7 +39,12 @@ import {
   type IngredientChoice,
 } from "../../components/catalog/IngredientPicker";
 import { ProductThumb } from "../../components/catalog/ProductThumb";
-import { identifiedNote, StatusNotice } from "../../components/catalog/ProposalStatusNotice";
+import {
+  identifiedNote,
+  isAboutOther,
+  OtherLinesWarning,
+  StatusNotice,
+} from "../../components/catalog/ProposalStatusNotice";
 import { whose } from "../../components/catalog/StoreBrandBadge";
 import { UnitSelect } from "../../components/catalog/UnitSelect";
 import { useNavigateWithNotice } from "../../components/Notice";
@@ -158,6 +163,9 @@ function Review({ proposal }: { proposal: Proposal }) {
     ),
   );
   const [typed, setTyped] = useState<Record<string, string>>({});
+  // Null until the person answers the warning: a page read again may stop needing it.
+  const [matchAnyway, setMatchAnyway] = useState<boolean | null>(null);
+  const matchLines = matchAnyway ?? !isAboutOther(proposal);
   // Fields the person chose or typed; only these replace what an updated product has.
   const [touched, setTouched] = useState<Set<string>>(new Set());
   const touch = (name: string) => setTouched((t) => new Set(t).add(name));
@@ -325,7 +333,7 @@ function Review({ proposal }: { proposal: Proposal }) {
     return out;
   };
 
-  const goNext = async (notice: { message: string; productId?: string }) => {
+  const goNext = async (notice: { message: string; productId?: string; undoMatch?: string }) => {
     const refreshed = await pending.refetch();
     const next = refreshed.data?.items.find((p) => p.id !== proposal.id);
     const action = notice.productId
@@ -335,12 +343,14 @@ function Review({ proposal }: { proposal: Proposal }) {
       navigateWithNotice(`/catalog/products/review/${next.id}`, {
         tone: "success",
         message: notice.message,
+        undoMatch: notice.undoMatch,
         action,
       });
     else if (notice.productId)
       navigateWithNotice(`/catalog/products/${notice.productId}`, {
         tone: "success",
         message: notice.message,
+        undoMatch: notice.undoMatch,
       });
     else navigateWithNotice("/", { tone: "success", message: notice.message });
   };
@@ -355,6 +365,7 @@ function Review({ proposal }: { proposal: Proposal }) {
       main_photo_id: mainPhoto ?? undefined,
       photo_roles: roles,
       hidden_photo_ids: [...hidden],
+      match_lines: matchLines,
       record_price: recordPrice,
       price:
         recordPrice && priceEdit
@@ -371,9 +382,12 @@ function Review({ proposal }: { proposal: Proposal }) {
     accept.mutate(input, {
       onSuccess: (done) => {
         const name = title || "the product";
+        const matched =
+          target === "new" ? name : matchName(target, proposal, strongProduct.data?.name);
         void goNext({
-          message: `${input.action === "new" ? "Added" : "Updated"} ${name}.${identifiedNote(done)}`,
+          message: `${input.action === "new" ? "Added" : "Updated"} ${name}.${identifiedNote(done, matched)}`,
           productId: done.result?.product_id,
+          undoMatch: done.result?.identified_lines ? proposal.id : undefined,
         });
       },
       onError: (e) => setTaken(takenBy(e)),
@@ -835,6 +849,13 @@ function Review({ proposal }: { proposal: Proposal }) {
             Cancel
           </Link>
           {reject.isError ? <Alert tone="error">{errorMessage(reject.error)}</Alert> : null}
+
+          <OtherLinesWarning
+            proposal={proposal}
+            title={title}
+            matchLines={matchLines}
+            onChange={setMatchAnyway}
+          />
 
           {readOnly ? null : (
             <div className="fixed inset-x-0 bottom-0 z-10 flex flex-wrap items-center gap-3 border-t border-neutral-200 bg-white px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:sticky lg:bottom-4 lg:inset-x-auto lg:flex-nowrap lg:rounded-lg lg:border lg:pb-3 dark:border-neutral-800 dark:bg-neutral-900">

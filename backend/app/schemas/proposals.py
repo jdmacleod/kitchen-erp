@@ -114,6 +114,8 @@ class ProposalForLines(ApiModel):
     vendor_name: str
     raw_text_norm: str
     waiting: int
+    # False when the page and the wording have no word in common: review warns (#684).
+    shares_word: bool
 
 
 class ProposalOut(ApiModel):
@@ -152,6 +154,25 @@ class ProposalOut(ApiModel):
     short_title: str | None = None
     # The To identify group it was clipped for (04, 2D): accepting identifies them.
     for_lines: ProposalForLines | None = None
+
+
+class MatchUndone(ApiModel):
+    """How many receipt lines went back to To identify."""
+
+    lines: int
+
+
+class ClipMatch(ApiModel):
+    """Receipt lines that are a product because a page was clipped for them (#684)."""
+
+    proposal_id: uuid.UUID
+    vendor_name: str
+    raw_text_norm: str
+    lines: int
+
+
+class ClipMatchList(ApiModel):
+    items: list[ClipMatch]
 
 
 class ProposalSummary(ApiModel):
@@ -199,3 +220,5 @@ class AcceptIn(ApiModel):
     main_photo_id: uuid.UUID | None = None
     photo_roles: dict[uuid.UUID, PhotoRole] = {}  # noqa: RUF012
     hidden_photo_ids: list[uuid.UUID] = []  # noqa: RUF012
+    # False leaves the waiting lines it was clipped for in To identify (#684).
+    match_lines: bool = True

@@ -159,6 +159,8 @@ export interface Proposal {
     superseded_by?: string;
     closed?: string;
     identified_lines?: number;
+    /** The match was taken back: its lines wait again (issue 684). */
+    match_undone?: { at: string; lines: number };
   } | null;
   created_at: string;
   /** The title as a short name, no brand in front or pack size (issue 347); null when already short. */
@@ -169,6 +171,8 @@ export interface Proposal {
     vendor_name: string;
     raw_text_norm: string;
     waiting: number;
+    /** False when the page and the wording have no word in common (issue 684). */
+    shares_word?: boolean;
   } | null;
 }
 
@@ -205,6 +209,8 @@ export interface AcceptInput {
   main_photo_id?: string;
   photo_roles?: Record<string, PhotoRole>;
   hidden_photo_ids?: string[];
+  /** False leaves the lines it was clipped for in To identify. */
+  match_lines?: boolean;
 }
 
 export const SOURCE_BADGES: Record<FieldSource, string> = {

@@ -16,6 +16,8 @@ from app.schemas.product_photos import ProductPhotoOut
 from app.schemas.proposals import (
     AcceptIn,
     CaptureOut,
+    ClipMatchList,
+    MatchUndone,
     ProductJobOut,
     ProposalEditIn,
     ProposalList,
@@ -24,6 +26,7 @@ from app.schemas.proposals import (
 )
 from app.services import (
     brands,
+    clip_undo,
     identify_queue,
     lookups,
     product_short_names,
@@ -128,18 +131,34 @@ async def accept_proposal(
     proposal_id: uuid.UUID, payload: AcceptIn, user: CurrentUser, db: DbSession
 ) -> ProposalOut:
     """Create or update the product, its codes, listing, photos and posted price, together."""
-    data = proposals.AcceptInput(**payload.model_dump())
+    data = proposals.AcceptInput(**payload.model_dump(exclude={"match_lines"}))
     accepted = await proposals.accept(db, user, proposal_id, data)
     if accepted.product_id:
         # Proposals clipped before this product existed now see it (2P).
         await proposals.rematch_pending(db, accepted.product_id)
         if (accepted.result or {}).get("identifiers"):
-            # Receipt lines that print the new code and wait in the queue resolve now.
-            await waiting_lines.match_waiting(db, user, accepted.product_id)
+            # Receipt lines that print the new code and wait in the queue resolve now. Not
+            # the ones it was clipped for: they are declined, or matched and recorded below.
+            own = await identify_queue.lines_of(db, accepted)
+            await waiting_lines.match_waiting(db, user, accepted.product_id, skip=own)
         # Clipped for waiting receipt lines: they are this product now (2D).
-        await identify_queue.identify_for_proposal(db, user, accepted)
+        if payload.match_lines:
+            await identify_queue.identify_for_proposal(db, user, accepted)
         accepted = await proposals.get_proposal(db, proposal_id)
     return await proposal_out(db, accepted)
+
+
+@router.post("/product-proposals/{proposal_id}/undo-match", response_model=MatchUndone)
+async def undo_match(proposal_id: uuid.UUID, user: CurrentUser, db: DbSession) -> MatchUndone:
+    """Return the lines its clip identified to To identify, void their prices and forget
+    the wording; the product stays (#684)."""
+    return MatchUndone(lines=await clip_undo.undo(db, user, proposal_id))
+
+
+@router.get("/products/{product_id}/clip-matches", response_model=ClipMatchList)
+async def clip_matches(product_id: uuid.UUID, _: CurrentUser, db: DbSession) -> ClipMatchList:
+    """The product's matches from clipped pages that can still be undone."""
+    return ClipMatchList(items=await clip_undo.matches_of(db, product_id))  # type: ignore[arg-type]
 
 
 @router.post("/product-proposals/{proposal_id}/reject", response_model=ProposalOut)
