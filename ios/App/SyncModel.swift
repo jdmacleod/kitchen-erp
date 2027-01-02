@@ -183,9 +183,21 @@ final class SyncModel {
 
   /// While iOS has a question on the screen, the app isn't active.
   private static func absence(of connection: Connection) async -> Absence? {
-    await Reach.absence(at: connection.address) {
+    await absence(at: connection.address)
+  }
+
+  static func absence(at address: URL) async -> Absence? {
+    await Reach.absence(at: address) {
       await MainActor.run { UIApplication.shared.applicationState != .active }
     }
+  }
+
+  /// What a check looks at: the server, or the code that hasn't connected.
+  var checked: Connection? { connection ?? joining?.connection }
+
+  /// After a check that found nothing wrong.
+  func carryOn() {
+    if connection == nil { tryJoining() } else { Task { await sync() } }
   }
 
   private func clearTrouble() {

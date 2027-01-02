@@ -6,6 +6,9 @@ public enum ServerTrouble: Error, Equatable, Sendable {
   case unreachable
   /// Something answered that isn't the household's server.
   case stranger
+  /// A Kitchen ERP server that doesn't know this phone: its access was removed, or the
+  /// server is another household's. `hello` keeps from saying which.
+  case unknownPhone
   /// The token was revoked, or may not do this.
   case refusedToken
   /// It answered, but not usefully.
@@ -65,6 +68,7 @@ public struct Server: Sendable {
           return result
         // The server itself having a problem says more than another device at an old address.
         case .failure(.unwell): trouble = .unwell
+        case .failure(.unknownPhone): if trouble != .unwell { trouble = .unknownPhone }
         case .failure(let other): if trouble == .unreachable { trouble = other }
         }
       }
@@ -92,8 +96,9 @@ public struct Server: Sendable {
     if response.statusCode >= 500 || response.statusCode == 429 { throw .unwell }
     guard response.statusCode == 200,
       let answer = try? JSONDecoder().decode(Answer.self, from: data),
-      connection.isProof(answer.proof, of: nonce)
+      answer.proof.wholeMatch(of: /[0-9a-f]{64}/) != nil
     else { throw .stranger }
+    guard connection.isProof(answer.proof, of: nonce) else { throw .unknownPhone }
   }
 
   /// The store list as the server wrote it. Call `prove` first.

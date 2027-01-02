@@ -6,7 +6,7 @@ import Testing
 
 /// A stand-in for the household's server. It matches receipts by their bytes, as the real
 /// one does, and can be told to misbehave.
-private actor FakeServer {
+actor FakeServer {
   enum Mishap { case answerLost, unwell, tooLarge, revoked }
 
   private(set) var paths: [String] = []
@@ -16,20 +16,24 @@ private actor FakeServer {
   private(set) var wasGivenToken = false
   private(set) var strangerWasGivenToken = false
   private var mishaps: [Mishap] = []
+  /// Another household's Kitchen ERP, or this one after the phone's access was removed.
   var isStranger = false
   var isAway = false
   /// Hosts the server answers at. Nil for every one.
   var home: String?
-  /// Another device has this one.
+  /// Another device has this one, such as a router with its own web page.
   var strangersHost: String?
   /// What the store list is answered with.
   var listStatus = 200
+  var listItems = ""
+  var helloStatus: Int?
 
   func plan(_ next: Mishap...) { mishaps = next }
   func live(at home: String?, stranger: String? = nil) {
     (self.home, strangersHost) = (home, stranger)
   }
-  func setList(status: Int) { listStatus = status }
+  func setList(status: Int = 200, items: String = "") { (listStatus, listItems) = (status, items) }
+  func setHello(status: Int) { helloStatus = status }
   func set(stranger: Bool = false, away: Bool = false) { (isStranger, isAway) = (stranger, away) }
 
   func answer(_ request: URLRequest, _ body: Data?) throws -> (Data, HTTPURLResponse) {
@@ -48,19 +52,21 @@ private actor FakeServer {
         url: url, statusCode: status, httpVersion: nil, headerFields: nil)
       return (Data(text.utf8), try #require(response))
     }
+    if isOther { return try reply(200, "<html>Sign in</html>") }
     switch url.path() {
     case "/api/v1/capture/hello":
+      if let helloStatus { return try reply(helloStatus, "{}") }
       let sent = try #require(body)
       let hello = try #require(JSONSerialization.jsonObject(with: sent) as? [String: String])
       let nonce = try #require(hello["nonce"])
-      let key = SHA256.hash(data: Data((isStranger || isOther ? "another" : "kerp_invented").utf8))
+      let key = SHA256.hash(data: Data((isStranger ? "another" : "kerp_invented").utf8))
         .hex
       let proof = HMAC<SHA256>.authenticationCode(
         for: Data(nonce.utf8), using: SymmetricKey(data: Data(key.utf8)))
       return try reply(200, #"{"proof":"\#(proof.hex)"}"#)
     case "/api/v1/capture/stores":
       let known = #"["http://192.168.1.33:8080","http://kitchen.local:8080","http://8.8.8.8"]"#
-      return try reply(listStatus, #"{"items":[],"addresses":\#(known)}"#)
+      return try reply(listStatus, #"{"items":[\#(listItems)],"addresses":\#(known)}"#)
     case "/api/v1/receipts":
       return try receive(request, try #require(body), reply)
     default: return try reply(404, "{}")
@@ -175,7 +181,7 @@ private actor FakeServer {
   @Test func aStrangerGetsNeitherTokenNorReceipt() async throws {
     try await scan(1)
     await server.set(stranger: true)
-    #expect(try await sync().trouble == .stranger)
+    #expect(try await sync().trouble == .unknownPhone)
     #expect(await server.paths == ["hello"])
     #expect(await server.wasGivenToken == false)
     #expect(try await states() == [.waiting])

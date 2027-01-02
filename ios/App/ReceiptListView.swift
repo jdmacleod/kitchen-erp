@@ -5,6 +5,7 @@ import SwiftUI
 struct ReceiptListView: View {
   @Bindable var model: ShelfModel
   @State private var isShowingSettings = false
+  @State private var isChecking = false
   /// What to open once the sheet in front has closed: two can't be up at once.
   @State private var wantsIntroduction = false
   @State private var wantsScan = false
@@ -38,6 +39,14 @@ struct ReceiptListView: View {
       wantsIntroduction = false
     } content: {
       SettingsView(model: model) { wantsIntroduction = true }
+    }
+    .sheet(isPresented: $isChecking) {
+      NavigationStack {
+        CheckView(sync: model.sync)
+          .toolbar {
+            ToolbarItem(placement: .confirmationAction) { Button("Done") { isChecking = false } }
+          }
+      }
     }
     .sheet(isPresented: $model.isIntroducing) {
       model.introduced()
@@ -134,6 +143,11 @@ struct ReceiptListView: View {
       }
       if let trouble = model.sync.trouble, !model.sync.isSyncing {
         Text(trouble.summary(model.sync.absence)).font(.subheadline)
+        Button {
+          isChecking = true
+        } label: {
+          Text("Check connection").font(.subheadline).frame(minHeight: 44).contentShape(.rect)
+        }
       }
     }
   }
