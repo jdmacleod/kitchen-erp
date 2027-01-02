@@ -22,7 +22,8 @@ It needs Xcode 27 and runs on iOS 26 and later.
 formats it. CI runs the first on a Mac when `ios/` changes.
 
 To look at the screens with invented receipts, run the app in a simulator with the
-argument `--sample-receipts` (debug builds only; they go in a temporary folder).
+argument `--sample-receipts` (debug builds only; they go in a temporary folder). Add
+`--first-run` for an empty phone and the introduction.
 "Scan a receipt" then adds an invented one, since a simulator has no camera.
 
 Files added under `App/` join the app by themselves. When Xcode does rewrite the project

@@ -1,6 +1,7 @@
 // What a row not read as a line probably is, from the receipt's own figures (676).
 import { describe, expect, it } from "vitest";
 import type { Purchase } from "../api/purchases";
+import { needsYou } from "../components/purchases/needsYou";
 import { checks, linesMatch } from "../lib/reconcile";
 import { rowChoices, rowReading, unreadRows } from "../lib/unreadRows";
 import { aliasLine, receiptPurchase } from "./purchase-fixtures";
@@ -87,4 +88,9 @@ describe("the printed item count", () => {
 it("does not call a stand-in total a match", () => {
   expect(linesMatch(bought("4.99"))).toBe(true);
   expect(linesMatch(bought("4.99", { flags: ["total_missing"] }))).toBe(false);
+});
+
+it("asks about a savings total read as a line only while the lines don't match", () => {
+  const line = { ...aliasLine, line_kind: "discount" as const, flags: ["savings_summary"] };
+  expect([needsYou(line, false), needsYou(line, true)]).toEqual([true, false]);
 });

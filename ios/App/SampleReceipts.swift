@@ -9,12 +9,19 @@
   enum SampleReceipts {
     static let areShown = CommandLine.arguments.contains("--sample-receipts")
 
+    /// A phone with nothing on it: add `--first-run`.
+    private static let isFirstRun = CommandLine.arguments.contains("--first-run")
+
     /// What "Scan the server's code" reads, from the environment, since a simulator can't.
     static let connectionCode = ProcessInfo.processInfo.environment["CONNECTION_CODE"]
 
     static func contents() async throws -> ShelfModel.Contents {
       let root = URL.temporaryDirectory.appending(path: "samples-\(UUID().uuidString)")
       let store = try ReceiptStore(root: root)
+      let stores = StoreList(root: root)
+      if isFirstRun {
+        return .init(receipts: store, stores: stores, usesVault: false, isFirstRun: true)
+      }
       let samples: [(String?, pages: Int)] = [
         ("Larkspur Market", 1), ("Gullwing Grocer", 3), (nil, 1), ("Larkspur Market", 1),
       ]
@@ -24,7 +31,6 @@
           timeZone: .current,
           store: sample.0.map { StoreChoice(id: nil, name: $0, source: .person) })
       }
-      let stores = StoreList(root: root)
       try stores.replace(with: storeList)
       return .init(receipts: store, stores: stores, usesVault: false)
     }

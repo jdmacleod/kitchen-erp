@@ -16,6 +16,7 @@ const SETTLED_BY_TOTAL = [
   "saving_in_price_by_total",
   "saving_in_price_by_habit",
   "saving_already_netted",
+  "savings_summary",
   "saving_amount_from_row",
   "qty_from_line_above",
   "qty_from_line_below",
