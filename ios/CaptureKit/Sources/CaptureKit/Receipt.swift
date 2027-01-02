@@ -13,11 +13,20 @@ public enum StoreSource: String, Codable, Sendable {
 public struct StoreChoice: Codable, Equatable, Sendable {
   public var id: UUID?
   public var name: String
+  /// Which of a vendor's locations, when the server's list says.
+  public var location: String?
   public var source: StoreSource
 
-  public init(id: UUID?, name: String, source: StoreSource) {
+  /// The same place, whoever chose it. A typed name has no id, so its label decides.
+  public func isSamePlace(as other: StoreChoice) -> Bool {
+    if id != nil || other.id != nil { return id == other.id }
+    return ReceiptName.slug(name) == ReceiptName.slug(other.name)
+  }
+
+  public init(id: UUID?, name: String, location: String? = nil, source: StoreSource) {
     self.id = id
     self.name = name
+    self.location = location
     self.source = source
   }
 }

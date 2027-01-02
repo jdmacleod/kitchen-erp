@@ -19,6 +19,13 @@ final class ShelfModel {
     let scannedAt: Date
   }
 
+  /// What opening the app's own storage gives.
+  struct Contents {
+    let receipts: ReceiptStore
+    /// The household's stores, empty until the app has been given a list.
+    let stores: [Store]
+  }
+
   struct SaveProblem {
     let reason: SaveError
     let scan: Scan
@@ -31,13 +38,17 @@ final class ShelfModel {
   var problem: SaveProblem?
   /// The receipt just scanned, for the screen that names it.
   var justScanned: Receipt?
+  private(set) var stores: [Store] = []
+  /// Around the last scan. Held only until the next one, and never saved.
+  private(set) var nearby = Nearby()
 
-  private let open: () async throws -> ReceiptStore
+  private let open: () async throws -> Contents
+  private let location = LocationFinder()
   private var store: ReceiptStore?
   /// Two attempts at once would each settle the same interrupted saves.
   private var isStarting = false
 
-  init(open: @escaping () async throws -> ReceiptStore) {
+  init(open: @escaping () async throws -> Contents) {
     self.open = open
   }
 
@@ -47,9 +58,11 @@ final class ShelfModel {
     defer { isStarting = false }
     phase = .opening
     do {
-      let store = try await open()
+      let contents = try await open()
+      let store = contents.receipts
       recovery = try await store.recover()
       shelf = try await store.contents()
+      stores = contents.stores
       self.store = store  // only once read, so that "Try again" starts over
       phase = .open
     } catch {
@@ -63,14 +76,35 @@ final class ShelfModel {
     recovery = Recovery()
   }
 
+  /// The scanner is opening. Without stores to compare with, where the phone is says nothing,
+  /// so it isn't asked.
+  func scanStarts() {
+    nearby = Nearby()
+    if !stores.isEmpty { location.start() }
+  }
+
+  /// The scanner closed without a scan.
+  func scanEnds() {
+    location.stop()
+  }
+
   /// Saves a scan at once, before it is named, so that closing the app loses nothing.
   func keep(_ scan: Scan) async {
     guard let store, !isSaving else { return }
     isSaving = true
     defer { isSaving = false }
     do {
-      let receipt = try await store.save(
+      var receipt = try await store.save(
         pages: scan.pages, scannedAt: scan.scannedAt, timeZone: .current, store: nil)
+      if !stores.isEmpty, let fix = await location.result() {
+        nearby = StoreFinder.look(around: fix, at: scan.scannedAt, in: stores)
+      }
+      if let suggested = nearby.suggested,
+        let named = try? await store.refile(
+          receipt.id, day: receipt.day, store: suggested.choice(.nearby))
+      {
+        receipt = named
+      }
       await refresh()
       justScanned = receipt
     } catch {

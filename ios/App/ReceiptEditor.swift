@@ -14,6 +14,7 @@ struct ReceiptEditor: View {
   @State private var isAskingToDelete = false
   @State private var failure: LocalizedStringKey?
   @Environment(\.dismiss) private var dismiss
+  @Environment(\.dynamicTypeSize) private var textSize
 
   private enum ImageState {
     case loading
@@ -35,10 +36,17 @@ struct ReceiptEditor: View {
       Form {
         Section {
           NavigationLink {
-            StorePicker(recent: model.shelf.recentStores, choice: $store)
+            StorePicker(
+              nearest: isNew ? model.nearby.nearest : [], recent: model.shelf.recentStores,
+              all: model.stores, choice: $store)
           } label: {
             LabeledContent("Store") {
-              Text(store?.name ?? "Unknown store").foregroundStyle(.caption)
+              VStack(alignment: textSize.isAccessibilitySize ? .leading : .trailing) {
+                Text(store?.name ?? "Unknown store")
+                if let location = store?.location { Text(location).font(.footnote) }
+                if store?.source == .nearby { Text("Suggested from where you are").font(.footnote) }
+              }
+              .foregroundStyle(.caption)
             }
           }
           DatePicker("Date", selection: $date, in: ...Date.now, displayedComponents: .date)

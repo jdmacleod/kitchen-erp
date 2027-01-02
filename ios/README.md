@@ -4,7 +4,8 @@ Scans paper receipts, names them by date and store, and keeps them until they re
 the household's server. The specification is `docs/spec/19-phase-6-ios-capture.md`.
 
 It is being built in steps (#637): so far it scans, names and keeps receipts,
-and sends nothing anywhere.
+and sends nothing anywhere. Suggesting a store from where you are is ready, and starts
+once syncing (6C) brings the household's stores to the phone.
 
 | Folder | What it holds |
 |---|---|
