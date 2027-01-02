@@ -48,6 +48,7 @@ export function useUndoMatch() {
 }
 
 export function undoneMessage(lines: number): string {
+  if (lines === 0) return "Undone. The wording is forgotten.";
   return lines === 1
     ? "Undone. 1 line is back in To identify."
     : `Undone. ${lines} lines are back in To identify.`;

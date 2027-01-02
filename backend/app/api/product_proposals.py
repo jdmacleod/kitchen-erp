@@ -140,9 +140,10 @@ async def accept_proposal(
         # Proposals clipped before this product existed now see it (2P).
         await proposals.rematch_pending(db, accepted.product_id)
         if (accepted.result or {}).get("identifiers"):
-            # Receipt lines that print the new code and wait in the queue resolve now.
-            declined = [] if payload.match_lines else await identify_queue.lines_of(db, accepted)
-            await waiting_lines.match_waiting(db, user, accepted.product_id, skip=declined)
+            # Receipt lines that print the new code and wait in the queue resolve now. Not
+            # the ones it was clipped for: they are declined, or matched and recorded below.
+            own = await identify_queue.lines_of(db, accepted)
+            await waiting_lines.match_waiting(db, user, accepted.product_id, skip=own)
         # Clipped for waiting receipt lines: they are this product now (2D).
         if payload.match_lines:
             await identify_queue.identify_for_proposal(db, user, accepted)

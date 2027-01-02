@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import json
 import uuid
+from datetime import UTC, datetime
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 
-from app.models import PriceObservationVoid, ProductProposal, ReceiptAlias
+from app.models import PriceObservationVoid, ProductProposal, PurchaseLine, ReceiptAlias
 from app.services import line_words
 from tests import geo_helpers as gh
 from tests import test_page_captures as captures
@@ -195,3 +197,93 @@ async def test_undo_follows_the_product_into_a_merge(admin_client, admin, db_ses
     assert (await _undo(admin_client, done)).json() == {"lines": 2}
     assert await _prices(admin_client, kept_id) == []
     assert ("Juniper Market", OATS) in await _groups(admin_client)
+
+
+async def test_lines_printing_the_clips_barcode_can_be_undone(
+    admin_client, admin, db_session, no_network
+):
+    store, _ = await _setup(admin_client, admin, db_session)
+    gtin = "0036000291452"
+    await _committed(admin_client, admin, db_session, store, [
+        {"raw_text": f"RLLD THINGS {gtin} 1.00", "line_total": "1.00"},
+    ])  # fmt: skip
+    groups = await _groups(admin_client)
+    norm = next(n for _, n in groups if n.startswith("RLLD THINGS"))
+    data = {"@type": "Product", "name": "Rolled Things", "gtin13": gtin}
+    for_lines = {"vendor_id": store["vendor"]["id"], "raw_text_norm": norm}
+    clip = await admin_client.post(
+        f"{API}/product-captures",
+        json=page(for_lines=for_lines, structured_data=[json.dumps(data)]),
+    )
+    oats = await admin_client.post(f"{API}/ingredients", json={"name": "Oats", "category": "x"})
+    r = await admin_client.post(
+        f"{API}/product-proposals/{clip.json()['id']}/accept",
+        json={"action": "new", "ingredient_id": oats.json()["id"]},
+    )
+    assert r.json()["result"]["identified_lines"] == 1, r.text
+    assert (await _undo(admin_client, r.json())).json() == {"lines": 1}
+    assert ("Juniper Market", norm) in await _groups(admin_client)
+
+
+async def test_undo_forgets_what_was_taught_even_after_a_new_name(
+    admin_client, admin, db_session, no_network
+):
+    store, _ = await _setup(admin_client, admin, db_session)
+    await _committed(admin_client, admin, db_session, store, [
+        {"raw_text": "RLLD THINGS 1.00", "line_total": "1.00"},
+    ])  # fmt: skip
+    vendor_id = uuid.UUID(store["vendor"]["id"])
+    done = await _accept(admin_client, store, "RLLD THINGS")
+    product = f"{API}/products/{done['result']['product_id']}"
+    r = await admin_client.patch(product, json={"name": "Porridge"})
+    assert r.status_code == 200, r.text
+    assert (await _undo(admin_client, done)).status_code == 200
+    db_session.expire_all()
+    assert "rlld" not in await line_words.expansions(db_session, vendor_id)
+    await db_session.rollback()
+
+
+async def test_an_earlier_meaning_follows_a_merge(admin_client, admin, db_session, no_network):
+    store, _ = await _setup(admin_client, admin, db_session)
+    oats = await admin_client.post(f"{API}/ingredients", json={"name": "Porridge", "category": "x"})
+    made = {"ingredient_id": oats.json()["id"], "kind": "branded"}
+    first, second = [
+        await admin_client.post(f"{API}/products", json={**made, "name": n})
+        for n in ("Mill porridge", "Barn flakes")
+    ]
+    assert (first.status_code, second.status_code) == (201, 201), first.text + second.text
+    first, second = first.json()["id"], second.json()["id"]
+    group = {"vendor_id": store["vendor"]["id"], "raw_text_norm": OATS}
+    line = (await _groups(admin_client))[("Juniper Market", OATS)]["lines"][0]["line_id"]
+    await admin_client.post(
+        f"{API}/to-identify/apply", json={**group, "product_id": first, "line_ids": [line]}
+    )
+    done = await _accept(admin_client, store)
+    r = await admin_client.post(f"{API}/products/{first}/merge", json={"survivor_id": second})
+    assert r.status_code == 200, r.text
+    assert (await _undo(admin_client, done)).json() == {"lines": 1}
+    db_session.expire_all()
+    alias = await db_session.scalar(select(ReceiptAlias).where(ReceiptAlias.raw_text_norm == OATS))
+    assert str(alias.product_id) == second  # not the retired one
+    await db_session.rollback()
+    assert len(await _prices(admin_client, second)) == 1  # the earlier match is untouched
+
+
+async def test_wording_can_be_forgotten_after_its_lines_are_removed(
+    admin_client, admin, db_session, no_network
+):
+    store, _ = await _setup(admin_client, admin, db_session)
+    done = await _accept(admin_client, store)
+    product_id = done["result"]["product_id"]
+    gone = {"removed_at": datetime.now(UTC), "removed_by": admin.id}
+    await db_session.execute(
+        update(PurchaseLine).where(PurchaseLine.raw_text_norm == OATS).values(**gone)
+    )
+    await db_session.commit()
+    assert [m["lines"] for m in await _offered(admin_client, product_id)] == [0]
+    assert (await _undo(admin_client, done)).json() == {"lines": 0}
+    assert await _offered(admin_client, product_id) == []
+    await _committed(admin_client, admin, db_session, store, [
+        {"raw_text": f"{OATS} 3.59", "line_total": "3.59"},
+    ])  # fmt: skip
+    assert (await _groups(admin_client))[("Juniper Market", OATS)]["line_count"] == 1
