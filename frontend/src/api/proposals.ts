@@ -44,7 +44,7 @@ export interface FieldCandidate {
   value: unknown;
   source: FieldSource;
   confidence: string | null;
-  /** "helper" when the products helper brought it: the badge "Lookup helper" (2N). */
+  /** "helper" when the products helper brought it (2N); "maker" when a maker's page did. */
   via?: string | null;
 }
 
@@ -104,6 +104,28 @@ export interface ProposalVendor {
   suggested_location_id: string | null;
 }
 
+/** The maker's own page a proposal came from; its price is for reference (issue 683). */
+export interface MakerPage {
+  name: string;
+  url: string;
+  price: PriceBasis | null;
+  /** The store it is bought at; on a proposal, the one to offer first. */
+  bought_at?: { id: string; name: string } | null;
+}
+
+/** One size a maker's page lists (issue 683); a bundle's pack is what each one holds. */
+export interface PageSize {
+  key: string;
+  name: string;
+  pack: Pack | null;
+  price: PriceBasis | null;
+  bundle: boolean;
+  /** How many the bundle seems to hold, for the person to confirm. */
+  count: number | null;
+  /** The page's own address names it. */
+  on_page: boolean;
+}
+
 export interface ProductJob {
   id: string;
   kind: string;
@@ -135,6 +157,10 @@ export interface Proposal {
   look_alikes?: { id: string; title: string | null }[];
   listing: { vendor_id: string; canonical_url: string; title?: string } | null;
   vendor: ProposalVendor | null;
+  maker?: MakerPage | null;
+  /** For a maker's page with several sizes or a bundle: what it lists, and the one chosen. */
+  sizes?: PageSize[];
+  chosen_size?: string | null;
   price: { amount: string; qty?: string; unit?: string; is_promo?: boolean } | null;
   photos: ProductPhoto[];
   jobs: ProductJob[];
@@ -159,6 +185,8 @@ export interface Proposal {
     superseded_by?: string;
     closed?: string;
     identified_lines?: number;
+    /** The match was taken back: its lines wait again (issue 684). */
+    match_undone?: { at: string; lines: number };
   } | null;
   created_at: string;
   /** The title as a short name, no brand in front or pack size (issue 347); null when already short. */
@@ -169,6 +197,8 @@ export interface Proposal {
     vendor_name: string;
     raw_text_norm: string;
     waiting: number;
+    /** False when the page and the wording have no word in common (issue 684). */
+    shares_word?: boolean;
   } | null;
 }
 
@@ -196,6 +226,8 @@ export interface AcceptInput {
   action: "new" | "update";
   product_id?: string;
   ingredient_id?: string;
+  /** Keep a brand that would be dropped from produce. */
+  keep_brand?: boolean;
   kind?: ProductKind;
   edits?: Record<string, unknown>;
   record_price?: boolean;
@@ -205,9 +237,13 @@ export interface AcceptInput {
   main_photo_id?: string;
   photo_roles?: Record<string, PhotoRole>;
   hidden_photo_ids?: string[];
+  /** For a maker's page: the store the product is bought at, or null for none. */
+  bought_at_vendor_id?: string | null;
+  /** False leaves the lines it was clipped for in To identify. */
+  match_lines?: boolean;
 }
 
-export const SOURCE_BADGES: Record<FieldSource, string> = {
+const SOURCE_BADGES: Record<FieldSource, string> = {
   person: "You",
   scan: "Scanned",
   manufacturer: "Manufacturer",
@@ -218,6 +254,12 @@ export const SOURCE_BADGES: Record<FieldSource, string> = {
   model: "Model's guess",
   address: "From the address",
 };
+
+/** Where a value came from, as its badge says it. */
+export function sourceBadge(c: Pick<FieldCandidate, "source" | "via">): string {
+  if (c.via === "helper") return "Lookup helper";
+  return c.via === "maker" ? "Maker's page" : SOURCE_BADGES[c.source];
+}
 
 export const CHANNEL_WORDS: Record<CaptureChannel, string> = {
   clip: "clipped from the page",
@@ -278,6 +320,46 @@ export function useAcceptProposal(id: string) {
     mutationFn: (input: AcceptInput) =>
       api<Proposal>(`/product-proposals/${encodeURIComponent(id)}/accept`, {
         method: "POST",
+        body: input,
+      }),
+    onSuccess: done,
+  });
+}
+
+/** Why a brand would be dropped from produce (03, 1H; issue 694). */
+export type BrandDropped = "not_a_brand" | "store_name" | "loose";
+
+export interface BrandCheckInput {
+  ingredient_id?: string;
+  ingredient_name?: string;
+  ingredient_category?: string | null;
+  /** Only the brand and the pack are read. */
+  edits: Record<string, unknown>;
+  price?: PriceBasis | null;
+}
+
+/** What accepting as a new product would do with the brand. Saves nothing. */
+export function useBrandCheck(id: string, input: BrandCheckInput | null) {
+  return useQuery({
+    queryKey: [...proposalKeys.detail(id), "brand-check", input],
+    queryFn: () =>
+      api<{ dropped: BrandDropped | null; kind: ProductKind }>(
+        `/product-proposals/${encodeURIComponent(id)}/brand-check`,
+        { method: "POST", body: input },
+      ),
+    enabled: input !== null,
+    // Typing another brand or pack keeps the last answer until the next one.
+    placeholderData: (previous) => previous,
+  });
+}
+
+/** Say which size of a maker's page is bought: the proposal comes back with its details. */
+export function useChooseSize(id: string) {
+  const done = useAfterDecision(id);
+  return useMutation({
+    mutationFn: (input: { size: string; count?: number }) =>
+      api<Proposal>(`/product-proposals/${encodeURIComponent(id)}/size`, {
+        method: "PUT",
         body: input,
       }),
     onSuccess: done,

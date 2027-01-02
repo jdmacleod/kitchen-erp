@@ -1,16 +1,19 @@
+import { api } from "../../api/client";
 import { purchaseErrorMessage } from "../../api/purchases";
 import { useApplyToIdentify } from "../../api/toIdentify";
 import { announceClip, clearClipTarget, type ClipTarget } from "../../lib/clipFor";
 import { Alert, Button, focusRing } from "../ui";
 
-/** Whether the clip is for the marked lines: as chosen, else when it is their store's page. */
+/** Whether the clip is for the marked lines: as chosen, else when it is their store's page,
+ * or a maker's, clipped because the store had none (issue 683). */
 export function usesTarget(
   target: ClipTarget | null,
   chosen: boolean | null,
   storeId: string | null,
+  isMakers = false,
 ): boolean {
   if (target === null) return false;
-  return chosen ?? storeId === target.vendor_id;
+  return chosen ?? (isMakers || storeId === target.vendor_id);
 }
 
 /** The capture's `for_lines`, when the clip is for the marked lines. */
@@ -27,6 +30,83 @@ export function linesFor(
 export function clipSaved(usedTarget: boolean): void {
   if (usedTarget) clearClipTarget();
   announceClip();
+}
+
+/** What the page is called, when it has no word in common with the marked lines. */
+export interface Mismatch {
+  title: string;
+}
+
+/** How long a save waits to hear whether the page is about the lines. */
+const CHECK_MS = 3000;
+
+/** Asks whether the page and the marked lines share a word (issue 684). Not knowing, or
+ * not knowing soon, is no reason to warn or to hold up a save. */
+export function checkLines(...args: Parameters<typeof askLines>): Promise<Mismatch | null> {
+  const late = new Promise<null>((resolve) => setTimeout(() => resolve(null), CHECK_MS));
+  return Promise.race([askLines(...args), late]);
+}
+
+async function askLines(
+  target: ClipTarget | null,
+  page: {
+    page_url: string;
+    title: string;
+    meta: Record<string, string>;
+    structured_data: string[];
+  },
+): Promise<Mismatch | null> {
+  if (!target) return null;
+  try {
+    const found = await api<{ title: string | null; shares_word: boolean }>(
+      "/product-captures/line-check",
+      {
+        method: "POST",
+        body: {
+          page_url: page.page_url,
+          title: page.title,
+          meta: page.meta,
+          structured_data: page.structured_data,
+          for_lines: linesFor(target, true),
+        },
+      },
+    );
+    return found.shares_word ? null : { title: found.title ?? page.title };
+  } catch {
+    return null;
+  }
+}
+
+/** The page is about something else than the marked lines: says both, and the person picks. */
+export function MismatchChoice({
+  target,
+  mismatch,
+  disabled,
+  onSave,
+}: {
+  target: ClipTarget;
+  mismatch: Mismatch;
+  disabled: boolean;
+  onSave: (forLines: boolean) => void;
+}) {
+  return (
+    <div
+      role="group"
+      aria-label="This page may be about something else"
+      className="flex flex-col gap-3 rounded-md border border-amber-400 p-3 text-sm dark:border-amber-600"
+    >
+      <p className="text-amber-900 dark:text-amber-200">
+        This page says {mismatch.title ? mismatch.title : "something else"}. The line says{" "}
+        <span className="font-mono">{target.raw_text_norm}</span>.
+      </p>
+      <Button variant="secondary" disabled={disabled} onClick={() => onSave(true)}>
+        Save for this line anyway
+      </Button>
+      <Button variant="secondary" disabled={disabled} onClick={() => onSave(false)}>
+        Save without the line
+      </Button>
+    </div>
+  );
 }
 
 function lines(n: number): string {
@@ -74,7 +154,7 @@ export function UseKnownForLines({
   if (apply.isSuccess)
     return (
       <Alert tone="success">
-        Identified {lines(apply.data.applied)} as {product.name}.
+        Matched {lines(apply.data.applied)} reading {target.raw_text_norm} to {product.name}.
       </Alert>
     );
   return (

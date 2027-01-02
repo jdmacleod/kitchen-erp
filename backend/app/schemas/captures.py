@@ -97,13 +97,49 @@ class PageCaptureIn(ApiModel):
     images: list[CapturedImage] = Field(default=[], max_length=4)
     vendor_id: uuid.UUID | None = None
     without_store: bool = False
+    # Who makes it: the page is the maker's own, not a store's. Remembered for the site.
+    maker: Annotated[str, Field(max_length=120)] | None = None
     # The waiting lines this page was clipped for: accepting it identifies them.
     for_lines: ForLines | None = None
+    # Marked lines the person said this page is not for: a page already waiting for
+    # them, clipped again, lets them go (#684).
+    not_for_lines: ForLines | None = None
 
     @model_validator(mode="before")
     @classmethod
     def _no_half_characters(cls, data: Any) -> Any:
         return _whole(data)
+
+    @model_validator(mode="after")
+    def _one_owner(self):
+        if self.maker is not None:
+            self.maker = self.maker.strip() or None
+            if self.maker is None:
+                raise ValueError("maker must not be blank")
+            if self.vendor_id is not None or self.without_store:
+                raise ValueError("a page is its maker's, a vendor's, or neither")
+        return self
+
+
+class LineCheckIn(ApiModel):
+    """The page about to be saved, and the waiting lines it would be for (#684)."""
+
+    page_url: Address
+    title: Annotated[str, Field(max_length=500)] | None = None
+    meta: dict[str, Annotated[str, Field(max_length=4000)]] = Field(default={}, max_length=300)
+    structured_data: list[str] = Field(default=[], max_length=20)
+    for_lines: ForLines
+
+    @model_validator(mode="before")
+    @classmethod
+    def _no_half_characters(cls, data: Any) -> Any:
+        return _whole(data)
+
+
+class LineCheckOut(ApiModel):
+    title: str | None
+    # False when the page and the line have no word in common.
+    shares_word: bool
 
 
 class AddressIn(ApiModel):
@@ -131,3 +167,5 @@ class AddressPreviewOut(ApiModel):
     title: str | None
     item_number: str | None
     known: KnownProduct | None = None
+    # The maker a person said this site belongs to (#683).
+    maker: str | None = None

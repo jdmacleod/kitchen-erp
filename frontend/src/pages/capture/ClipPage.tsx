@@ -1,15 +1,24 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError, api, errorMessage, isApiError, newIdempotencyKey } from "../../api/client";
-import { useVendors } from "../../api/geo";
 import type { KnownProduct, Proposal } from "../../api/proposals";
 import { useLogin, useMe } from "../../api/queries";
 import {
+  checkLines,
   ClipForLinesChoice,
   clipSaved,
   linesFor,
+  type Mismatch,
+  MismatchChoice,
   usesTarget,
   UseKnownForLines,
 } from "../../components/capture/ClipForLines";
+import {
+  isAnswered,
+  NO_OWNER,
+  ownerBody,
+  PageOwner,
+  type Owner,
+} from "../../components/capture/PageOwner";
 import { Alert, Button, Field, focusRing } from "../../components/ui";
 import { CLIP_VERSION } from "../../lib/bookmarklet";
 import { readClipTarget } from "../../lib/clipFor";
@@ -84,6 +93,8 @@ interface AddressPreview {
   title: string | null;
   item_number: string | null;
   known?: KnownProduct | null;
+  /** The maker a person said this site belongs to (issue 683). */
+  maker?: string | null;
 }
 
 type State =
@@ -220,33 +231,44 @@ function Preview({
   onTooLarge: () => void;
 }) {
   const [preview, setPreview] = useState<AddressPreview | null>(null);
-  const [vendorId, setVendorId] = useState<string>("");
-  const [withoutStore, setWithoutStore] = useState(false);
+  // Whose page it is, once the person says; until then, the site's maker if one is known.
+  const [answered, setAnswered] = useState<Owner | null>(null);
+  const owner: Owner =
+    answered ?? (preview?.maker ? { kind: "maker", name: preview.maker } : NO_OWNER);
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
   const key = useRef(newIdempotencyKey());
-  const vendors = useVendors("", false, preview?.vendor === null);
   // The lines a To identify card marked (04, 2D): for them by default when the page
   // is that store's.
   const [target] = useState(() => readClipTarget());
   const [useFor, setUseFor] = useState<boolean | null>(null);
-  const storeId = preview?.vendor?.id ?? (vendorId || null);
-  const forLines = usesTarget(target, useFor, storeId);
+  const [mismatch, setMismatch] = useState<Mismatch | null>(null);
+  const storeId = preview?.vendor?.id ?? (owner.kind === "vendor" ? owner.vendorId || null : null);
+  const isMakers = preview?.vendor === null && owner.kind === "maker";
+  const forLines = usesTarget(target, useFor, storeId, isMakers);
+  const warned = forLines ? mismatch : null;
 
   useEffect(() => {
     let live = true;
-    api<AddressPreview>("/product-captures/address", {
-      method: "POST",
-      body: { page_url: clip.page_url },
-    })
-      .then((p) => live && setPreview(p))
+    Promise.all([
+      api<AddressPreview>("/product-captures/address", {
+        method: "POST",
+        body: { page_url: clip.page_url },
+      }),
+      checkLines(target, clip),
+    ])
+      .then(([p, other]) => {
+        if (!live) return;
+        setMismatch(other);
+        setPreview(p);
+      })
       .catch((e) => live && setError(e));
     return () => {
       live = false;
     };
-  }, [clip.page_url]);
+  }, [clip, target]);
 
-  const save = async () => {
+  const save = async (withLines = forLines) => {
     setBusy(true);
     setError(null);
     try {
@@ -256,9 +278,9 @@ function Preview({
       const body = {
         ...page,
         channel: "clip",
-        vendor_id: preview?.vendor ? preview.vendor.id : vendorId || undefined,
-        without_store: !preview?.vendor && !vendorId && withoutStore,
-        for_lines: linesFor(target, forLines),
+        ...(preview?.vendor ? { vendor_id: preview.vendor.id } : ownerBody(owner)),
+        for_lines: linesFor(target, withLines),
+        not_for_lines: linesFor(target, !withLines),
       };
       const response = await fetch("/api/v1/product-captures", {
         method: "POST",
@@ -284,7 +306,7 @@ function Preview({
           err.details,
         );
       }
-      clipSaved(forLines);
+      clipSaved(withLines);
       onSaved(payload as Proposal, response.status === 200);
     } catch (e) {
       setError(e);
@@ -293,7 +315,7 @@ function Preview({
     }
   };
 
-  const needsChoice = preview?.vendor === null && !vendorId && !withoutStore;
+  const needsChoice = preview?.vendor === null && !isAnswered(owner);
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-1 text-sm">
@@ -317,47 +339,35 @@ function Preview({
       ) : preview?.vendor ? (
         <p className="text-sm">From {preview.vendor.name}</p>
       ) : preview ? (
-        <div className="flex flex-col gap-2 rounded-md border border-amber-400 p-3 text-sm dark:border-amber-600">
-          <p className="text-amber-900 dark:text-amber-200">Not one of your vendors.</p>
-          <label className="flex flex-col gap-1">
-            Which vendor is this?
-            <select
-              value={vendorId}
-              disabled={withoutStore}
-              onChange={(e) => setVendorId(e.target.value)}
-              className={`min-h-11 rounded-md border border-neutral-300 bg-white px-2 dark:border-neutral-700 dark:bg-neutral-900 ${focusRing}`}
-            >
-              <option value="">Choose a vendor</option>
-              {(vendors.data ?? []).map((v) => (
-                <option key={v.id} value={v.id}>
-                  {v.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="inline-flex min-h-11 items-center gap-2">
-            <input
-              type="checkbox"
-              checked={withoutStore}
-              onChange={(e) => setWithoutStore(e.target.checked)}
-              className={`size-4 ${focusRing}`}
-            />
-            Save without a store (no listing or price)
-          </label>
-        </div>
+        <PageOwner
+          owner={owner}
+          onChange={setAnswered}
+          remembered={answered ? null : (preview.maker ?? null)}
+          suggestedMaker={(clip.meta["og:site_name"] ?? "").trim().slice(0, 120)}
+        />
       ) : null}
       {preview?.known ? <KnownNotice known={preview.known} /> : null}
+      {preview && target && warned ? (
+        <MismatchChoice
+          target={target}
+          mismatch={warned}
+          disabled={busy || needsChoice}
+          onSave={(withLines) => void save(withLines)}
+        />
+      ) : null}
       {preview?.known && target ? (
         <UseKnownForLines target={target} product={preview.known} />
       ) : null}
-      {target ? (
+      {preview && target && !warned ? (
         <ClipForLinesChoice target={target} checked={forLines} onChange={setUseFor} />
       ) : null}
       {error ? <Alert tone="error">{clipErrorMessage(error)}</Alert> : null}
       <div className="flex gap-2">
-        <Button disabled={busy || preview === null || needsChoice} onClick={() => void save()}>
-          {busy ? "Saving…" : "Save"}
-        </Button>
+        {warned ? null : (
+          <Button disabled={busy || preview === null || needsChoice} onClick={() => void save()}>
+            {busy ? "Saving…" : "Save"}
+          </Button>
+        )}
         <Button variant="secondary" onClick={() => window.close()}>
           Cancel
         </Button>
