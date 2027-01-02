@@ -408,6 +408,9 @@ export interface PriceChangeRow {
   was_qty: string | null;
   was_unit: string | null;
   was_at: string | null;
+  was_promo: boolean | null;
+  /** False when every change has the recorded price and only its sale label differs. */
+  price_changed: boolean;
   /** The store they would be recorded at, unless the person names another. */
   vendor_location_id: string | null;
   /** Oldest first. */

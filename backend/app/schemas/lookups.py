@@ -123,8 +123,13 @@ class PriceChangeRow(ApiModel):
     was_qty: DecimalStr | None = None
     was_unit: str | None = None
     was_at: datetime | None = None
+    was_promo: bool | None = None
+    # False when every change has the recorded price and only its sale label differs.
+    price_changed: bool
     # The store the changes would be recorded at, unless the person names another.
     vendor_location_id: uuid.UUID | None = None
+    # When the first change still waiting was reported.
+    created_at: datetime
     # Oldest first.
     changes: list[PriceChangeSeen]
     # Why the row is worth a look; empty when it is ordinary.

@@ -122,7 +122,7 @@ Added 2026-09-30 with sub-phase 1G (`03`); layouts and copy are in 10. Decision 
 
 Added 2026-10-01 with sub-phases 1H, 1I and 2K–2N (`03`, `04`); layouts and copy are in 10. Decision IDs (PD1–PD21) refer to that day's design review, recorded in `13`.
 
-- **UI-6.1** Proposals appear in Needs you as one aggregate row per kind ("5 products to review", product updates, "4 posted prices changed"), with neutral badges and no image; Review opens the oldest (PD3).
+- **UI-6.1** Proposals appear in Needs you as one aggregate row per kind ("5 products to review", product updates, "Posted prices changed on 4 products"), with neutral badges and no image; Review opens the oldest (PD3).
 - **UI-6.2** The review page shows the photo first and opens only fields with alternatives or conflicts; with a strong match, no conflicts and an ingredient chosen it collapses to the summary, and Accept stays disabled with its reason while something blocks it (PD1, PD2).
 - **UI-6.3** Every review state in 10 shows its words: still reading, photo preparing, superseded, decided earlier, barcode taken, accept failed and nothing read (PD6).
 - **UI-6.4** After accept, the next proposal opens with the "Added … · Open it" Notice while any wait; after the last, the product page. Reject shows "Rejected. The capture is kept." with no dialog (PD10).

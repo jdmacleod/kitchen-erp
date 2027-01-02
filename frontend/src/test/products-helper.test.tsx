@@ -145,7 +145,7 @@ describe("Home", () => {
             },
             {
               kind: "posted_prices",
-              title: "4 posted prices changed",
+              title: "Posted prices changed on 4 products",
               detail: "x",
               action_label: "Review",
               action_route: "/catalog/products/posted-prices",
@@ -168,6 +168,6 @@ describe("Home", () => {
       await screen.findByText(/3 lookups waiting for the lookup helper since/),
     ).toBeInTheDocument();
     expect(screen.getByText("2 product updates to review")).toBeInTheDocument();
-    expect(screen.getByText("4 posted prices changed")).toBeInTheDocument();
+    expect(screen.getByText("Posted prices changed on 4 products")).toBeInTheDocument();
   });
 });

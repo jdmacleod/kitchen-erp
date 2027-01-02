@@ -429,7 +429,7 @@ A barcode another product holds answers `409 identifier_taken` with that product
 
 - "5 products to review";
 - product updates;
-- "4 posted prices changed" (2N).
+- "Posted prices changed on 4 products" (2N).
 
 The reading line also counts product pages and photos being read, and says when they stall (09).
 
@@ -512,7 +512,7 @@ Outbound work for products (Open Food Facts and USDA lookups, fetching pages, do
     - An update carries only what is new, plus the page's name and price. A brand, pack, pieces or barcode that was ruled out is left off it, so Accept can't write it; the recorded answer keeps everything.
     - `kerp product-updates close-repeats [--dry-run]` closes the updates opened before this rule that it would not open, keeping the oldest of several alike. They become `superseded`, as nobody decided them. One that a person's own lookup opened is closed only if another still waits with the same question, and one a person has edited is left alone.
   - An answer to a rejected one is recorded and closed.
-- **Listing refreshes.** The helper may report changed posted prices. They appear as one inbox row, "4 posted prices changed", and nothing is recorded until a person accepts. One click by a person may record many (amendment, 2026-12-30, #591):
+- **Listing refreshes.** The helper may report changed posted prices. They appear as one inbox row, "Posted prices changed on 4 products", and nothing is recorded until a person accepts. One click by a person may record many (amendment, 2026-12-30, #591):
   - The waiting changes are grouped by product and vendor (`GET /listing-price-changes/rows`), each row with the last posted price recorded there, every change seen since, and the store it would be recorded at: the vendor's store last bought from, which the person can change.
   - A change is **ordinary** when it is within 1.5 times of that last price either way, 1.5 and 1/1.5 included, compared as Decimal per one of the same unit. More than that, a different unit, no earlier price, or no known store is **worth a look**, and one such change makes its whole row so.
   - `POST /listing-price-changes/decide` records or rejects exactly the changes named, oldest first, each dated when it was seen and each under its own lock. One that can't be recorded is returned with its reason and the rest go on. Changes reported after the page loaded are never included. Recording ordinary changes without a click was considered and turned down (non-negotiable 8).

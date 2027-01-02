@@ -273,7 +273,7 @@ async def test_refreshed_posted_prices_wait_for_a_person(
     before = await owner_conn.fetchval("SELECT count(*) FROM price_observation")
     items = (await admin_client.get("/api/v1/inbox")).json()["items"]
     assert [i["title"] for i in items if i["kind"] == "posted_prices"] == [
-        "2 posted prices changed"
+        "Posted prices changed on 1 product"
     ]
     changes = (await admin_client.get("/api/v1/listing-price-changes")).json()["items"]
     assert [c["amount"] for c in changes] == ["3.1900", "2.9900"]
