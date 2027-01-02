@@ -1,15 +1,22 @@
 import { useEffect, useRef, useState, type RefObject, type SyntheticEvent } from "react";
 import { useConnectPhone, type ConnectedPhone } from "../../api/capture";
 import { errorMessage } from "../../api/client";
+import { useHealth, useTokens } from "../../api/queries";
 import type { FocusOnClose } from "../Dialog";
 import { Drawer } from "../Drawer";
 import { Alert, Button, Field, sectionHeading } from "../ui";
 
-/** Whether an address names the machine it is typed on, which a phone can't reach. */
+/** Whether an address names the machine it is typed on. The server refuses these too. */
 function onlyThisComputer(address: string): boolean {
   try {
     const host = new URL(address).hostname;
-    return host === "localhost" || host === "[::1]" || host.startsWith("127.");
+    return (
+      host === "localhost" ||
+      host.endsWith(".localhost") ||
+      host === "0.0.0.0" ||
+      host === "[::1]" ||
+      host.startsWith("127.")
+    );
   } catch {
     return false;
   }
@@ -28,10 +35,17 @@ export function ConnectPhoneDrawer({
 }) {
   const connect = useConnectPhone();
   const [name, setName] = useState("");
-  const [address, setAddress] = useState(window.location.origin);
+  // The address this page came from is known to work, unless it is this computer's own.
+  const known = useHealth().data?.server_address ?? "";
+  const origin = window.location.origin;
+  const suggested = onlyThisComputer(origin) ? known : origin;
+  const [typed, setTyped] = useState<string | null>(null);
+  const address = typed ?? suggested;
+  const unreachable = onlyThisComputer(address.trim());
 
   const onSubmit = (event: SyntheticEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (unreachable) return;
     connect.mutate({ name: name.trim(), address: address.trim() }, { onSuccess: onConnected });
   };
 
@@ -39,7 +53,7 @@ export function ConnectPhoneDrawer({
     <Drawer
       title="Connect a phone"
       thing="phone"
-      dirty={name.trim() !== "" || address !== window.location.origin}
+      dirty={name.trim() !== "" || address !== suggested}
       onClose={onClose}
       returnFocus={returnFocus}
       formId="connect-phone"
@@ -72,13 +86,19 @@ export function ConnectPhoneDrawer({
           required
           maxLength={300}
           value={address}
-          onChange={(e) => setAddress(e.target.value)}
+          onChange={(e) => setTyped(e.target.value)}
           hint={
-            onlyThisComputer(address)
-              ? "A phone can't reach this address. Use this server's address on your home network."
-              : "How the phone reaches this server at home."
+            suggested
+              ? "How the phone reaches this server at home."
+              : "This server's address on your home network, such as http://192.168.1.20:8080."
           }
         />
+        {unreachable ? (
+          <Alert tone="error">
+            {"A phone can't reach this address: it means the phone itself. "}
+            {known ? `Use ${known}.` : "Use this server's address on your home network."}
+          </Alert>
+        ) : null}
       </form>
     </Drawer>
   );
@@ -103,15 +123,47 @@ export function PhoneCode({ phone, onDone }: { phone: ConnectedPhone; onDone: ()
         Scan this with “{phone.token.name}”
       </h2>
       <p className="mt-1 text-sm text-green-900 dark:text-green-100">
-        Open the capture app and point it at the code. It is shown once and holds the phone’s key,
-        so don’t share a picture of it. The phone will look for this server at{" "}
-        <span className="break-all font-medium">{phone.address}</span>.
+        In Receipts on the phone, open its settings, choose “Scan the server’s code” and point it
+        here. The code is shown once and holds the phone’s key, so don’t share a picture of it.
       </p>
       <QrCode rows={phone.code} label={`Connection code for ${phone.token.name}`} />
+      <PhoneProgress phone={phone} />
       <Button variant="secondary" onClick={onDone}>
         Done
       </Button>
     </section>
+  );
+}
+
+/** Waits for the phone's first request, and says what to check until it comes. */
+function PhoneProgress({ phone }: { phone: ConnectedPhone }) {
+  const [connected, setConnected] = useState(false);
+  const tokens = useTokens(connected ? false : 3_000);
+  const used = tokens.data?.some((t) => t.id === phone.token.id && t.last_used_at) ?? false;
+  if (used && !connected) setConnected(true);
+
+  return (
+    <div className="mb-4 text-sm text-green-900 dark:text-green-100">
+      <p role="status" className="font-medium">
+        {connected ? `“${phone.token.name}” is connected.` : "Waiting for the phone…"}
+      </p>
+      {connected ? null : (
+        <>
+          <p className="mt-2">If it can’t connect:</p>
+          <ul className="mt-1 list-disc space-y-1 pl-5">
+            <li>
+              Open <span className="break-all font-medium">{phone.address}</span> in Safari on the
+              phone. If this site doesn’t appear, check that the phone is on your home Wi-Fi and
+              that the address is right.
+            </li>
+            <li>
+              If the site does appear, turn on Local Network for Receipts in the phone’s Settings
+              app.
+            </li>
+          </ul>
+        </>
+      )}
+    </div>
   );
 }
 

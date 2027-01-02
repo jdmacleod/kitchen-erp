@@ -6,6 +6,9 @@ public enum ServerTrouble: Error, Equatable, Sendable {
   case unreachable
   /// Something answered that isn't the household's server.
   case stranger
+  /// A Kitchen ERP server that doesn't know this phone: its access was removed, or the
+  /// server is another household's. `hello` keeps from saying which.
+  case unknownPhone
   /// The token was revoked, or may not do this.
   case refusedToken
   /// It answered, but not usefully.
@@ -14,7 +17,7 @@ public enum ServerTrouble: Error, Equatable, Sendable {
 
 /// What the server made of one receipt.
 public enum SendOutcome: Equatable, Sendable {
-  case accepted(document: UUID)
+  case accepted(document: UUID, storeDropped: Bool)
   /// It won't ever take this one as it is.
   case refused(RefusalReason)
 }
@@ -57,8 +60,9 @@ public struct Server: Sendable {
     if response.statusCode >= 500 || response.statusCode == 429 { throw .unwell }
     guard response.statusCode == 200,
       let answer = try? JSONDecoder().decode(Answer.self, from: data),
-      connection.isProof(answer.proof, of: nonce)
+      answer.proof.wholeMatch(of: /[0-9a-f]{64}/) != nil
     else { throw .stranger }
+    guard connection.isProof(answer.proof, of: nonce) else { throw .unknownPhone }
   }
 
   /// The store list as the server wrote it. Call `prove` first.
@@ -76,6 +80,7 @@ public struct Server: Sendable {
     struct Answer: Decodable {
       struct Document: Decodable { let id: UUID }
       let document: Document
+      let storeHint: String?
     }
     let form = ReceiptForm(receipt: receipt, image: image)
     var request = self.request("receipts", method: "POST")
@@ -86,8 +91,11 @@ public struct Server: Sendable {
     switch response.statusCode {
     case 200, 201:
       // Without a document id nothing says it was kept, so it is tried again.
-      guard let answer = try? JSONDecoder().decode(Answer.self, from: data) else { throw .unwell }
-      return .accepted(document: answer.document.id)
+      let decoder = JSONDecoder()
+      decoder.keyDecodingStrategy = .convertFromSnakeCase
+      guard let answer = try? decoder.decode(Answer.self, from: data) else { throw .unwell }
+      return .accepted(
+        document: answer.document.id, storeDropped: answer.storeHint == "dropped")
     case 401, 403: throw .refusedToken
     case 413: return .refused(.tooLarge)
     case 415: return .refused(.notAnImage)

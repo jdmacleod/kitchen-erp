@@ -5591,6 +5591,17 @@
             ],
             "title": "Is Dev"
           },
+          "server_address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Server Address"
+          },
           "status": {
             "enum": [
               "ok",
