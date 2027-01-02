@@ -19,6 +19,11 @@ public enum ReceiptName {
     moment.formatted(Date.ISO8601FormatStyle(timeZone: timeZone).year().month().day())
   }
 
+  /// The start of a label's date, for a date picker. Nil when it is not a date.
+  public static func date(ofDay day: String, in timeZone: TimeZone) -> Date? {
+    try? Date.ISO8601FormatStyle(timeZone: timeZone).year().month().day().parse(day)
+  }
+
   /// A store's name in lower case with hyphens. One with no letters or digits is unknown.
   static func slug(_ name: String) -> String {
     let plain = name.folding(
