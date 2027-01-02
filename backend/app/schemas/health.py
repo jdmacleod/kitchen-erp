@@ -31,6 +31,8 @@ class HealthOut(ApiModel):
     is_dev: bool | None = None
     # When the image was built; absent outside one.
     built_at: datetime | None = None
+    # How a phone at home reaches the web app, when that is known.
+    server_address: str | None = None
     # The navigation sections whose migrations are applied (docs/spec/09). Also
     # authenticated-only, like the build identity.
     features: list[str] | None = None

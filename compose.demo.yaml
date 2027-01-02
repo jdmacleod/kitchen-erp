@@ -43,6 +43,7 @@ services:
     # Its own image name: this stack's build must not replace the household's.
     image: kerp-demo-api
     environment:
+      SERVER_ADDRESS: ""  # reached at 127.0.0.1 only
       DATABASE_URL: postgresql+asyncpg://kerp_app:${DB_APP_PASSWORD:-demo-only-not-a-secret}@db:5432/kerp
       MIGRATION_DATABASE_URL: postgresql+asyncpg://kerp_owner:${DB_OWNER_PASSWORD:-demo-only-not-a-secret}@db:5432/kerp
     volumes: !override
@@ -59,6 +60,7 @@ services:
   worker:
     image: kerp-demo-api
     environment:
+      SERVER_ADDRESS: ""  # reached at 127.0.0.1 only
       DATABASE_URL: postgresql+asyncpg://kerp_app:${DB_APP_PASSWORD:-demo-only-not-a-secret}@db:5432/kerp
       MIGRATION_DATABASE_URL: postgresql+asyncpg://kerp_owner:${DB_OWNER_PASSWORD:-demo-only-not-a-secret}@db:5432/kerp
     volumes: !override

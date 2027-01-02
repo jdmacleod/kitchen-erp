@@ -58,6 +58,10 @@ class Settings(BaseSettings):
     build_version: str = DEV_VERSION
     build_commit: str = UNKNOWN_COMMIT
 
+    # How other devices at home reach the web app. `make up` finds it
+    # (tools/server_address.py), since a container can't see the host's network.
+    server_address: str = ""
+
     ollama_base_url: str = "http://host.docker.internal:11434"
     # The one text model: receipts, naming, the product ranker, product reading.
     # qwen2.5:14b read receipt transcripts best in the reading benchmark (04, 2O);
