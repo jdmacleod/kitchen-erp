@@ -99,11 +99,35 @@ class PageCaptureIn(ApiModel):
     without_store: bool = False
     # The waiting lines this page was clipped for: accepting it identifies them.
     for_lines: ForLines | None = None
+    # Marked lines the person said this page is not for: a page already waiting for
+    # them, clipped again, lets them go (#684).
+    not_for_lines: ForLines | None = None
 
     @model_validator(mode="before")
     @classmethod
     def _no_half_characters(cls, data: Any) -> Any:
         return _whole(data)
+
+
+class LineCheckIn(ApiModel):
+    """The page about to be saved, and the waiting lines it would be for (#684)."""
+
+    page_url: Address
+    title: Annotated[str, Field(max_length=500)] | None = None
+    meta: dict[str, Annotated[str, Field(max_length=4000)]] = Field(default={}, max_length=300)
+    structured_data: list[str] = Field(default=[], max_length=20)
+    for_lines: ForLines
+
+    @model_validator(mode="before")
+    @classmethod
+    def _no_half_characters(cls, data: Any) -> Any:
+        return _whole(data)
+
+
+class LineCheckOut(ApiModel):
+    title: str | None
+    # False when the page and the line have no word in common.
+    shares_word: bool
 
 
 class AddressIn(ApiModel):
