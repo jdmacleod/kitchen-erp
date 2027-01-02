@@ -22,7 +22,7 @@ from tests.test_capture import match, sent, two_stores
 clean_geo = gh.clean_geo
 receipts_dir = ih.receipts_dir
 phone = tc.phone
-__all__ = ["clean_geo", "phone", "receipts_dir"]
+__all__ = ["clean_geo", "phone", "pytestmark", "receipts_dir"]
 
 pytestmark = pytest.mark.usefixtures("receipts_dir")
 
