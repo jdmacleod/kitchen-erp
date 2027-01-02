@@ -10,6 +10,8 @@ final class LocationFinder: NSObject, @MainActor CLLocationManagerDelegate {
   private var isLooking = false
   /// Only `ask` may bring up iOS's question, so it never lands on top of the camera's.
   private var isAsking = false
+  /// Counts the lookups, so that one still waiting can tell a newer one has begun.
+  private var lookup = 0
 
   var grant: Grant {
     switch manager.authorizationStatus {
@@ -26,23 +28,29 @@ final class LocationFinder: NSObject, @MainActor CLLocationManagerDelegate {
   }
 
   /// Called as the scanner opens, so that the answer is usually there when the scan is.
-  func start() {
+  func start() { begin(asking: false) }
+
+  private func begin(asking: Bool) {
+    lookup += 1
     fix = nil
+    isAsking = asking
     isLooking = true
     listen()
   }
 
-  /// Asks for permission and, if it is given, where the phone is now.
+  /// Asks for permission and, if it is given, where the phone is now. Nil if a scan has
+  /// begun meanwhile: the lookup is that scan's, and is left alone.
   func ask() async -> Fix? {
-    isAsking = true
-    defer { isAsking = false }
-    start()
+    begin(asking: true)
+    let mine = lookup
     // Time spent on iOS's question doesn't count.
     var tries = 50
-    while isLooking, tries > 0 {
+    while lookup == mine, isLooking, tries > 0 {
       try? await Task.sleep(for: .milliseconds(100))
       if grant == .on { tries -= 1 }
     }
+    guard lookup == mine else { return nil }
+    isAsking = false
     return finish()
   }
 

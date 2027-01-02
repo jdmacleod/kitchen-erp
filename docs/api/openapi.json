@@ -1407,6 +1407,17 @@
       },
       "Body_upload_receipt_api_v1_receipts_post": {
         "properties": {
+          "accuracy_m": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accuracy M"
+          },
           "batch_id": {
             "anyOf": [
               {
@@ -1458,6 +1469,29 @@
               }
             ],
             "title": "Lon"
+          },
+          "new_store_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Store Id"
+          },
+          "new_store_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Store Name"
           },
           "ocr_text": {
             "anyOf": [
