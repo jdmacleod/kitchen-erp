@@ -109,6 +109,9 @@ async def matches_of(db: AsyncSession, product_id: uuid.UUID) -> list[dict[str, 
         .where(
             or_(Product.id == product_id, Product.merged_into == product_id),
             ProductProposal.status == "accepted",
+            # Most clips matched no lines; they are never loaded.
+            ProductProposal.result["identified_lines"].as_integer() > 0,
+            ProductProposal.result["match_undone"].as_string().is_(None),
         )
         .order_by(ProductProposal.decided_at.desc())
     )
