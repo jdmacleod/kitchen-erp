@@ -15,8 +15,10 @@ final class ShelfModel {
 
   /// A finished scan, held until it is on the disk so that a failed save can be tried again.
   struct Scan {
-    let pages: [Data]
+    let pageCount: Int
     let scannedAt: Date
+    /// Makes one page's JPEG, which takes a moment, so it is asked for as it is saved.
+    let page: @MainActor @Sendable (Int) throws -> Data
   }
 
   struct SaveProblem {
@@ -70,7 +72,8 @@ final class ShelfModel {
     defer { isSaving = false }
     do {
       let receipt = try await store.save(
-        pages: scan.pages, scannedAt: scan.scannedAt, timeZone: .current, store: nil)
+        pageCount: scan.pageCount, scannedAt: scan.scannedAt, timeZone: .current, store: nil,
+        page: { try await scan.page($0) })
       await refresh()
       justScanned = receipt
     } catch {
@@ -96,8 +99,8 @@ final class ShelfModel {
     return true
   }
 
-  func preview(of receipt: Receipt) async -> CGImage? {
-    guard let data = await store?.image(of: receipt) else { return nil }
+  func preview(of receipt: Receipt) async -> [CGImage] {
+    guard let data = await store?.image(of: receipt) else { return [] }
     return await Task.detached { ReceiptPreview.make(from: data) }.value
   }
 

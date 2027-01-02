@@ -88,19 +88,33 @@ public actor ReceiptStore {
 
   // MARK: Saving
 
-  /// Keeps one scan from its pages, in the order they were scanned. They are written before
-  /// they are joined, so a scan cut short at any point is found when the app next opens.
+  /// Keeps one scan from its pages, in the order they were scanned.
   public func save(
     pages: [Data], scannedAt: Date, timeZone: TimeZone, store: StoreChoice?
-  ) throws(SaveError) -> Receipt {
-    guard !pages.isEmpty else { throw .noPages }
+  ) async throws(SaveError) -> Receipt {
+    try await save(
+      pageCount: pages.count, scannedAt: scannedAt, timeZone: timeZone, store: store
+    ) { pages[$0] }
+  }
+
+  /// Keeps one scan, asking for each page in turn. The scan's folder is made before the first
+  /// is asked for, and each is written as it comes, so a scan cut short at any point is found
+  /// when the app next opens.
+  public func save(
+    pageCount: Int, scannedAt: Date, timeZone: TimeZone, store: StoreChoice?,
+    page: @Sendable (Int) async throws -> Data
+  ) async throws(SaveError) -> Receipt {
+    guard pageCount > 0 else { throw .noPages }
     let id = UUID()
     let folder = incoming.folder(id)
     do {
       try FileManager.default.createDirectory(
         at: folder.pages, withIntermediateDirectories: true, attributes: Self.protection)
-      for (index, page) in pages.enumerated() {
-        try files.write(page, to: folder.page(index + 1))
+      var pages: [Data] = []
+      for index in 0..<pageCount {
+        let data = try await page(index)
+        try files.write(data, to: folder.page(index + 1))
+        pages.append(data)
       }
       let image = try join(pages)
       try files.write(image, to: folder.image)

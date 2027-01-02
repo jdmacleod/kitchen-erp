@@ -165,6 +165,16 @@ private struct Opened {
     }
   }
 
+  /// A long receipt is shown as sharp as a short one, in strips that lose nothing.
+  @Test func aPreviewKeepsItsWidthHoweverLong() throws {
+    let pages = try Array(repeating: page(.red, width: 300, height: 4000), count: 3)
+    let strips = ReceiptPreview.make(
+      from: try PageJoiner.join(pages), width: 150, stripHeight: 2500)
+    #expect(strips.map(\.width) == [150, 150, 150])
+    #expect(strips.map(\.height) == [2500, 2500, 1000])
+    #expect(ReceiptPreview.make(from: Data("not a picture".utf8)).isEmpty)
+  }
+
   @Test func nothingIsCarriedOverFromThePages() throws {
     let joined = try PageJoiner.join([page(.red, width: 30, height: 40)])
     #expect(joined.range(of: Data("invented note".utf8)) == nil)

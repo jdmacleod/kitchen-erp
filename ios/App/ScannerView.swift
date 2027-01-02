@@ -4,7 +4,7 @@ import VisionKit
 /// The system's document camera, the one Notes uses. One session is one receipt.
 struct ScannerView: UIViewControllerRepresentable {
   enum Outcome {
-    case scanned([Data])
+    case scanned(VNDocumentCameraScan)
     case cancelled
     case failed
   }
@@ -30,16 +30,7 @@ struct ScannerView: UIViewControllerRepresentable {
     func documentCameraViewController(
       _ controller: VNDocumentCameraViewController, didFinishWith scan: VNDocumentCameraScan
     ) {
-      var pages: [Data] = []
-      for index in 0..<scan.pageCount {
-        // A full-size page is tens of megabytes until it is written as JPEG.
-        let page = autoreleasepool {
-          scan.imageOfPage(at: index).jpegData(compressionQuality: 0.95)
-        }
-        guard let page else { return onDone(.failed) }
-        pages.append(page)
-      }
-      onDone(pages.isEmpty ? .cancelled : .scanned(pages))
+      onDone(scan.pageCount == 0 ? .cancelled : .scanned(scan))
     }
 
     func documentCameraViewControllerDidCancel(_ controller: VNDocumentCameraViewController) {

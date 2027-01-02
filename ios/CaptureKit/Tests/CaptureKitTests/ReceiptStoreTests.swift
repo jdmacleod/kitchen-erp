@@ -132,6 +132,18 @@ private let stepsInASave = 5
     _ = try await save(store)
   }
 
+  /// 6B.7: even before the first page is ready, there is something to find.
+  @Test func aScanCutShortBeforeItsFirstPageIsReported() async throws {
+    let store = try open()
+    await #expect(throws: SaveError.failed) {
+      try await store.save(pageCount: 2, scannedAt: self.scanned, timeZone: .gmt, store: nil) { _ in
+        #expect(try await store.recover().incomplete.count == 1)
+        throw CocoaError(.fileWriteUnknown)
+      }
+    }
+    #expect(try await store.recover() == Recovery())
+  }
+
   @Test func aReceiptTooLongToReadIsSaidToBe() async throws {
     let store = try open(join: { _ in throw JoinError.tooLong })
     await #expect(throws: SaveError.tooLong) { try await self.save(store) }

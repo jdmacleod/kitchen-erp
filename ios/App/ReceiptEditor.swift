@@ -17,7 +17,7 @@ struct ReceiptEditor: View {
 
   private enum ImageState {
     case loading
-    case shown(CGImage)
+    case shown([CGImage])
     case unreadable
   }
 
@@ -92,7 +92,8 @@ struct ReceiptEditor: View {
       }
     }
     .task {
-      image = await model.preview(of: receipt).map(ImageState.shown) ?? .unreadable
+      let strips = await model.preview(of: receipt)
+      image = strips.isEmpty ? .unreadable : .shown(strips)
     }
   }
 
@@ -100,15 +101,17 @@ struct ReceiptEditor: View {
     switch image {
     case .loading:
       ProgressView().frame(maxWidth: .infinity, minHeight: 200)
-    case .shown(let picture):
-      Image(decorative: picture, scale: 1)
-        .resizable()
-        .scaledToFit()
-        .frame(maxWidth: .infinity)
-        .listRowInsets(EdgeInsets())
-        .accessibilityElement()
-        .accessibilityLabel("Scanned receipt")
-        .accessibilityAddTraits(.isImage)
+    case .shown(let strips):
+      VStack(spacing: 0) {
+        ForEach(strips.indices, id: \.self) {
+          Image(decorative: strips[$0], scale: 1).resizable().scaledToFit()
+        }
+      }
+      .frame(maxWidth: .infinity)
+      .listRowInsets(EdgeInsets())
+      .accessibilityElement()
+      .accessibilityLabel("Scanned receipt")
+      .accessibilityAddTraits(.isImage)
     case .unreadable:
       Label("The image can't be shown", systemImage: "exclamationmark.triangle")
     }

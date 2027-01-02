@@ -64,8 +64,16 @@ struct ScanButton: View {
       ScannerView { outcome in
         isScanning = false
         switch outcome {
-        case .scanned(let pages):
-          Task { await model.keep(.init(pages: pages, scannedAt: .now)) }
+        case .scanned(let scan):
+          let kept = ShelfModel.Scan(pageCount: scan.pageCount, scannedAt: .now) { index in
+            try autoreleasepool {
+              // A full-size page is tens of megabytes until it is written as JPEG.
+              let page = scan.imageOfPage(at: index).jpegData(compressionQuality: 0.95)
+              guard let page else { throw CocoaError(.fileWriteUnknown) }
+              return page
+            }
+          }
+          Task { await model.keep(kept) }
         case .cancelled: break
         case .failed: trouble = .failed
         }
@@ -93,7 +101,8 @@ struct ScanButton: View {
   private func scan() {
     #if DEBUG
       if SampleReceipts.areShown {
-        Task { await model.keep(.init(pages: SampleReceipts.pages(3), scannedAt: .now)) }
+        let pages = SampleReceipts.pages(3)
+        Task { await model.keep(.init(pageCount: 3, scannedAt: .now) { pages[$0] }) }
         return
       }
     #endif
