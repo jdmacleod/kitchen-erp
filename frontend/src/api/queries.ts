@@ -147,8 +147,9 @@ export function useChangePassword() {
 
 // --- api tokens -------------------------------------------------------------
 
-export function useTokens() {
+export function useTokens(refetchInterval: number | false = false) {
   return useQuery({
+    refetchInterval,
     queryKey: queryKeys.tokens,
     queryFn: () => api<ListResponse<ApiToken>>("/api-tokens"),
     select: (data) => data.items,

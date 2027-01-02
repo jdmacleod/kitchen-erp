@@ -37,6 +37,7 @@ services:
     environment: &app-env
       DATABASE_URL: postgresql+asyncpg://kerp_app:${DB_APP_PASSWORD}@db:5432/kerp
       MIGRATION_DATABASE_URL: postgresql+asyncpg://kerp_owner:${DB_OWNER_PASSWORD}@db:5432/kerp
+      SERVER_ADDRESS: ${SERVER_ADDRESS:-}
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
       LLM_MODEL: ${LLM_MODEL:-qwen2.5:14b}
       LLM_THINK: ${LLM_THINK:-}
