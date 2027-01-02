@@ -33,7 +33,8 @@ export function GroupCard({
 }: {
   group: ToIdentifyGroup;
   index: number;
-  onAnswered: (offer: Offer | null) => void;
+  /** `rest`: only one of its lines was answered, so the group still waits. */
+  onAnswered: (offer: Offer | null, rest: boolean) => void;
   /** Show every store's groups with this wording. */
   onWording: (text: string) => void;
 }) {
@@ -51,7 +52,10 @@ export function GroupCard({
       group.code && first
         ? { purchaseId: first.purchase_id, lineId: first.line_id, code: group.code.value }
         : null;
-    onAnswered(chosen && (code || barcode) ? { product: chosen, code, barcode } : null);
+    onAnswered(
+      chosen && (code || barcode) ? { product: chosen, code, barcode } : null,
+      !all && group.line_count > 1,
+    );
   };
   const [all, setAll] = useState(true);
   const [lineId, setLineId] = useState(group.lines[0]?.line_id ?? "");

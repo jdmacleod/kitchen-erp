@@ -23,6 +23,8 @@ interface AnswerProps {
   question: WeeklyQuestion;
   /** Answered here. The notice says what was done, unless the answer already said so. */
   onAnswered: (notice?: NoticeData, offer?: Offer | null) => void;
+  /** Only part of it was: what that teaches is offered, and the question stays. */
+  onPartly: (offer: Offer | null) => void;
   /** Its own page no longer has it: answered there, or by someone else. */
   onGone: () => void;
 }
@@ -50,6 +52,10 @@ function Waiting({
         Loading…
       </p>
     );
+  return <AlreadyAnswered onGone={onGone} />;
+}
+
+function AlreadyAnswered({ onGone }: { onGone: () => void }) {
   return (
     <div className="flex flex-wrap items-center gap-3 text-sm">
       <p role="status">This one was already answered.</p>
@@ -60,7 +66,7 @@ function Waiting({
   );
 }
 
-function IdentifyAnswer({ question, onAnswered, onGone }: AnswerProps) {
+function IdentifyAnswer({ question, onAnswered, onPartly, onGone }: AnswerProps) {
   const queue = useToIdentify();
   const navigate = useNavigate();
   const group = queue.data?.find((g) => `${g.vendor.id} ${g.raw_text_norm}` === question.subject);
@@ -70,7 +76,9 @@ function IdentifyAnswer({ question, onAnswered, onGone }: AnswerProps) {
       <GroupCard
         group={group}
         index={0}
-        onAnswered={(offer) => onAnswered(undefined, offer)}
+        // With some lines answered, the card starts again on those left.
+        key={group.lines.map((l) => l.line_id).join()}
+        onAnswered={(offer, rest) => (rest ? onPartly(offer) : onAnswered(undefined, offer))}
         onWording={(wording) =>
           void navigate(`/shop/receipts/identify?q=${encodeURIComponent(wording)}`)
         }
@@ -82,7 +90,8 @@ function IdentifyAnswer({ question, onAnswered, onGone }: AnswerProps) {
 function ProposalAnswer({ question, onAnswered, onGone }: AnswerProps) {
   const proposal = useProposal(question.subject);
   const missing = isApiError(proposal.error) && proposal.error.status === 404;
-  // Accepting changes its status before the form has said what it did, so once shown it stays.
+  // Accepting changes its status before the form has said what it did, so once shown the
+  // form stays. When someone else decided it, the line above it offers the way on.
   const pending = proposal.data?.status === "pending";
   const [shown, setShown] = useState(pending);
   if (pending && !shown) setShown(true);
@@ -95,11 +104,14 @@ function ProposalAnswer({ question, onAnswered, onGone }: AnswerProps) {
       />
     );
   return (
-    <ProposalReview
-      key={`${proposal.data.id} ${proposal.data.chosen_size ?? ""}`}
-      proposal={proposal.data}
-      onDecided={onAnswered}
-    />
+    <>
+      {pending ? null : <AlreadyAnswered onGone={onGone} />}
+      <ProposalReview
+        key={`${proposal.data.id} ${proposal.data.chosen_size ?? ""}`}
+        proposal={proposal.data}
+        onDecided={onAnswered}
+      />
+    </>
   );
 }
 

@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import type { WeeklyQuestion } from "../api/weeklyReview";
@@ -167,6 +167,40 @@ describe("the weekly review", () => {
     const user = userEvent.setup();
     expect(await screen.findByText("This one was already answered.")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Next question" }));
+    await screen.findByRole("heading", { name: "Which ingredient is “lantern root”?" });
+  });
+
+  it("stays on a wording until all its lines are answered", async () => {
+    const two = wording("HC OATS");
+    two.lines.push({ ...two.lines[0], line_id: "l-2", line_total: "4.00" });
+    let group = { ...two, line_count: 2 };
+    const calls = open([OATS, NAME], {
+      over: {
+        "GET /to-identify": () => jsonResponse(200, { items: [group] }),
+        "POST /to-identify/apply": () => {
+          group = { ...two, line_count: 1, lines: [two.lines[1]] };
+          return jsonResponse(200, { applied: 1 });
+        },
+      },
+    });
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("checkbox", { name: "Apply to all 2" }));
+    await user.click(screen.getByRole("button", { name: "Ignore" }));
+    await waitFor(() => expect(screen.queryByRole("checkbox")).not.toBeInTheDocument());
+    expect(screen.getByRole("heading", { name: "What is “HC OATS”?" })).toBeInTheDocument();
+    expect(screen.getByText(/2 questions left/)).toBeInTheDocument();
+    expect(posted(calls, "/to-identify/apply")).toMatchObject([{ line_ids: ["l-HC OATS"] }]);
+  });
+
+  it("offers the way on when someone else decides the product being looked at", async () => {
+    let status = "pending";
+    open([PAGE, NAME], {
+      over: { "GET /product-proposals/pp-1": () => jsonResponse(200, { ...proposal, status }) },
+    });
+    await screen.findByRole("button", { name: "Reject" });
+    status = "rejected";
+    fireEvent(window, new Event("visibilitychange"));
+    await userEvent.click(await screen.findByRole("button", { name: "Next question" }));
     await screen.findByRole("heading", { name: "Which ingredient is “lantern root”?" });
   });
 
