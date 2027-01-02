@@ -16,6 +16,7 @@ from __future__ import annotations
 import hashlib
 import time
 import uuid
+from collections.abc import Set as AbstractSet
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
@@ -56,7 +57,7 @@ from app.models import (
 )
 from app.models.geo import VendorLocation
 from app.models.purchases import REREAD_OPEN
-from app.services import recipe_cost_triggers, reread_transcribed
+from app.services import recipe_cost_triggers, reread_transcribed, saving_habits
 from app.services.purchases import ensure_not_voided, get_purchase
 from app.services.review import ReadRow, apply_rows
 
@@ -121,20 +122,29 @@ def make_proposal(
     unread_parts: list[int] | None = None,
     read_fallback: bool = False,
     fill: dict[str, Any] | None = None,
+    in_price_wordings: AbstractSet[str] = frozenset(),
 ) -> dict[str, Any]:
     """The proposal for a reading of ``purchase``'s receipt. Pure.
 
     ``read_fallback``: the reading came from the second transcript (#490), and
     ``receipt_text`` is that transcript. ``fill``: the header values Transcribe
     again would give a purchase missing them (#491); a total or tax there is the
-    one the lines are checked against.
+    one the lines are checked against. ``in_price_wordings``: what
+    ``saving_habits`` found for the receipt's store.
     """
     printed, tax = _totals(purchase)
     if fill and fill.get("total") is not None:
         printed = Decimal(fill["total"])
     if fill and fill.get("tax") is not None:
         tax = Decimal(fill["tax"])
-    assessed = assess.assess(read, receipt_text, printed, tax, unread_parts=unread_parts)
+    assessed = assess.assess(
+        read,
+        receipt_text,
+        printed,
+        tax,
+        unread_parts=unread_parts,
+        in_price_wordings=in_price_wordings,
+    )
     reading_flags = [*assessed.flags, *(["read_fallback"] if read_fallback else [])]
     proposal = proposal_of.propose(
         baseline=proposal_of.baseline_lines(lines_output),
@@ -153,32 +163,6 @@ def make_proposal(
     if read_fallback:
         proposal["text_source"] = "second_text"
     return proposal
-
-
-def header_fill(purchase: Purchase, header: dict[str, Any]) -> dict[str, Any]:
-    """What a new header reading gives that the purchase is missing (#491).
-
-    A value someone set, or the first reading found, is never replaced: only a
-    location not chosen, a date or total the reader could not find, and a tax
-    left blank.
-    """
-    fill: dict[str, Any] = {}
-    location = header.get("location") or {}
-    if purchase.vendor_location_id is None and location.get("vendor_location_id"):
-        fill["vendor_location_id"] = location["vendor_location_id"]
-        for candidate in location.get("candidates") or []:
-            if candidate.get("vendor_location_id") == location["vendor_location_id"]:
-                vendor, branch = candidate.get("vendor_name"), candidate.get("location_name")
-                # A branch named as its vendor is named once.
-                named = vendor if branch in (None, vendor) else f"{vendor}, {branch}"
-                fill["location_name"] = named
-    if "purchased_at_missing" in purchase.flags and header.get("purchased_at"):
-        fill["purchased_at"] = header["purchased_at"]
-    if "total_missing" in purchase.flags and header.get("total") is not None:
-        fill["total"] = header["total"]
-    if purchase.tax is None and header.get("tax") is not None:
-        fill["tax"] = header["tax"]
-    return fill
 
 
 def _apply_fill(purchase: Purchase, fill: dict[str, Any]) -> None:
@@ -270,6 +254,7 @@ async def request(db: AsyncSession, user: AppUser, purchase_id: uuid.UUID, mode:
             read,
             unread_parts=lines_output.get("unread_parts"),
             read_fallback=lines_output.get("text_source") == "second_text",
+            in_price_wordings=await saving_habits.for_purchase(db, purchase),
         )
         reread.proposal = proposal
         reread.status = "ready" if proposal_of.has_changes(proposal) else "no_changes"
@@ -460,8 +445,9 @@ async def apply(db: AsyncSession, user: AppUser, reread_id: uuid.UUID) -> LineRe
             "reread_stale",
             "The receipt was transcribed again since this re-read. Re-read it again.",
         )
-    if transcript is not None and header_fill(purchase, transcript["header"]["output"]) != (
-        transcript.get("fill") or {}
+    if transcript is not None and (
+        reread_transcribed.header_fill(purchase, transcript["header"]["output"])
+        != (transcript.get("fill") or {})
     ):
         # Someone set a detail the proposal would fill (or cleared one): it is
         # never overwritten, and the checks were made against the old values.
@@ -675,7 +661,7 @@ async def _transcribe(
             "output": header,
             "duration_ms": int((done - read_at) * 1000),
         },
-        "fill": header_fill(purchase, header),
+        "fill": reread_transcribed.header_fill(purchase, header),
     }
 
 
@@ -720,6 +706,7 @@ async def _read(db: AsyncSession, reread: LineReread, llm: LlmClient) -> None:
         unread_parts=lines_read.unread_parts,
         read_fallback=source.fallback,
         fill=fill,
+        in_price_wordings=await saving_habits.for_purchase(db, purchase, fill),
     )
     proposal["reader"] = {
         "parser": lines_read.parser,

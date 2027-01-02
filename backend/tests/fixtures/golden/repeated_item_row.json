@@ -1,0 +1,241 @@
+{
+  "header": {
+    "address_text": null,
+    "flags": [],
+    "location": {
+      "candidates": [],
+      "matched": false,
+      "vendor_id": null,
+      "vendor_location_id": null
+    },
+    "merchant_name": "JUNIPER MARKET",
+    "model_attempts": 1,
+    "parsed": true,
+    "phone_text": null,
+    "purchased_at": "2026-04-11T17:05:00+00:00",
+    "purchased_at_local": "2026-04-11 10:05",
+    "store_identifier": null,
+    "subtotal": null,
+    "tax": "0.00",
+    "total": "12.60"
+  },
+  "lines": {
+    "line_count": 7,
+    "lines": [
+      {
+        "flags": [],
+        "in_price_amount": null,
+        "line_kind": "item",
+        "line_total": "4.25",
+        "parent_seq": null,
+        "printed_row": "LANTERN OATS 4.25 F",
+        "purchase_line_id": "<uuid>",
+        "qty": "1",
+        "raw_text": "LANTERN OATS 4.25 F",
+        "seq": 1,
+        "unit": "each",
+        "unit_price": null
+      },
+      {
+        "flags": [
+          "repeated_row_restored"
+        ],
+        "in_price_amount": null,
+        "line_kind": "item",
+        "line_total": "3.60",
+        "parent_seq": null,
+        "printed_row": "MOSSGLEN RICE 3.60 F",
+        "purchase_line_id": "<uuid>",
+        "qty": "1",
+        "raw_text": "MOSSGLEN RICE 3.60 F",
+        "seq": 2,
+        "unit": "each",
+        "unit_price": null
+      },
+      {
+        "flags": [
+          "parent_inferred",
+          "saving_in_price_by_total"
+        ],
+        "in_price_amount": "0.90",
+        "line_kind": "discount",
+        "line_total": "0",
+        "parent_seq": 2,
+        "printed_row": "Club Savings 0.90",
+        "purchase_line_id": "<uuid>",
+        "qty": null,
+        "raw_text": "Club Savings 0.90",
+        "seq": 3,
+        "unit": null,
+        "unit_price": null
+      },
+      {
+        "flags": [],
+        "in_price_amount": null,
+        "line_kind": "item",
+        "line_total": "3.60",
+        "parent_seq": null,
+        "printed_row": "MOSSGLEN RICE 3.60 F",
+        "purchase_line_id": "<uuid>",
+        "qty": "1",
+        "raw_text": "MOSSGLEN RICE 3.60 F",
+        "seq": 4,
+        "unit": "each",
+        "unit_price": null
+      },
+      {
+        "flags": [
+          "parent_inferred",
+          "saving_in_price_by_total"
+        ],
+        "in_price_amount": "0.90",
+        "line_kind": "discount",
+        "line_total": "0",
+        "parent_seq": 4,
+        "printed_row": "Club Savings 0.90",
+        "purchase_line_id": "<uuid>",
+        "qty": null,
+        "raw_text": "Club Savings 0.90",
+        "seq": 5,
+        "unit": null,
+        "unit_price": null
+      },
+      {
+        "flags": [],
+        "in_price_amount": null,
+        "line_kind": "item",
+        "line_total": "1.15",
+        "parent_seq": null,
+        "printed_row": "HARBOUR BEANS 1.15 F",
+        "purchase_line_id": "<uuid>",
+        "qty": "1",
+        "raw_text": "HARBOUR BEANS 1.15 F",
+        "seq": 6,
+        "unit": "each",
+        "unit_price": null
+      },
+      {
+        "flags": [],
+        "in_price_amount": null,
+        "line_kind": "tax",
+        "line_total": "0.00",
+        "parent_seq": null,
+        "printed_row": "TAX 0.00",
+        "purchase_line_id": "<uuid>",
+        "qty": null,
+        "raw_text": "TAX 0.00",
+        "seq": 7,
+        "unit": null,
+        "unit_price": null
+      }
+    ],
+    "model_attempts": 1,
+    "parsed": true,
+    "parser": "llm-generic",
+    "parser_version": "11",
+    "printed_checks": {
+      "payment": "12.60"
+    },
+    "purchase_flags": [],
+    "purchase_id": "<uuid>",
+    "read_lines": {
+      "lines": [
+        {
+          "line_kind": "item",
+          "line_total": "4.25",
+          "parent_index": null,
+          "qty": null,
+          "raw_text": "LANTERN OATS 4.25 F",
+          "unit": null,
+          "unit_price": null
+        },
+        {
+          "line_kind": "discount",
+          "line_total": "0.90",
+          "parent_index": null,
+          "qty": null,
+          "raw_text": "Club Savings 0.90",
+          "unit": null,
+          "unit_price": null
+        },
+        {
+          "line_kind": "item",
+          "line_total": "3.60",
+          "parent_index": null,
+          "qty": null,
+          "raw_text": "MOSSGLEN RICE 3.60 F",
+          "unit": null,
+          "unit_price": null
+        },
+        {
+          "line_kind": "discount",
+          "line_total": "0.90",
+          "parent_index": null,
+          "qty": null,
+          "raw_text": "Club Savings 0.90",
+          "unit": null,
+          "unit_price": null
+        },
+        {
+          "line_kind": "item",
+          "line_total": "1.15",
+          "parent_index": null,
+          "qty": null,
+          "raw_text": "HARBOUR BEANS 1.15 F",
+          "unit": null,
+          "unit_price": null
+        },
+        {
+          "line_kind": "tax",
+          "line_total": "0.00",
+          "parent_index": null,
+          "qty": null,
+          "raw_text": "TAX 0.00",
+          "unit": null,
+          "unit_price": null
+        }
+      ]
+    },
+    "reconciliation": {
+      "checked": true,
+      "computed_total": "12.60",
+      "deposits": "0",
+      "difference": "0.00",
+      "discounts": "0",
+      "fees": "0",
+      "items": "12.60",
+      "mismatch": false,
+      "printed_total": "12.60",
+      "tax": "0.00",
+      "tax_source": "lines"
+    },
+    "rules_version": 10
+  },
+  "ocr": {
+    "chars": 183,
+    "skipped": [],
+    "text": "ledmobbffoocoead"
+  },
+  "requests": [
+    {
+      "messages_digest": "ihakkpaknngnflff",
+      "options": {
+        "num_ctx": 8192,
+        "num_predict": 8192,
+        "temperature": 0
+      },
+      "read_timeout": 2.0,
+      "stage": "header"
+    },
+    {
+      "messages_digest": "igjcmdohlodpibcc",
+      "options": {
+        "num_ctx": 8192,
+        "num_predict": 8192,
+        "temperature": 0
+      },
+      "read_timeout": 35.0,
+      "stage": "lines"
+    }
+  ]
+}

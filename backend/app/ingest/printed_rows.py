@@ -39,11 +39,17 @@ from app.ingest.lines import (
 #   and keeps its amount in in_price_amount.
 # saving_amount_from_row: as saving_in_price, with the saving read one digit off
 #   the difference its item prints; the amount kept is the item's difference.
+# saving_in_price_by_habit: see app.ingest.saving_habits.
 # saving_in_price_by_total: no row proves it, but counting every remaining saving
 #   as already in the price is the one reading that matches the printed total
 #   (and the printed savings total, when there is one). Kept for a careful look.
 IN_PRICE_FLAGS = frozenset(
-    {"saving_in_price", "saving_amount_from_row", "saving_in_price_by_total"}
+    {
+        "saving_in_price",
+        "saving_amount_from_row",
+        "saving_in_price_by_habit",
+        "saving_in_price_by_total",
+    }
 )
 
 # How far ahead of the last matched row a line's row may be. The model reads in

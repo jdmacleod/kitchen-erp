@@ -189,6 +189,8 @@ export const PRICE_FLAGS = [
   "saving_already_netted",
   "saving_amount_from_row",
   "saving_in_price_by_total",
+  "saving_in_price_by_habit",
+  "repeated_row_restored",
   "deposit_rate_row",
   "deposit_total",
   "department_heading",
@@ -241,6 +243,9 @@ const FLAG_LABELS: Record<string, string> = {
   saving_in_price: "saving already in the price",
   saving_amount_from_row: "saving read from its item's prices",
   saving_in_price_by_total: "in the price, by the totals: check",
+  // Issue 654: as this store's earlier receipts had it, and a second copy of a row put back.
+  saving_in_price_by_habit: "in the price, as at this store before: check",
+  repeated_row_restored: "printed more than once: check",
   // A deposit's rate row, or the line totalling the deposits, read as more deposit.
   deposit_rate_row: "the deposit's rate, already counted",
   deposit_total: "the deposits' total, already counted",
