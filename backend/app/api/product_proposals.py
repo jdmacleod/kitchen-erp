@@ -135,7 +135,8 @@ async def accept_proposal(
         await proposals.rematch_pending(db, accepted.product_id)
         if (accepted.result or {}).get("identifiers"):
             # Receipt lines that print the new code and wait in the queue resolve now.
-            await waiting_lines.match_waiting(db, user, accepted.product_id)
+            declined = [] if payload.match_lines else await identify_queue.lines_of(db, accepted)
+            await waiting_lines.match_waiting(db, user, accepted.product_id, skip=declined)
         # Clipped for waiting receipt lines: they are this product now (2D).
         if payload.match_lines:
             await identify_queue.identify_for_proposal(db, user, accepted)

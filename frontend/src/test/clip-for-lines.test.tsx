@@ -176,8 +176,24 @@ describe("a page about something else than the marked lines", () => {
     await screen.findByText(/Saved ·/);
     const posted = calls.find((c) => c.path === "/product-captures");
     expect((posted?.body as { for_lines?: unknown }).for_lines).toBeUndefined();
+    expect(posted?.body).toMatchObject({
+      not_for_lines: { vendor_id: STORE, raw_text_norm: "HC ROLLED OATS" },
+    });
     expect(readClipTarget()).not.toBeNull();
   });
+
+  it("doesn't wait long for a check that stalls", async () => {
+    setClipTarget(target);
+    const routes = clipRoutes(STORE);
+    mockApi({
+      ...routes,
+      "POST /product-captures/line-check": () => new Promise<Response>(() => undefined),
+    });
+    await openClip(userEvent.setup());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Save" })).toBeEnabled(), {
+      timeout: 4500,
+    });
+  }, 10_000);
 
   it("doesn't warn on another store's page until the lines are ticked", async () => {
     setClipTarget(target);

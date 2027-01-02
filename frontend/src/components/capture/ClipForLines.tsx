@@ -35,9 +35,17 @@ export interface Mismatch {
   title: string;
 }
 
-/** Asks whether the page and the marked lines share a word (issue 684). Not knowing is
- * no reason to warn, or to hold up a save. */
-export async function checkLines(
+/** How long a save waits to hear whether the page is about the lines. */
+const CHECK_MS = 3000;
+
+/** Asks whether the page and the marked lines share a word (issue 684). Not knowing, or
+ * not knowing soon, is no reason to warn or to hold up a save. */
+export function checkLines(...args: Parameters<typeof askLines>): Promise<Mismatch | null> {
+  const late = new Promise<null>((resolve) => setTimeout(() => resolve(null), CHECK_MS));
+  return Promise.race([askLines(...args), late]);
+}
+
+async function askLines(
   target: ClipTarget | null,
   page: {
     page_url: string;

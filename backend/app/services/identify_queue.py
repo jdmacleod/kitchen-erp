@@ -214,6 +214,13 @@ async def lines_for(db: AsyncSession, proposal: ProductProposal) -> dict[str, An
     }
 
 
+async def lines_of(db: AsyncSession, proposal: ProductProposal) -> list[uuid.UUID]:
+    """The lines a proposal was clipped for that still wait."""
+    if proposal.for_vendor_id is None or not proposal.for_raw_text_norm:
+        return []
+    return await queued_line_ids(db, proposal.for_vendor_id, proposal.for_raw_text_norm)
+
+
 async def identify_for_proposal(db: AsyncSession, user: AppUser, proposal: ProductProposal) -> int:
     """Once a clipped proposal is accepted, identify the lines it was clipped for as its
     product, and record how many in its result. Lines answered meanwhile are left be."""

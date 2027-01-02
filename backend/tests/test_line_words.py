@@ -178,6 +178,9 @@ def test_with_two_vocabulary_words_fitting_no_vocabulary_change_is_made(case, ot
         ("CAR WAX", ["Soft caramels"], False),  # too short to say so
         ("ZZQ", ["Aged Gouda"], True),  # learned
         ("MAC AND CHEESE", ["Salt and pepper"], False),  # "and" is nothing in common
+        ("SALT/PEPPER MIX", ["Salt and pepper seasoning"], True),  # split at punctuation
+        ("BEETS-PICKLED", ["Aged Gouda"], False),
+        ("JALAPENO", ["Pickled jalapeño"], True),  # accents don't print
         ("4011 2.31 LB", ["Aged Gouda"], True),  # only a code: nothing to doubt
         ("PICKLED BEETS", [None, ""], True),  # the page says nothing
     ],
