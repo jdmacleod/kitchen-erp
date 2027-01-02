@@ -256,6 +256,17 @@ async def identify_for_proposal(db: AsyncSession, user: AppUser, proposal: Produ
     older_ids = [str(i) for i in older]
     product = await db.get(Product, proposal.product_id)
     taught = line_words.align(proposal.for_raw_text_norm, product.name) if product else []
+    # Saved with the first line's match, since each line commits by itself: if a later one
+    # fails, those already matched can still be undone.
+    if lines:
+        proposal.result = {
+            **(proposal.result or {}),
+            "identified_lines": len(lines),
+            "identified_line_ids": [str(i) for i in lines],
+            "older_line_ids": older_ids,
+            "wording_before": before,
+            "taught_words": [list(pair) for pair in taught],
+        }
     applied = await apply_to_identify(
         db,
         user,
@@ -265,13 +276,6 @@ async def identify_for_proposal(db: AsyncSession, user: AppUser, proposal: Produ
         ignore=False,
         line_ids=lines,
     )
-    proposal.result = {
-        **(proposal.result or {}),
-        "identified_lines": applied,
-        "identified_line_ids": [str(i) for i in lines],
-        "older_line_ids": older_ids,
-        "wording_before": before,
-        "taught_words": [list(pair) for pair in taught],
-    }
+    proposal.result = {**(proposal.result or {}), "identified_lines": applied}
     await db.commit()
     return applied
