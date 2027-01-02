@@ -14797,6 +14797,21 @@
         "title": "PhoneRecipeList",
         "type": "object"
       },
+      "PhoneRecipes": {
+        "additionalProperties": false,
+        "description": "Whether a connected phone may carry the recipes.",
+        "properties": {
+          "allowed": {
+            "title": "Allowed",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "allowed"
+        ],
+        "title": "PhoneRecipes",
+        "type": "object"
+      },
       "PhotoSummary": {
         "additionalProperties": false,
         "description": "A product's main photo, as a list or a header shows it.",
@@ -27448,6 +27463,60 @@
           }
         },
         "summary": "Create Token",
+        "tags": [
+          "api-tokens"
+        ]
+      }
+    },
+    "/api/v1/api-tokens/{token_id}/recipes": {
+      "put": {
+        "description": "Lets a connected phone carry the recipes, or takes that back.\n\nA phone's own token can't do this, so an app update never widens what it may read.",
+        "operationId": "set_phone_recipes_api_v1_api_tokens__token_id__recipes_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Token Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhoneRecipes"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTokenOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Phone Recipes",
         "tags": [
           "api-tokens"
         ]

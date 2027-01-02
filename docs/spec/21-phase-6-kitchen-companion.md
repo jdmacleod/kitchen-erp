@@ -110,7 +110,8 @@ phone's lock.
 
 A phone gains `kitchen:read` when a person allows it: **Connect a phone** includes it and
 says so, and a phone connected earlier is given it with **Allow recipes** beside its name
-in Settings > API tokens, with no second code to scan. `kitchen:record` is given with it
+in Settings > API tokens, with no second code to scan. **Stop recipes** takes it back, and the
+phone deletes its copy when it next connects. `kitchen:record` is given with it
 once 6E's corrections are built. An app update never widens what a phone can read, and a
 phone without them keeps sending receipts.
 

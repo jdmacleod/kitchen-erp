@@ -121,6 +121,8 @@ def qr_rows(text: str) -> list[str]:
 async def connect_phone(
     db: AsyncSession, user: AppUser, name: str, address: str
 ) -> tuple[ApiToken, list[str]]:
-    """A new receipts:capture token and the code that carries it to the phone."""
-    token, plaintext = await identity.create_api_token(db, user, name, ["receipts:capture"])
+    """A phone's new token, and the code that carries it there. It sends receipts and
+    carries the recipes (21, "The copy")."""
+    scopes = [identity.RECIPES_SCOPE, identity.PHONE_SCOPE]
+    token, plaintext = await identity.create_api_token(db, user, name, scopes)
     return token, qr_rows(connection_text(address, token.id, plaintext, known_addresses()))

@@ -166,3 +166,56 @@ describe("phones among the tokens", () => {
     expect(script).not.toHaveTextContent(quiet);
   });
 });
+
+describe("recipes on a phone (21, 6E)", () => {
+  it("allows them for a phone connected earlier, and takes that back", async () => {
+    const phone: ApiToken = {
+      id: "0192a1b2-3c4d-7e5f-8a6b-1c2d3e4f5acc",
+      name: "Hall phone",
+      scopes: ["receipts:capture"],
+      created_at: "2027-01-01T04:05:06Z",
+      last_used_at: null,
+      revoked_at: null,
+    };
+    const script = { ...phone, id: phone.id.replace("acc", "add"), name: "Script", scopes: ["*"] };
+    const gone = {
+      ...phone,
+      id: phone.id.replace("acc", "aee"),
+      name: "Old phone",
+      revoked_at: "2027-01-01T05:00:00Z",
+    };
+    let held = phone;
+    let refuses = false;
+    const calls = mockApi({
+      "GET /auth/me": () => jsonResponse(200, adminUser),
+      "GET /health": () => jsonResponse(200, { status: "ok" }),
+      "GET /api-tokens": () => jsonResponse(200, { items: [held, script, gone] }),
+      [`PUT /api-tokens/${phone.id}/recipes`]: () => {
+        if (refuses)
+          return jsonResponse(409, { error: { code: "token_revoked", message: "Revoked." } });
+        const on = held.scopes.length === 1;
+        held = { ...held, scopes: on ? ["kitchen:read", "receipts:capture"] : phone.scopes };
+        return jsonResponse(200, held);
+      },
+    });
+    const user = userEvent.setup();
+    renderApp("/settings/tokens");
+
+    const allow = await screen.findByRole("button", { name: "Allow recipes for Hall phone" });
+    expect(screen.getAllByRole("button", { name: /recipes for/ })).toHaveLength(1);
+    await user.click(allow);
+    const stop = await screen.findByRole("button", { name: "Stop recipes for Hall phone" });
+    expect(stop).toHaveFocus();
+    expect(screen.getByText(/reach this phone when it next connects/)).toBeInTheDocument();
+    expect(screen.getByText(/and carry the recipes/)).toBeInTheDocument();
+    await user.click(stop);
+    await screen.findByRole("button", { name: "Allow recipes for Hall phone" });
+    expect(screen.getByText(/leave this phone when it next connects/)).toBeInTheDocument();
+    const sent = calls.filter((c) => c.path.endsWith("/recipes")).map((c) => c.body);
+    expect(sent).toEqual([{ allowed: true }, { allowed: false }]);
+
+    refuses = true;
+    await user.click(screen.getByRole("button", { name: "Allow recipes for Hall phone" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Revoked.");
+  });
+});

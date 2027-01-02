@@ -7,7 +7,7 @@ import { adminUser, jsonResponse, mockApi, renderApp } from "./helpers";
 const made: ApiToken = {
   id: "0192a1b2-3c4d-7e5f-8a6b-1c2d3e4f5acc",
   name: "Hall phone",
-  scopes: ["receipts:capture"],
+  scopes: ["kitchen:read", "receipts:capture"],
   created_at: "2027-01-01T04:05:06Z",
   last_used_at: null,
   revoked_at: null,
@@ -66,7 +66,9 @@ describe("connect a phone (19, 6A)", () => {
     expect(screen.getByRole("heading", { name: /Scan this with/ })).toHaveFocus();
 
     const list = await screen.findByRole("list", { name: "Your tokens" });
-    expect(within(list).getByText(/Send receipts from a phone/)).toBeInTheDocument();
+    expect(
+      within(list).getByText(/Send receipts from a phone, and carry the recipes/),
+    ).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Done" }));
     expect(screen.queryByRole("img", { name: /Connection code/ })).not.toBeInTheDocument();

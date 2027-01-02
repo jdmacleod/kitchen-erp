@@ -99,6 +99,12 @@ class ApiTokenCreate(ApiModel):
         return self
 
 
+class PhoneRecipes(ApiModel):
+    """Whether a connected phone may carry the recipes."""
+
+    allowed: bool
+
+
 class ApiTokenCreated(ApiModel):
     token: ApiTokenOut
     plaintext: str

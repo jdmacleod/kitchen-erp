@@ -99,7 +99,7 @@ until the header has been read, which tells waiting receipts apart (#457).
 
 **Connecting a phone.** Settings gains "Connect a phone": it creates a
 `receipts:capture` token and shows a QR code with the server's address, the
-token's id and the token. The code is shown once. The phone is listed with the
+token's id and the token. Since 6E (`21`) the token carries `kitchen:read` as well. The code is shown once. The phone is listed with the
 other tokens and revoked there.
 
 The code holds one line of JSON, version 1:

@@ -63,8 +63,8 @@ export function ConnectPhoneDrawer({
     >
       <form id="connect-phone" onSubmit={onSubmit} className="flex flex-col gap-4">
         <p className="text-sm text-neutral-600 dark:text-neutral-400">
-          For the receipt capture app, which is still being built. The phone can send receipts and
-          read your list of stores, and nothing else.
+          For the phone app, which is still being built. The phone can send receipts, read your list
+          of stores and carry your recipes, and nothing else.
         </p>
         {connect.isError ? <Alert tone="error">{errorMessage(connect.error)}</Alert> : null}
         <Field

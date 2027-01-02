@@ -341,7 +341,7 @@ async def test_a_phone_connects_from_its_code_alone(
     assert made.status_code == 201, made.text
     assert made.headers["Cache-Control"] == "no-store"
     body = made.json()
-    assert body["token"]["scopes"] == ["receipts:capture"]
+    assert body["token"]["scopes"] == ["kitchen:read", "receipts:capture"]
     held = json.loads(scan(body["code"]))
     assert set(held) == {"v", "address", "token_id", "token"}
     assert held["address"] == "http://kitchen.local:8080" and held["v"] == 1

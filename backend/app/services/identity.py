@@ -268,6 +268,29 @@ async def revoke_api_token(db: AsyncSession, user: AppUser, token_id: uuid.UUID)
     return token
 
 
+PHONE_SCOPE = "receipts:capture"
+RECIPES_SCOPE = "kitchen:read"
+
+
+async def set_phone_recipes(
+    db: AsyncSession, user: AppUser, token_id: uuid.UUID, allowed: bool
+) -> ApiToken:
+    """Lets a connected phone carry the recipes, or stops it (21, "The copy"). The phone
+    keeps its token, so there is no second code to scan."""
+    token = await db.get(ApiToken, token_id, with_for_update=True)
+    if token is None or token.user_id != user.id:
+        raise ApiError(404, "not_found", "No such token.")
+    if PHONE_SCOPE not in token.scopes:
+        raise ApiError(409, "not_a_phone", "Only a connected phone can be given the recipes.")
+    if token.revoked_at is not None:
+        raise ApiError(409, "token_revoked", "This phone's access was revoked. Connect it again.")
+    others = set(token.scopes) - {RECIPES_SCOPE}
+    token.scopes = sorted(others | {RECIPES_SCOPE} if allowed else others)
+    await db.commit()
+    await db.refresh(token)
+    return token
+
+
 @dataclass(frozen=True)
 class TokenHolder:
     """The user a bearer token stands for, and what that token may do."""

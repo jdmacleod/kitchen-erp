@@ -200,3 +200,72 @@ def test_the_staple_rule(uses: int, recipes: int, keeps: str, category: str | No
 )
 def test_who_a_recipe_came_from(meta: dict[str, Any], said: tuple[str | None, str | None]):
     assert credit(meta) == said
+
+
+# --- who may carry it (6E.7) ---------------------------------------------------------
+
+
+async def test_a_phone_connected_by_code_carries_the_recipes(
+    admin_client: httpx.AsyncClient,
+):
+    made = await admin_client.post(
+        "/api/v1/capture/phones", json={"name": "phone", "address": "http://kitchen.local:8080"}
+    )
+    assert made.json()["token"]["scopes"] == ["kitchen:read", "receipts:capture"]
+
+
+async def test_an_earlier_phone_is_allowed_and_stopped_with_the_token_it_has(
+    admin_client: httpx.AsyncClient, client: httpx.AsyncClient
+):
+    made = (
+        await admin_client.post(
+            "/api/v1/api-tokens", json={"name": "phone", "scopes": ["receipts:capture"]}
+        )
+    ).json()
+    path = f"/api/v1/api-tokens/{made['token']['id']}/recipes"
+    held = {"Authorization": f"Bearer {made['plaintext']}"}
+    async with httpx.AsyncClient(transport=client._transport, base_url="http://test") as phone:
+        assert (await phone.get(RECIPES, headers=held)).status_code == 403
+        # Never by the phone itself.
+        assert (await phone.put(path, json={"allowed": True}, headers=held)).status_code == 403
+
+        for _ in range(2):  # twice is harmless
+            allowed = await admin_client.put(path, json={"allowed": True})
+            assert allowed.status_code == 200, allowed.text
+            assert allowed.json()["scopes"] == ["kitchen:read", "receipts:capture"]
+        assert (await phone.get(RECIPES, headers=held)).status_code == 200
+        assert (await phone.get("/api/v1/purchases", headers=held)).status_code == 403
+
+        stopped = await admin_client.put(path, json={"allowed": False})
+        assert stopped.json()["scopes"] == ["receipts:capture"]
+        assert (await phone.get(RECIPES, headers=held)).status_code == 403
+        assert (await phone.get("/api/v1/capture/stores", headers=held)).status_code == 200
+
+
+async def test_only_ones_own_connected_phone_is_given_the_recipes(
+    admin_client: httpx.AsyncClient, owner_conn: asyncpg.Connection
+):
+    async def make(scope: str) -> str:
+        r = await admin_client.post("/api/v1/api-tokens", json={"name": "t", "scopes": [scope]})
+        return f"/api/v1/api-tokens/{r.json()['token']['id']}"
+
+    async def allow(path: str) -> tuple[int, str]:
+        r = await admin_client.put(f"{path}/recipes", json={"allowed": True})
+        return r.status_code, r.json()["error"]["code"]
+
+    for scope in ("*", "vendors:read"):
+        assert await allow(await make(scope)) == (409, "not_a_phone")
+    revoked = await make("receipts:capture")
+    await admin_client.post(f"{revoked}/revoke")
+    assert await allow(revoked) == (409, "token_revoked")
+    assert await allow(f"/api/v1/api-tokens/{uuid.uuid4()}") == (404, "not_found")
+    other = await make("receipts:capture")
+    someone = await owner_conn.fetchval(
+        "INSERT INTO app_user (id, email, display_name, password_hash, role, active)"
+        " VALUES (gen_random_uuid(), 'wren@example.com', 'Wren', 'x', 'member', true)"
+        " RETURNING id"
+    )
+    await owner_conn.execute(
+        "UPDATE api_token SET user_id = $1 WHERE id = $2", someone, uuid.UUID(other.split("/")[-1])
+    )
+    assert await allow(other) == (404, "not_found")

@@ -178,6 +178,20 @@ export function useRevokeToken() {
   });
 }
 
+/** Whether a connected phone may carry the recipes (21, "The copy"). */
+export function usePhoneRecipes() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, allowed }: { id: string; allowed: boolean }) =>
+      api<ApiToken>(`/api-tokens/${encodeURIComponent(id)}/recipes`, {
+        method: "PUT",
+        body: { allowed },
+      }),
+    // Waited for, so that the row never says one thing and its button another.
+    onSuccess: () => client.invalidateQueries({ queryKey: queryKeys.tokens }),
+  });
+}
+
 // --- health -----------------------------------------------------------------
 
 export function useHealth() {

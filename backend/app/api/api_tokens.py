@@ -5,7 +5,13 @@ import uuid
 from fastapi import APIRouter, Response, status
 
 from app.api.deps import CurrentUser, DbSession
-from app.schemas.identity import ApiTokenCreate, ApiTokenCreated, ApiTokenList, ApiTokenOut
+from app.schemas.identity import (
+    ApiTokenCreate,
+    ApiTokenCreated,
+    ApiTokenList,
+    ApiTokenOut,
+    PhoneRecipes,
+)
 from app.services import identity
 
 router = APIRouter(prefix="/api-tokens", tags=["api-tokens"])
@@ -35,3 +41,16 @@ async def create_token(
 @router.post("/{token_id}/revoke", response_model=ApiTokenOut)
 async def revoke_token(token_id: uuid.UUID, user: CurrentUser, db: DbSession) -> ApiTokenOut:
     return ApiTokenOut.model_validate(await identity.revoke_api_token(db, user, token_id))
+
+
+@router.put("/{token_id}/recipes", response_model=ApiTokenOut)
+async def set_phone_recipes(
+    token_id: uuid.UUID, payload: PhoneRecipes, user: CurrentUser, db: DbSession
+) -> ApiTokenOut:
+    """Lets a connected phone carry the recipes, or takes that back.
+
+    A phone's own token can't do this, so an app update never widens what it may read.
+    """
+    return ApiTokenOut.model_validate(
+        await identity.set_phone_recipes(db, user, token_id, payload.allowed)
+    )

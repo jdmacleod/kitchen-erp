@@ -1,7 +1,7 @@
 import { useRef, useState, type FormEvent } from "react";
 import type { ConnectedPhone } from "../../api/capture";
 import { errorMessage } from "../../api/client";
-import { useCreateToken, useRevokeToken, useTokens } from "../../api/queries";
+import { useCreateToken, usePhoneRecipes, useRevokeToken, useTokens } from "../../api/queries";
 import type { ApiToken } from "../../api/types";
 import type { FocusOnClose } from "../../components/Dialog";
 import { ConnectPhoneDrawer, PhoneCode } from "../../components/settings/ConnectPhone";
@@ -50,11 +50,17 @@ export const TOKEN_ACCESS = [
 ] as const;
 type Access = (typeof TOKEN_ACCESS)[number]["value"];
 
-/** A phone's token is made by "Connect a phone", so it is not one of the choices. */
-const PHONE_ACCESS = { scopes: ["receipts:capture"], label: "Send receipts from a phone" };
+/** A phone's token is made by "Connect a phone", so these are not among the choices. */
+const RECIPES_SCOPE = "kitchen:read";
+const PHONE_ACCESS = [
+  { scopes: ["receipts:capture"], label: "Send receipts from a phone" },
+  {
+    scopes: [RECIPES_SCOPE, "receipts:capture"],
+    label: "Send receipts from a phone, and carry the recipes",
+  },
+];
 
-const isPhone = (token: ApiToken) =>
-  token.scopes.length === 1 && token.scopes[0] === PHONE_ACCESS.scopes[0];
+const isPhone = (token: ApiToken) => token.scopes.includes("receipts:capture");
 
 /** A phone that nobody scans with is quiet too, so this informs and doesn't warn. */
 const QUIET_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
@@ -69,7 +75,7 @@ function isQuiet(token: ApiToken, now: number = Date.now()): boolean {
 export function accessLabel(scopes: string[]): string {
   const key = [...scopes].sort().join(" ");
   return (
-    [...TOKEN_ACCESS, PHONE_ACCESS].find((a) => [...a.scopes].sort().join(" ") === key)?.label ??
+    [...TOKEN_ACCESS, ...PHONE_ACCESS].find((a) => [...a.scopes].sort().join(" ") === key)?.label ??
     scopes.join(", ")
   );
 }
@@ -291,6 +297,38 @@ function NewTokenPanel({ reveal, onDismiss }: { reveal: Reveal; onDismiss: () =>
   );
 }
 
+/** Lets a phone carry the recipes, or stops it. The phone finds out when it next connects. */
+function PhoneRecipes({ token }: { token: ApiToken }) {
+  const change = usePhoneRecipes();
+  const allowed = token.scopes.includes(RECIPES_SCOPE);
+  const words = allowed ? "Stop recipes" : "Allow recipes";
+
+  return (
+    <div className="flex flex-wrap items-center gap-3 lg:justify-end">
+      <span role="status" className="text-sm empty:hidden">
+        {change.isSuccess
+          ? allowed
+            ? "The recipes reach this phone when it next connects."
+            : "The recipes leave this phone when it next connects."
+          : ""}
+      </span>
+      {change.isError ? (
+        <span role="alert" className="text-sm text-red-700 dark:text-red-300">
+          {errorMessage(change.error)}
+        </span>
+      ) : null}
+      <Button
+        variant="secondary"
+        disabled={change.isPending}
+        onClick={() => change.mutate({ id: token.id, allowed: !allowed })}
+        aria-label={`${words} for ${token.name}`}
+      >
+        {words}
+      </Button>
+    </div>
+  );
+}
+
 function TokenRow({ token, onRevoked }: { token: ApiToken; onRevoked: () => void }) {
   const revoke = useRevokeToken();
   const [confirming, setConfirming] = useState(false);
@@ -338,6 +376,7 @@ function TokenRow({ token, onRevoked }: { token: ApiToken; onRevoked: () => void
           </p>
         ) : null}
       </div>
+      {isPhone(token) && !revoked && !confirming ? <PhoneRecipes token={token} /> : null}
       {revoked ? null : confirming ? (
         <div className="flex gap-2" role="group" aria-label={`Confirm revoking ${token.name}`}>
           <Button
