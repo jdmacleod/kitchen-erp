@@ -6,7 +6,7 @@ import json
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 
 from app.models import PriceObservationVoid, ProductProposal, PurchaseLine, ReceiptAlias
 from app.services import line_words
@@ -120,6 +120,31 @@ async def test_undo_leaves_a_line_pointed_elsewhere_since(
     # The person gave the wording its new meaning, so it is kept.
     alias = await db_session.scalar(select(ReceiptAlias).where(ReceiptAlias.raw_text_norm == OATS))
     assert str(alias.product_id) == flour.json()["id"]
+
+
+async def test_undo_leaves_lines_the_wording_matched_before_the_clip(
+    admin_client, admin, db_session, no_network
+):
+    """It meant this product once, then nothing, and the clip taught it again."""
+    store, _ = await _setup(admin_client, admin, db_session)
+    line = [{"raw_text": f"{OATS} 3.59", "line_total": "3.59"}]
+    first = await _accept(admin_client, store)
+    product_id = first["result"]["product_id"]
+    await _committed(admin_client, admin, db_session, store, line)  # matched by the wording
+    await db_session.execute(delete(ReceiptAlias).where(ReceiptAlias.raw_text_norm == OATS))
+    await db_session.commit()
+    await _committed(admin_client, admin, db_session, store, line)  # so this one waits
+
+    for_lines = {"vendor_id": store["vendor"]["id"], "raw_text_norm": OATS}
+    r = await admin_client.post(f"{API}/product-captures", json=page(for_lines=for_lines))
+    again = await admin_client.post(
+        f"{API}/product-proposals/{r.json()['id']}/accept",
+        json={"action": "update", "product_id": product_id},
+    )
+    assert again.status_code == 200, again.text
+    await _committed(admin_client, admin, db_session, store, line)  # read since, so the clip's
+    assert (await _undo(admin_client, again.json())).json() == {"lines": 2}
+    assert len(await _prices(admin_client, product_id)) == 3
 
 
 async def test_undo_forgets_the_words_it_taught(admin_client, admin, db_session, no_network):

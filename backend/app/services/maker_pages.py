@@ -14,7 +14,8 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any, Literal
 
-from sqlalchemy import delete, select, text
+from sqlalchemy import delete, func, select, text
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.catalog import extract as ladder
@@ -51,12 +52,14 @@ async def settle_site(
         return None
     if maker is None:
         return await site_name(db, page_url)
-    site = await db.scalar(select(MakerSite).where(MakerSite.host == host).with_for_update())
-    if site is None:
-        db.add(MakerSite(id=new_id(), host=host, name=maker))
-    else:
-        site.name = maker
-    await db.flush()
+    # Two first pages of one site may arrive at once: the later answer wins.
+    await db.execute(
+        insert(MakerSite)
+        .values(id=new_id(), host=host, name=maker)
+        .on_conflict_do_update(
+            constraint="uq_maker_site_host", set_={"name": maker, "updated_at": func.now()}
+        )
+    )
     return maker
 
 
