@@ -53,6 +53,8 @@ class Size:
     url: str | None = None
     bundle: bool = False
     count: int | None = None
+    # The page says what each one holds ("2 x 24 oz"), so there is nothing to work out.
+    stated: bool = False
     # The page's own address names this one.
     here: bool = False
 
@@ -121,11 +123,12 @@ def _size(node: Mapping[str, Any], page_url: str) -> Size | None:
             count = count or int(found.group(1) or found.group(2))
             bundle = bundle or count > 1
         bundle = bundle or bool(_BUNDLE.search(text))
-    for text in texts:
-        if multi := ladder._MULTIPACK.search(text):  # "6 x 330 ml": six of 330 ml
-            bundle, count = True, int(multi.group(1))
-            pack, pieces = ladder.size_from_text(f"{multi.group(2)} {multi.group(3)}")
-            break
+    # "6 x 330 ml": six of 330 ml, wherever it is said.
+    multi = next((m for t in texts if (m := ladder._MULTIPACK.search(t))), None)
+    if multi:
+        bundle, count = True, int(multi.group(1))
+    each = [f"{multi.group(2)} {multi.group(3)}"] if multi else []
+    for text in each or texts:
         pack, pieces = ladder.size_from_text(_MANY.sub(" ", text) if bundle else text)
         if pack:
             break
@@ -145,6 +148,7 @@ def _size(node: Mapping[str, Any], page_url: str) -> Size | None:
         url=_url(node, page_url),
         bundle=bundle,
         count=count if bundle and count else None,
+        stated=multi is not None and pack is not None,
     )
 
 
@@ -155,7 +159,7 @@ def _times(pack: Mapping[str, str], count: int) -> dict[str, str]:
 def _each(size: Size, singles: list[dict[str, str]]) -> Size:
     """What each one in a bundle holds. A page may print the bundle's total instead, or
     leave it out: the one single size it sells then says."""
-    if not size.bundle or len(singles) != 1:
+    if not size.bundle or size.stated or len(singles) != 1:
         return size
     single = singles[0]
     if size.pack is None:
