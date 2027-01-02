@@ -27,8 +27,9 @@ final class SyncModel {
   }
 
   private var files: Files?
-  private var running: Task<SyncReport, Never>?
+  private var running: Task<Void, Never>?
   private var wantsAnother = false
+  private var isAppAway = false
   private var retry: Task<Void, Never>?
   private var failures = 0
 
@@ -74,46 +75,75 @@ final class SyncModel {
     return true
   }
 
-  /// Sends what is waiting. Asked for again while it runs, it goes round once more.
+  /// Sends what is waiting. Asked for again while it runs, it goes round once more. Cut
+  /// short, by the caller or by iOS once the app is left, it leaves receipts waiting.
   func sync() async {
     guard let connection, let files else { return }
-    guard !isSyncing else {
+    let task: Task<Void, Never>
+    if let running {
       wantsAnother = true
-      return
+      task = running
+    } else {
+      task = Task { await goRound(connection, files) }
+      running = task
     }
+    await withTaskCancellationHandler {
+      await task.value
+    } onCancel: {
+      task.cancel()
+    }
+  }
+
+  private func goRound(_ connection: Connection, _ files: Files) async {
+    let extraTime = ExtraTime { [weak self] in self?.running?.cancel() }
+    defer { extraTime.end() }
     retry?.cancel()
     isSyncing = true
+    var quickTries = 3
     repeat {
       wantsAnother = false
       let round = Sync(
         server: Server(connection), receipts: files.receipts, storeList: files.stores)
-      let work = Task {
-        await round.run(
-          claim: { [weak self] id in await self?.claim(id, for: connection) ?? false },
-          progress: { [weak self] in await self?.step() })
-      }
-      running = work
-      let report = await work.value
-      running = nil
+      let report = await round.run(
+        claim: { [weak self] id in await self?.claim(id, for: connection) ?? false },
+        progress: { [weak self] in await self?.step() })
       // Disconnected meanwhile: what this round met no longer matters.
-      guard self.connection?.tokenID == connection.tokenID else { break }
+      guard self.connection?.tokenID == connection.tokenID, !Task.isCancelled else { break }
       trouble = report.trouble
       if let stores = report.stores {
         onStores(stores)
         storesUpdatedAt = files.stores.updatedAt
       }
-    } while wantsAnother && trouble == nil
+    } while await shouldGoAgain(&quickTries)
     isSyncing = false
-    // Another server was connected while this was stopping, and has had no round yet.
-    if let current = self.connection, current.tokenID != connection.tokenID {
+    running = nil
+    // Asked for while this was being cut short: by the app coming back, or by connecting
+    // to a server that has had no round yet.
+    let isOwedRound = Task.isCancelled && wantsAnother && !isAppAway
+    if isOwedRound || self.connection.map({ $0.tokenID != connection.tokenID }) == true {
       Task { await sync() }
-    } else {
+    } else if !Task.isCancelled {
       planRetry()
     }
   }
 
+  /// Whether to go round once more at once. Away, there is no later to leave a dropped
+  /// connection to, only the little time iOS gives, so it is tried again within that.
+  private func shouldGoAgain(_ quickTries: inout Int) async -> Bool {
+    if trouble == nil { return wantsAnother }
+    guard isAppAway, trouble == .unreachable, quickTries > 0 else { return false }
+    quickTries -= 1
+    try? await Task.sleep(for: .seconds(2))
+    return !Task.isCancelled
+  }
+
   func appLeft() {
+    isAppAway = true
     retry?.cancel()
+  }
+
+  func appReturned() {
+    isAppAway = false
   }
 
   /// Takes a receipt for sending, in one step with the check that nobody is naming it. A
@@ -135,6 +165,7 @@ final class SyncModel {
       failures = 0
       return
     }
+    guard !isAppAway else { return }  // returning tries at once
     let gaps = [30, 60, 120, 300, 900]
     let gap = gaps[min(failures, gaps.count - 1)]
     failures += 1
