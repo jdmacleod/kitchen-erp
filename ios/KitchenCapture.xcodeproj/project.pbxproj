@@ -84,6 +84,7 @@
 				FACADEFACADEFACADEABAACB /* Sources */,
 				FACADEFACADEFACADEABAACC /* Resources */,
 				FACADEFACADEFACADEABAABA /* Frameworks */,
+				FACADEFACADEFACADEABAADE /* Record the build */,
 			);
 			buildRules = (
 			);
@@ -145,6 +146,25 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		FACADEFACADEFACADEABAADE /* Record the build */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647; /* # pii-scan: allow the largest 32-bit integer, written by Xcode */
+			files = (
+			);
+			inputPaths = (
+			);
+			name = "Record the build";
+			outputPaths = (
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/build.json",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "\"$SRCROOT/Config/record-build.sh\"\n";
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		FACADEFACADEFACADEABAACB /* Sources */ = {
@@ -229,6 +249,7 @@
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				INFOPLIST_FILE = Config/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Receipts;
 				INFOPLIST_KEY_NSCameraUsageDescription = "Receipts uses the camera to scan paper receipts. Scans stay in the app.";
@@ -252,6 +273,7 @@
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				INFOPLIST_FILE = Config/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Receipts;
 				INFOPLIST_KEY_NSCameraUsageDescription = "Receipts uses the camera to scan paper receipts. Scans stay in the app.";
