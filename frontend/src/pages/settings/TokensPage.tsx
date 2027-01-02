@@ -298,7 +298,7 @@ function TokenRow({ token, onRevoked }: { token: ApiToken; onRevoked: () => void
 
   return (
     <li className="flex flex-wrap items-center justify-between gap-3 py-3">
-      <div className="min-w-0">
+      <div className="min-w-0 lg:flex-1">
         <p
           className={`font-medium ${revoked ? "text-neutral-600 dark:text-neutral-400 line-through" : ""}`}
         >
