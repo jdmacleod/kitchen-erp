@@ -5,8 +5,8 @@ The stage records what the bar for filing would have decided; it files nothing.
 Downgrade sends a job waiting there back to ``resolve``, which leads to review. The
 stored results stay: they are append-only, and nothing older reads them.
 
-Revision ID: 0081
-Revises: 0080
+Revision ID: 0082
+Revises: 0081
 Create Date: 2027-01-02
 """
 
@@ -14,8 +14,8 @@ from __future__ import annotations
 
 from alembic import op
 
-revision = "0081"
-down_revision = "0080"
+revision = "0082"
+down_revision = "0081"
 branch_labels = None
 depends_on = None
 

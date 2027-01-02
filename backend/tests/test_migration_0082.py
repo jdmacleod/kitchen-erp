@@ -1,4 +1,4 @@
-"""Migration 0081 lets a job stand at the file stage, and back (22, 2Z)."""
+"""Migration 0082 lets a job stand at the file stage, and back (22, 2Z)."""
 
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ async def test_round_trip_sends_a_waiting_job_back_to_resolve(
         " SELECT gen_random_uuid(), id, 'file', 'pending', 0 FROM d",
         admin.id,
     )
-    run_alembic("downgrade", "0080")
+    run_alembic("downgrade", "0081")
     try:
         assert "'file'" not in await owner_conn.fetchval(_CHECK)
         assert await owner_conn.fetchval("SELECT stage FROM ingest_job") == "resolve"
