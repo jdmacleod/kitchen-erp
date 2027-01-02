@@ -59,7 +59,7 @@ extension ServerTrouble {
     switch self {
     case .unreachable: (absence ?? .noAnswer).advice
     case .stranger:
-      "Something else answered at the server's address, so nothing was sent to it."
+      "Something else answered at the server's address, so nothing was sent to it. The server may have a new address."
     case .refusedToken:
       "The server no longer accepts this phone. Disconnect, then scan a new code. Your receipts are safe."
     case .unknownPhone:

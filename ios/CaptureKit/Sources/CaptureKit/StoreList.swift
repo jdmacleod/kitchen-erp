@@ -86,6 +86,8 @@ public struct StoreList: Sendable {
     return stores
   }
 
+  static func isReadable(_ body: Data) -> Bool { (try? decode(body)) != nil }
+
   private static func decode(_ body: Data) throws -> [Store] {
     try JSONDecoder().decode(Body.self, from: body).items
   }

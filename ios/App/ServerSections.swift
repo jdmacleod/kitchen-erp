@@ -60,7 +60,10 @@ struct ServerSections: View {
           Image(systemName: "exclamationmark.triangle").foregroundStyle(.caption)
         }
         if problem == .absent(.notAllowed) { SettingsAppButton() }
-        if problem != .server(.refusedToken) { Button("Try again") { sync.tryJoining() } }
+        if problem != .server(.refusedToken), problem != .server(.unknownPhone) {
+          Button("Try again") { sync.tryJoining() }
+        }
+        checkLink
       }
     } header: {
       Text("Server").foregroundStyle(.caption)
@@ -79,6 +82,10 @@ struct ServerSections: View {
     }
   }
 
+  private var checkLink: some View {
+    NavigationLink("Check connection") { CheckView(sync: sync) }
+  }
+
   private func addressRow(_ connection: Connection) -> some View {
     NavigationLink {
       AddressView(sync: sync, addresses: connection.addresses)
@@ -93,6 +100,7 @@ struct ServerSections: View {
     Section {
       addressRow(connection)
       LabeledContent("Stores") { Text(stores).foregroundStyle(.caption) }
+      checkLink
     } header: {
       Text("Server").foregroundStyle(.caption)
     } footer: {
