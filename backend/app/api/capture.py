@@ -34,7 +34,11 @@ async def list_stores(
     _: Annotated[AppUser, Depends(scoped_user("receipts:capture"))],
     db: DbSession,
 ) -> Response:
-    """Every store a receipt can be filed under, in one answer, with an ETag."""
+    """Every store a receipt can be filed under, in one answer, with an ETag.
+
+    It also says where else this server can be found, which a phone keeps for the day
+    the router gives the server another address.
+    """
     body = (
         CaptureStoreList(
             items=[
@@ -47,7 +51,8 @@ async def list_stores(
                     parent_location_id=s.parent_location_id,
                 )
                 for s in await capture.stores(db)
-            ]
+            ],
+            addresses=capture.known_addresses(),
         )
         .model_dump_json()
         .encode()
