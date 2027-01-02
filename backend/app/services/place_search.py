@@ -269,3 +269,18 @@ def _search(tiles_path: str, query: str, lat: float | None, lon: float | None) -
     phrase = " ".join(words)
     found.sort(key=lambda h: _rank(h, phrase))
     return found[:MAX_RESULTS]
+
+
+def pois_within(tiles_path: str, lat: float, lon: float, radius_m: float) -> list[PlaceHit]:
+    """Every named point of interest within ``radius_m``, nearest first."""
+    with _lock:
+        extract = _extract(tiles_path)
+        z = extract.max_zoom
+        hits = [
+            hit
+            for x, y in _tiles_around(lat, lon, radius_m, z)
+            for hit in extract._hits(z, x, y, None, "poi", "pois")
+        ]
+    placed = [(_distance_m((lat, lon), (h.lat, h.lon)), h) for h in hits]
+    near = sorted((p for p in placed if p[0] <= radius_m), key=lambda p: (p[0], p[1].name))
+    return [PlaceHit(h.name, h.kind, h.detail, h.lat, h.lon, metres) for metres, h in near]
