@@ -146,7 +146,9 @@ struct ReceiptListView: View {
         Button {
           isChecking = true
         } label: {
-          Text("Check connection").font(.subheadline).frame(minHeight: 44).contentShape(.rect)
+          Text("Check connection").font(.subheadline).foregroundStyle(Color(.accent)).frame(
+            minHeight: 44
+          ).contentShape(.rect)
         }
       }
     }
