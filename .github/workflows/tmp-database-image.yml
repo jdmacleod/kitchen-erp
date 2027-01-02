@@ -6,44 +6,6 @@ on:
 permissions:
   contents: read
 jobs:
-  arm:
-    name: Suite on Arm, part ${{ matrix.part }}
-    strategy:
-      fail-fast: false
-      matrix:
-        part: [1, 2, 3, 4]
-    runs-on: ubuntu-24.04-arm
-    env:
-      DATABASE_URL: postgresql+asyncpg://kerp_app:ci-app-pw@127.0.0.1:5433/kerp
-      MIGRATION_DATABASE_URL: postgresql+asyncpg://kerp_owner:ci-owner-pw@127.0.0.1:5433/kerp
-      DB_OWNER_PASSWORD: ci-owner-pw
-      DB_APP_PASSWORD: ci-app-pw
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
-        with:
-          python-version: "3.12"
-      - name: Start the database
-        run: |
-          time docker compose up -d --build --wait db
-          docker compose exec -T db uname -m
-          docker compose exec -T db psql -U kerp_owner -d kerp -Atc "select version()"
-      - name: Client
-        run: |
-          sudo install -d /usr/share/postgresql-common/pgdg
-          sudo curl -fsSL --retry 5 -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
-          . /etc/os-release
-          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt ${VERSION_CODENAME}-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
-          sudo apt-get update && sudo apt-get install -y --no-install-recommends postgresql-client-16
-          echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
-      - name: Test
-        working-directory: backend
-        env:
-          PART: ${{ matrix.part }}
-        run: uv run --frozen pytest -q --part "$PART/4"
-
   upgrade:
     name: Upgrade a database made with the old image
     runs-on: ubuntu-24.04
@@ -104,7 +66,7 @@ jobs:
         run: make backup-drill
       - name: A new backup, and its drill
         run: |
-          rm -rf backups/20*
+          sudo rm -rf backups/20*
           make backup-now && make backup-drill
       - name: Logs
         if: always()

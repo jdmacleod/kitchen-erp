@@ -167,6 +167,31 @@ match stops the restore; photo mismatches are reported and the restore
 continues. You will also need your `.env` back, and `data/plugins/` if you use
 private retailer adapters.
 
+## Updating a deployment to the new database image
+
+From #640 the database runs on an image built here, for Intel and Apple silicon,
+in place of `postgis/postgis:16-3.5`, which was for Intel only. PostgreSQL stays at
+16 and PostGIS at 3.5, so the existing data is used as it is. The image's text
+sorting rules are newer, though, and indexes on text depend on them: `kerp migrate`
+notices and rebuilds the indexes, once.
+
+```sh
+make backup-now      # a good backup first, and proof that it restores
+make backup-drill
+git pull
+make up              # builds the image, restarts the database, migrates
+```
+
+Expect a line like "Text sorts differently since the database image changed (2.31 to
+2.36). Rebuilding the indexes of kerp…". Running `make up` again is safe: if the
+rebuild was interrupted it starts over, and otherwise it does nothing. Once all is
+well, `docker image rm postgis/postgis:16-3.5` frees the old image's space.
+
+Going back: an index built with one image must not be used with the other. Put back
+the earlier version of the repository, start with an empty database volume, and
+restore the backup made above. For the same reason, move a household to another
+computer with a backup and `kerp restore`, never by copying the database volume.
+
 ## When something is wrong
 
 Settings → System carries the state, and the inbox grows a "Backups" row when a
