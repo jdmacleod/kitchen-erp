@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.catalog.at_home import STATES, VALUES, Bought, Guess, State, guess
 from app.models import Ingredient, Product, Purchase, PurchaseLine
 from app.models.geo import HomeBase, VendorLocation
+from app.models.keys import slugify
 from app.models.recipes import RecipeIngredient
 from app.services.best_by import local_date
 
@@ -146,6 +147,23 @@ def pick(guesses: dict[str, Guess], rng: random.Random) -> list[str]:
     out += rest[: sum(SHARES.values()) - len(out)]
     rng.shuffle(out)
     return out
+
+
+def kitchen_folder(folder: Path, kitchen: HomeBase) -> Path:
+    """Each kitchen has its own rounds, and may ask about what another one did."""
+    return folder / slugify(kitchen.name, str(kitchen.id))
+
+
+def only_folder(folder: Path, name: str | None) -> Path:
+    """The folder of the kitchen named, or of the only one with a round."""
+    started = sorted(p for p in folder.glob("*") if rounds(p)) if folder.is_dir() else []
+    if name is not None:
+        started = [p for p in started if p.name == slugify(name, name)]
+    if not started:
+        raise SheetError("There is no such round: start one with kerp at-home sheet.")
+    if len(started) > 1:
+        raise SheetError("Several kitchens have a sheet: name one with --kitchen.")
+    return started[0]
 
 
 def _paths(folder: Path, number: int) -> tuple[Path, Path]:

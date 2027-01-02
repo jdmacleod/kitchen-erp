@@ -36,19 +36,19 @@ def sheet(
 
     today = local_date(datetime.now(UTC))
 
-    async def _run() -> service.Kitchen:
+    async def _run() -> tuple[Path, service.Kitchen]:
         try:
             async with get_sessionmaker()() as db:
                 found = await service.find_kitchen(db, kitchen)
-                kitchen_id = found.id
+                kitchen_id, mine = found.id, service.kitchen_folder(folder, found)
                 await db.rollback()  # the guesses are read in a read-only transaction
-                return await service.guess_all(db, kitchen_id, today)
+                return mine, await service.guess_all(db, kitchen_id, today)
         finally:
             await dispose_engine()
 
     try:
-        seen = asyncio.run(_run())
-        path, count = service.write_round(folder, seen.guesses, today, random.SystemRandom())
+        mine, seen = asyncio.run(_run())
+        path, count = service.write_round(mine, seen.guesses, today, random.SystemRandom())
     except service.SheetError as exc:
         typer.echo(f"error: {exc}", err=True)
         raise typer.Exit(1) from None
@@ -62,6 +62,7 @@ def sheet(
 
 @at_home_cli.command("score")
 def score(
+    kitchen: str | None = typer.Option(None, "--kitchen", help="Needed with several kitchens."),
     number: int | None = typer.Option(None, "--round", help="The latest unless given."),
     missed: bool = typer.Option(
         False, "--missed", help="Also name what was guessed wrong. Don't share that part."
@@ -71,9 +72,10 @@ def score(
     """Score a marked sheet. Prints counts only, unless asked what was missed."""
     from app.services import at_home_trial as service
 
-    number = service.rounds(folder) if number is None else number
     try:
-        found = service.score_round(folder, number)
+        mine = service.only_folder(folder, kitchen)
+        number = service.rounds(mine) if number is None else number
+        found = service.score_round(mine, number)
     except service.SheetError as exc:
         typer.echo(f"error: {exc}", err=True)
         raise typer.Exit(1) from None
