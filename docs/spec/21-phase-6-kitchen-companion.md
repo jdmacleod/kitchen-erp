@@ -373,6 +373,6 @@ is never sent.
 - **Q2 — Staples.** The server suggests them from how many recipes use each one; a person confirms once, for every kitchen together.
 - **Q3 — "Cooked it" and what was used up.** It asks, with nothing ticked, and is easy to skip.
 - **Q4 — Two phones and one tick.** The latest wins, by when it happened.
-- **Q5 — One app or two.** One app, renamed when 6E ships. The name is still to be chosen.
+- **Q5 — One app or two.** One app, renamed **Skaf** when 6E ships. The name is short for *skafferi*, Swedish for pantry; the short form is our own, not everyday Swedish. Trademarks have not been checked, and should be before the app is ever published.
 - **Q6 — A captured recipe.** Links and photos are kept in an inbox and converted by hand for now.
 - **Q7 — Why the list goes unused.** Mostly because it does not work in the shop, so 6H follows 6E.

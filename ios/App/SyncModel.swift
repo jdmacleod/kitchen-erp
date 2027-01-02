@@ -266,8 +266,10 @@ final class SyncModel {
     } while await shouldGoAgain(&quickTries)
     isSyncing = false
     running = nil
-    if let current = self.connection, current.tokenID != connection.tokenID {
-      // Connected while this was stopping, and has had no round yet.
+    // Asked for while this was being cut short: by the app coming back, or by connecting
+    // to a server that has had no round yet.
+    let isOwedRound = Task.isCancelled && wantsAnother && !isAppAway
+    if isOwedRound || self.connection.map({ $0.tokenID != connection.tokenID }) == true {
       Task { await sync() }
     } else if !Task.isCancelled {
       planRetry()
