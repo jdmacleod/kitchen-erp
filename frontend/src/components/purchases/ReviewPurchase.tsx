@@ -77,6 +77,7 @@ import {
   orphanSaving,
   suspectLine,
 } from "./lineParts";
+import { LineSuggestions } from "./LineSuggestions";
 import { ProductPicker } from "./ProductPicker";
 import { imageColumns, ReceiptZoom } from "./ReceiptZoom";
 import { RememberCode } from "./RememberCode";
@@ -1163,7 +1164,6 @@ function LineProduct({
   const resolution = line.resolution as Resolution | null;
   const setAside = isSetAside(line);
   const categories = useSupplyCategories().data;
-  const said = (s: Suggestion) => suggestionText(s, categories);
 
   if (supplying) {
     return (
@@ -1234,17 +1234,6 @@ function LineProduct({
     );
   }
 
-  const kindLabel = (s: Suggestion) =>
-    s.kind === "alias_unconfirmed"
-      ? "alias"
-      : s.kind === "llm"
-        ? "model"
-        : s.kind === "code"
-          ? "item code"
-          : s.kind === "similar"
-            ? "similar name"
-            : "fuzzy";
-
   return (
     <>
       {line.product ? (
@@ -1279,63 +1268,14 @@ function LineProduct({
       ) : null}
       <LineExtras line={line} current={current} packing={packing} onPacking={onPacking} />
       {suggestions.length > 0 && !setAside && !line.product ? (
-        <ul
-          aria-label={`Suggestions for line ${line.seq}`}
-          className={`mt-1 flex flex-col ${touch ? "gap-2" : "gap-1"}`}
-        >
-          {suggestions.map((s, i) =>
-            touch ? (
-              <li key={`${s.kind}-${s.product_id ?? "ignore"}-${i}`}>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => onAccept(s)}
-                  aria-label={`Accept ${suggestionText(s, categories, "ignoring this line")}`}
-                  className={`flex min-h-11 w-full items-center justify-between gap-2 rounded-lg border px-3 text-left text-sm disabled:opacity-50 ${focusRing} ${
-                    s === top
-                      ? "border-neutral-400 bg-neutral-100 font-medium dark:border-neutral-600 dark:bg-neutral-800"
-                      : "border-neutral-300 dark:border-neutral-700"
-                  }`}
-                >
-                  <span className="min-w-0">
-                    {said(s)}
-                    {s.brand_note ? (
-                      <span className="block text-xs font-normal text-neutral-600 dark:text-neutral-400">
-                        {s.brand_note}
-                      </span>
-                    ) : null}
-                  </span>
-                  <span className="flex shrink-0 items-center gap-1 text-xs text-neutral-600 dark:text-neutral-400">
-                    <Badge>{kindLabel(s)}</Badge>
-                    <span className="tabular-nums">{s.score}</span>
-                  </span>
-                </button>
-              </li>
-            ) : (
-              <li
-                key={`${s.kind}-${s.product_id ?? "ignore"}-${i}`}
-                className="flex flex-wrap items-center gap-1 text-xs"
-              >
-                <span className={s === top ? "font-medium" : ""}>{said(s)}</span>
-                <Badge>{kindLabel(s)}</Badge>
-                {s.brand_note ? (
-                  <span className="text-neutral-600 dark:text-neutral-400">{s.brand_note}</span>
-                ) : null}
-                <span className="text-neutral-600 dark:text-neutral-400 tabular-nums">
-                  {s.score}
-                </span>
-                <Button
-                  variant="secondary"
-                  className="min-h-11 lg:min-h-7 px-2 text-xs"
-                  disabled={busy}
-                  onClick={() => onAccept(s)}
-                >
-                  {s === top ? "Accept (Enter)" : "Accept"}
-                </Button>
-              </li>
-            ),
-          )}
-        </ul>
+        <LineSuggestions
+          line={line}
+          top={top}
+          categories={categories}
+          busy={busy}
+          touch={touch}
+          onAccept={onAccept}
+        />
       ) : null}
       {ATTACHABLE.has(line.line_kind) ? (
         <label className="mt-1 flex items-center gap-1 text-xs">

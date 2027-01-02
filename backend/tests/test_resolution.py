@@ -175,6 +175,8 @@ async def test_without_a_model_a_close_catalog_name_is_offered_as_similar(
     )
     line = (await resolve(admin_client, p1, db_session))["lines"][0]
     assert line["resolution"] == "unmatched" and line["product"] is None
+    product = line["suggestions"][0].pop("product")
+    assert (product["id"], product["name"]) == (oats["id"], oats["name"])
     assert line["suggestions"][0] == {
         "kind": "similar",
         "product_id": oats["id"],
