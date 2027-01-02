@@ -346,6 +346,13 @@ real kitchen. At least 8 in 10 *probably* answers must be right. Results are kep
 fails, the values are adjusted once and a fresh 40 tested. If it fails again, Cook
 starts from ingredients the person picks instead, and 5A is dropped.
 
+**Running the test (#680).** `kerp at-home sheet` writes about 40 ingredient names, and
+keeps its guesses in a second file so they can't sway the answers. Mark each name *y* or
+*n* against the kitchen; `kerp at-home score` then prints counts only. Sixteen of the
+names are *probably*, since passing depends on them, and fewer than ten answers to those
+is too few to judge. A later sheet never repeats a name. Staples are guessed like
+anything else, because nothing marks them yet.
+
 ### Acceptance criteria
 
 - **5A.1** The same purchases and corrections always give the same guess for a given day; deleting and rebuilding changes nothing.

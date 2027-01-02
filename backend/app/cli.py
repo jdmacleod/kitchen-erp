@@ -13,6 +13,7 @@ import typer
 from alembic.config import Config
 
 from alembic import command, util
+from app.cli_at_home import at_home_cli
 from app.cli_backups import register as _register_backup_commands
 from app.cli_cpi import cpi_cli
 from app.cli_flyers import flyers_cli
@@ -39,6 +40,7 @@ cli.add_typer(flyers_cli, name="flyers")  # `kerp flyers …`: app/cli_flyers.py
 _register_backup_commands(cli)  # `kerp backup`, `restore`, `backup-nightly`, `backup-drill`
 cli.add_typer(cpi_cli, name="cpi")  # `kerp cpi …` lives in app/cli_cpi.py
 cli.add_typer(updates_cli, name="product-updates")  # app/cli_updates.py
+cli.add_typer(at_home_cli, name="at-home")  # app/cli_at_home.py
 
 _BACKEND_ROOT = Path(__file__).resolve().parent.parent
 
