@@ -174,7 +174,7 @@ vendor_listing(
 )
 ```
 
-A code belongs to one product per vendor, or to one product overall for `gtin` and `other`. `vendor_listing` is a vendor's page for a product; `store_ref` keeps the store scope stripped from its address.
+A code belongs to one product per vendor, or to one product overall for `gtin` and `other`. `vendor_listing` is a vendor's page for a product; `store_ref` keeps the store scope stripped from its address. `maker_page` (#683) is a product's page on its maker's own site, one product per address, with the maker's price (`price_amount`, `price_qty`, `price_unit`: all or none) for reference; it is apart from `vendor_listing` because a listing always has a vendor and feeds posted prices. `bought_at_vendor_id` may name the store it is bought at, and holds no price. `maker_site` remembers which sites are a maker's, by host.
 
 ### Product photos (1I)
 
@@ -467,7 +467,8 @@ product_proposal(
   fields JSONB, match JSONB, listing JSONB?, price JSONB?,
   listing_key TEXT GENERATED, gtin_key TEXT GENERATED,   -- partial UNIQUE indexes WHERE status = 'pending'
   decided_at?, decided_by FK app_user?, result JSONB?,
-  for_vendor_id FK vendor? ON DELETE SET NULL, for_raw_text_norm TEXT?   -- 04 2D: the waiting lines it was clipped for
+  for_vendor_id FK vendor? ON DELETE SET NULL, for_raw_text_norm TEXT?,  -- 04 2D: the waiting lines it was clipped for
+  chosen_size TEXT?                           -- 04 2M: the size chosen on a maker's page that lists several
 )
 
 lookup_request(
