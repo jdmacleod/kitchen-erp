@@ -28,7 +28,7 @@ public enum RefusalReason: String, Codable, Equatable, Sendable {
   case invalid
 }
 
-/// The three things the phone asks of the server (docs/spec/19, 6A).
+/// What the phone asks of the server (docs/spec/19, 6A; `KitchenCopy` has the rest).
 public struct Server: Sendable {
   public typealias Exchange =
     @Sendable (_ request: URLRequest, _ body: Data?) async throws -> (Data, HTTPURLResponse)
@@ -143,7 +143,7 @@ public struct Server: Sendable {
     }
   }
 
-  private func request(_ path: String, method: String, isSigned: Bool = true) -> URLRequest {
+  func request(_ path: String, method: String, isSigned: Bool = true) -> URLRequest {
     var request = URLRequest(url: connection.address.appending(path: "api/v1/\(path)"))
     request.httpMethod = method
     request.timeoutInterval = 15
@@ -153,7 +153,7 @@ public struct Server: Sendable {
     return request
   }
 
-  private func ask(
+  func ask(
     _ request: URLRequest, _ body: Data?
   ) async throws(ServerTrouble) -> (Data, HTTPURLResponse) {
     do { return try await exchange(request, body) } catch { throw .unreachable }

@@ -41,6 +41,8 @@ final class SyncModel {
   /// Every good round fetches the store list, so this is also when the server was last
   /// reached.
   private(set) var storesUpdatedAt: Date?
+  /// Whether this phone may carry the recipes. Nil until the server has said.
+  private(set) var kitchenAccess: KitchenAccess?
   /// Whether the server has answered since the app opened.
   private var hasAnswered = false
 
@@ -54,6 +56,7 @@ final class SyncModel {
   private struct Files {
     let receipts: ReceiptStore
     let stores: StoreList
+    let kitchen: KitchenCopy
     /// False for samples, which must never touch the real token.
     let usesVault: Bool
   }
@@ -69,9 +72,12 @@ final class SyncModel {
   @ObservationIgnored var isHeld: (UUID) -> Bool = { _ in false }
   @ObservationIgnored var onChange: () async -> Void = {}
   @ObservationIgnored var onStores: ([Store]) -> Void = { _ in }
+  /// The recipes on the phone may have changed, or gone.
+  @ObservationIgnored var onKitchen: () async -> Void = {}
 
   func open(
-    receipts: ReceiptStore, stores: StoreList, usesVault: Bool, sample: Connection? = nil
+    receipts: ReceiptStore, stores: StoreList, kitchen: KitchenCopy, usesVault: Bool,
+    sample: Connection? = nil
   ) throws {
     if !usesVault { connection = sample }
     if usesVault {
@@ -81,7 +87,7 @@ final class SyncModel {
           connection: scanned, step: needsExplaining(scanned) ? .explaining : .ready, isKept: true)
       }
     }
-    files = Files(receipts: receipts, stores: stores, usesVault: usesVault)
+    files = Files(receipts: receipts, stores: stores, kitchen: kitchen, usesVault: usesVault)
     storesUpdatedAt = stores.updatedAt
   }
 
@@ -230,8 +236,16 @@ final class SyncModel {
     retry?.cancel()
     running?.cancel()  // what it hasn't sent waits for the next server
     connection = nil
+    kitchenAccess = nil
     clearTrouble()
+    forgetKitchen()
     return true
+  }
+
+  /// The recipes belong to the household's server, so they go with the connection.
+  private func forgetKitchen() {
+    try? files?.kitchen.forget()
+    Task { await onKitchen() }
   }
 
   /// Sends what is waiting. Asked for again while it runs, it goes round once more. Cut
@@ -263,12 +277,19 @@ final class SyncModel {
       wantsAnother = false
       // As it is now, with any address the last round learned.
       let round = Sync(
-        self.connection ?? connection, receipts: files.receipts, storeList: files.stores)
+        self.connection ?? connection, receipts: files.receipts, storeList: files.stores,
+        kitchen: files.kitchen)
       let report = await round.run(
         claim: { [weak self] id in await self?.claim(id, for: connection) ?? false },
         progress: { [weak self] in await self?.step() })
       // Disconnected meanwhile: what this round met no longer matters.
-      guard self.connection?.tokenID == connection.tokenID, !Task.isCancelled else { break }
+      guard self.connection?.tokenID == connection.tokenID else {
+        forgetKitchen()  // it may have been writing as the connection was removed
+        break
+      }
+      if let access = report.kitchen { kitchenAccess = access }
+      await onKitchen()
+      guard !Task.isCancelled else { break }
       if let found = report.connection {
         hasAnswered = true
         remember(found)

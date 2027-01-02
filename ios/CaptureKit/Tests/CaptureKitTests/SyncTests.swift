@@ -10,6 +10,8 @@ actor FakeServer {
   enum Mishap { case answerLost, unwell, tooLarge, revoked }
 
   private(set) var paths: [String] = []
+  /// Parts of the kitchen sent whole, rather than as unchanged.
+  private(set) var answered: [String] = []
   private(set) var documents: [Data: UUID] = [:]
   private(set) var forms: [String] = []
   private var stores: [UUID: String] = [:]
@@ -31,6 +33,8 @@ actor FakeServer {
   var listItems = ""
   var listDecided: String?
   var helloStatus: Int?
+  /// What the recipes and ingredients are answered with. Older servers have neither.
+  private var kitchen: (status: Int, recipes: String, ingredients: String) = (404, "", "")
 
   func plan(_ next: Mishap...) { mishaps = next }
   func live(at home: String?, stranger: String? = nil) {
@@ -44,6 +48,9 @@ actor FakeServer {
       {"new_store_id":"\#(newStore.uuidString.lowercased())","outcome":"\#(outcome)",
        "vendor_location_id":\#(named)}
       """#
+  }
+  func setKitchen(status: Int = 200, recipes: String = "", ingredients: String = "") {
+    kitchen = (status, recipes, ingredients)
   }
   func setHello(status: Int) { helloStatus = status }
   func set(stranger: Bool = false, away: Bool = false, webPage: Bool = false) {
@@ -61,9 +68,11 @@ actor FakeServer {
       if isOther { strangerWasGivenToken = true }
       wasGivenToken = true
     }
-    func reply(_ status: Int, _ text: String) throws -> (Data, HTTPURLResponse) {
+    func reply(
+      _ status: Int, _ text: String, tag: String? = nil
+    ) throws -> (Data, HTTPURLResponse) {
       let response = HTTPURLResponse(
-        url: url, statusCode: status, httpVersion: nil, headerFields: nil)
+        url: url, statusCode: status, httpVersion: nil, headerFields: tag.map { ["ETag": $0] })
       return (Data(text.utf8), try #require(response))
     }
     switch url.path() {
@@ -83,7 +92,14 @@ actor FakeServer {
       let decided = listDecided.map { #","decided":[\#($0)]"# } ?? ""
       return try reply(listStatus, #"{"items":[\#(listItems)],"addresses":\#(known)\#(decided)}"#)
     case "/api/v1/receipts":
-      return try receive(request, try #require(body), reply)
+      return try receive(request, try #require(body)) { try reply($0, $1) }
+    case "/api/v1/phone/recipes", "/api/v1/phone/ingredients":
+      guard kitchen.status == 200 else { return try reply(kitchen.status, "{}") }
+      let items = url.lastPathComponent == "recipes" ? kitchen.recipes : kitchen.ingredients
+      let tag = "\"\(SHA256.hash(data: Data(items.utf8)).hex)\""
+      if request.value(forHTTPHeaderField: "If-None-Match") == tag { return try reply(304, "") }
+      answered.append(url.lastPathComponent)
+      return try reply(200, #"{"items":[\#(items)]}"#, tag: tag)
     default: return try reply(404, "{}")
     }
   }

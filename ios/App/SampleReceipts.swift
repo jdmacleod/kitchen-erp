@@ -23,8 +23,10 @@
       let root = URL.temporaryDirectory.appending(path: "samples-\(UUID().uuidString)")
       let store = try ReceiptStore(root: root)
       let stores = StoreList(root: root)
+      let kitchen = KitchenCopy(root: root)
       if isFirstRun {
-        return .init(receipts: store, stores: stores, usesVault: false, isFirstRun: true)
+        return .init(
+          receipts: store, stores: stores, kitchen: kitchen, usesVault: false, isFirstRun: true)
       }
       let samples: [(String?, pages: Int)] = [
         ("Larkspur Market", 1), ("Gullwing Grocer", 3), (nil, 1), ("Larkspur Market", 1),
@@ -38,14 +40,15 @@
           store: sample.0.map { StoreChoice(id: nil, name: $0, source: .person) })
       }
       try stores.replace(with: storeList)
+      try SampleRecipes.keep(in: kitchen, at: .now.addingTimeInterval(-age - 2 * 3600))
       guard isOverdue, let connectionCode else {
-        return .init(receipts: store, stores: stores, usesVault: false)
+        return .init(receipts: store, stores: stores, kitchen: kitchen, usesVault: false)
       }
       try FileManager.default.setAttributes(
         [.modificationDate: Date.now.addingTimeInterval(-age)],
         ofItemAtPath: root.appending(path: "stores.json").path)
       return .init(
-        receipts: store, stores: stores, usesVault: false,
+        receipts: store, stores: stores, kitchen: kitchen, usesVault: false,
         connection: try Connection(code: connectionCode))
     }
 

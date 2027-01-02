@@ -6,7 +6,8 @@ the household's server. The specification is `docs/spec/19-phase-6-ios-capture.m
 It is being built in steps: so far it scans, names and keeps receipts (#637), and sends
 them to the household's server (#641). iOS gives it about 30 seconds to finish after you
 leave it, and may let it send more later; receipts go from the phone 30 days after the
-server took them.
+server took them. It also carries the household's recipes, to read and search with no
+signal (#706, `docs/spec/21-phase-6-kitchen-companion.md`), once the server allows it.
 
 | Folder | What it holds |
 |---|---|
