@@ -8,20 +8,27 @@ public struct SyncReport: Equatable, Sendable {
   public var trouble: ServerTrouble?
   /// The household's stores, when the server gave a list.
   public var stores: [Store]?
+  /// With the address that answered first, and any the server has added.
+  public var connection: Connection?
 
   public init() {}
 }
 
 /// Sends what is waiting, oldest first and one at a time (docs/spec/19, 6C).
 public struct Sync: Sendable {
-  private let server: Server
+  private let connection: Connection
   private let receipts: ReceiptStore
   private let storeList: StoreList
+  private let exchange: Server.Exchange
 
-  public init(server: Server, receipts: ReceiptStore, storeList: StoreList) {
-    self.server = server
+  public init(
+    _ connection: Connection, receipts: ReceiptStore, storeList: StoreList,
+    exchange: @escaping Server.Exchange = Server.overTheNetwork
+  ) {
+    self.connection = connection
     self.receipts = receipts
     self.storeList = storeList
+    self.exchange = exchange
   }
 
   /// `claim` is asked before each receipt is sent, and answers false to leave it for later,
@@ -31,9 +38,12 @@ public struct Sync: Sendable {
   ) async -> SyncReport {
     var report = SyncReport()
     do {
-      try await server.prove()
+      let found = try await Server.find(connection, exchange: exchange)
+      let server = Server(found, exchange: exchange)
+      report.connection = found
       do {
         let list = try await server.stores()
+        report.connection = found.learning(from: list)
         report.stores = try? storeList.replace(with: list)
       } catch ServerTrouble.unwell {
         // Receipts don't wait for the list: the last one still serves.
@@ -44,7 +54,7 @@ public struct Sync: Sendable {
         guard await claim(id) else { continue }
         // Read after the claim, so that what is sent is what was last chosen.
         if let receipt = try await waiting(id), let image = await receipts.image(of: receipt) {
-          try await send(receipt, image, &report)
+          try await send(receipt, image, to: server, &report)
         }
         await progress()
       }
@@ -57,7 +67,9 @@ public struct Sync: Sendable {
     return report
   }
 
-  private func send(_ receipt: Receipt, _ image: Data, _ report: inout SyncReport) async throws {
+  private func send(
+    _ receipt: Receipt, _ image: Data, to server: Server, _ report: inout SyncReport
+  ) async throws {
     do {
       switch try await server.send(receipt, image: image) {
       case .accepted(let document):

@@ -14,21 +14,33 @@ private actor FakeServer {
   private(set) var forms: [String] = []
   private(set) var keys: [String] = []
   private(set) var wasGivenToken = false
+  private(set) var strangerWasGivenToken = false
   private var mishaps: [Mishap] = []
   var isStranger = false
   var isAway = false
+  /// Hosts the server answers at. Nil for every one.
+  var home: String?
+  /// Another device has this one.
+  var strangersHost: String?
   /// What the store list is answered with.
   var listStatus = 200
 
   func plan(_ next: Mishap...) { mishaps = next }
+  func live(at home: String?, stranger: String? = nil) {
+    (self.home, strangersHost) = (home, stranger)
+  }
   func setList(status: Int) { listStatus = status }
   func set(stranger: Bool = false, away: Bool = false) { (isStranger, isAway) = (stranger, away) }
 
   func answer(_ request: URLRequest, _ body: Data?) throws -> (Data, HTTPURLResponse) {
-    if isAway { throw URLError(.cannotConnectToHost) }
     let url = try #require(request.url)
+    let isOther = url.host() == strangersHost
+    if isAway || !(home == nil || url.host() == home || isOther) {
+      throw URLError(.cannotConnectToHost)
+    }
     paths.append(url.lastPathComponent)
     if request.value(forHTTPHeaderField: "Authorization") == "Bearer kerp_invented" {
+      if isOther { strangerWasGivenToken = true }
       wasGivenToken = true
     }
     func reply(_ status: Int, _ text: String) throws -> (Data, HTTPURLResponse) {
@@ -41,12 +53,14 @@ private actor FakeServer {
       let sent = try #require(body)
       let hello = try #require(JSONSerialization.jsonObject(with: sent) as? [String: String])
       let nonce = try #require(hello["nonce"])
-      let key = SHA256.hash(data: Data((isStranger ? "another" : "kerp_invented").utf8)).hex
+      let key = SHA256.hash(data: Data((isStranger || isOther ? "another" : "kerp_invented").utf8))
+        .hex
       let proof = HMAC<SHA256>.authenticationCode(
         for: Data(nonce.utf8), using: SymmetricKey(data: Data(key.utf8)))
       return try reply(200, #"{"proof":"\#(proof.hex)"}"#)
     case "/api/v1/capture/stores":
-      return try reply(listStatus, #"{"items":[]}"#)
+      let known = #"["http://192.168.1.33:8080","http://kitchen.local:8080","http://8.8.8.8"]"#
+      return try reply(listStatus, #"{"items":[],"addresses":\#(known)}"#)
     case "/api/v1/receipts":
       return try receive(request, try #require(body), reply)
     default: return try reply(404, "{}")
@@ -93,10 +107,11 @@ private actor FakeServer {
       timeZone: .gmt, store: store)
   }
 
-  private func round() throws -> Sync {
-    let connection = try Connection(code: code("http://kitchen.local:8080"))
-    let server = Server(connection) { [server] in try await server.answer($0, $1) }
-    return Sync(server: server, receipts: receipts, storeList: StoreList(root: root))
+  private func round(_ connection: Connection? = nil) throws -> Sync {
+    Sync(
+      try connection ?? Connection(code: code("http://kitchen.local:8080")),
+      receipts: receipts, storeList: StoreList(root: root)
+    ) { [server] in try await server.answer($0, $1) }
   }
 
   @discardableResult
@@ -265,5 +280,36 @@ private actor FakeServer {
     #expect(try await states() == [.onServer, .waiting, .waiting])
     #expect(try await self.sync().sent == 2)
     #expect(await server.documents.count == 3)
+  }
+
+  /// #646: the router gives the server another address, and the old one to something else.
+  @Test func aMovedServerIsFoundByItsOtherAddress() async throws {
+    try await scan(1)
+    let connection = try Connection(
+      code: code("http://192.168.1.20:8080", others: ["http://kitchen.local:8080"]))
+    await server.live(at: "kitchen.local", stranger: "192.168.1.20")
+    let report = await (try round(connection)).run(claim: { _ in true }, progress: {})
+    #expect(report.sent == 1 && report.trouble == nil)
+    #expect(await server.strangerWasGivenToken == false)
+    // Next time it is asked first, and what the server added is known. A public one isn't kept.
+    #expect(
+      report.connection?.addresses.map(\.absoluteString) == [
+        "http://kitchen.local:8080", "http://192.168.1.33:8080", "http://192.168.1.20:8080",
+      ])
+  }
+
+  @Test func onlyAStrangerIsSaidToBeOne() async throws {
+    let connection = try Connection(
+      code: code("http://192.168.1.20:8080", others: ["http://kitchen.local:8080"]))
+    await server.live(at: "elsewhere.local", stranger: "192.168.1.20")
+    let report = await (try round(connection)).run(claim: { _ in true }, progress: {})
+    #expect(report.trouble == .stranger && report.connection == nil)
+  }
+
+  @Test func theUsualAddressIsTheOnlyOneAsked() async throws {
+    let connection = try Connection(
+      code: code("http://kitchen.local:8080", others: ["http://192.168.1.20:8080"]))
+    _ = await (try round(connection)).run(claim: { _ in true }, progress: {})
+    #expect(await server.paths == ["hello", "stores"])
   }
 }

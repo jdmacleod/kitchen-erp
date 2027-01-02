@@ -3,10 +3,13 @@ import Testing
 
 @testable import CaptureKit
 
-func code(_ address: String, version: Int = 1, token: String = "kerp_invented") -> String {
-  """
-  {"v":\(version),"address":"\(address)","token_id":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","token":"\(token)"}
-  """
+func code(
+  _ address: String, version: Int = 1, token: String = "kerp_invented", others: [String]? = nil
+) -> String {
+  let more = others.map { #","addresses":["\#($0.joined(separator: #"",""#))"]"# } ?? ""
+  return """
+    {"v":\(version),"address":"\(address)","token_id":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","token":"\(token)"\(more)}
+    """
 }
 
 @Suite struct ConnectionTests {
@@ -48,6 +51,43 @@ func code(_ address: String, version: Int = 1, token: String = "kerp_invented") 
     #expect(throws: ConnectionError.newerVersion) {
       try Connection(code: code("http://kitchen.local", version: 2))
     }
+  }
+
+  @Test func otherAddressesFollowTheSameRules() throws {
+    let others = [
+      "http://192.168.1.20:8080", "http://localhost:8080", "http://8.8.8.8", "nonsense",
+      "http://kitchen.local:8080/", "http://192.168.1.20:8080", "https://kitchen.example.org",
+    ]
+    let connection = try Connection(code: code("http://kitchen.local:8080", others: others))
+    #expect(
+      connection.addresses.map(\.absoluteString) == [
+        "http://kitchen.local:8080", "http://192.168.1.20:8080", "https://kitchen.example.org",
+      ])
+    let many = (1...9).map { "http://192.168.1.\($0)" }
+    #expect(
+      try Connection(code: code("http://kitchen.local", others: many)).addresses.count
+        == Connection.mostAddresses)
+  }
+
+  @Test func aTypedAddressGoesFirst() throws {
+    let connection = try Connection(code: code("http://192.168.1.20:8080"))
+    let moved = try connection.moved(to: " kitchen.local:8080 ")
+    #expect(
+      moved.addresses.map(\.absoluteString) == [
+        "http://kitchen.local:8080", "http://192.168.1.20:8080",
+      ])
+    #expect(moved.token == connection.token && moved.tokenID == connection.tokenID)
+    #expect(throws: ConnectionError.thisDevice) { try connection.moved(to: "localhost:8080") }
+    #expect(throws: ConnectionError.notPrivate) { try connection.moved(to: "example.org") }
+    #expect(throws: ConnectionError.notACode) { try connection.moved(to: "") }
+  }
+
+  /// What the first version of the app put in the Keychain.
+  @Test func aConnectionKeptEarlierStillOpens() throws {
+    let connection = try Connection(code: code("http://kitchen.local:8080"))
+    let kept = try JSONEncoder().encode(connection)
+    #expect(!String(decoding: kept, as: UTF8.self).contains("others"))
+    #expect(try JSONDecoder().decode(Connection.self, from: kept) == connection)
   }
 
   /// Worked out separately, as the server does it: HMAC-SHA256 keyed by the token's hash.
