@@ -42,15 +42,9 @@ enum BackgroundRefresh {
 }
 
 /// The number on the app's icon: receipts that are only on this phone. iOS counts a badge
-/// as a notification, so the person is asked first, from Settings.
+/// as a notification, so the person is asked first: once a receipt has arrived, or in Settings.
 enum Badge {
-  enum Permission {
-    case notAsked
-    case on
-    case off
-  }
-
-  static func permission() async -> Permission {
+  static func permission() async -> Grant {
     let settings = await UNUserNotificationCenter.current().notificationSettings()
     if settings.authorizationStatus == .notDetermined { return .notAsked }
     return settings.badgeSetting == .enabled ? .on : .off
