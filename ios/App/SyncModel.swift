@@ -11,6 +11,8 @@ final class SyncModel {
     enum Step: Equatable {
       /// Saying why iOS is about to ask about the local network.
       case explaining
+      /// Kept from before the app was last closed, and not tried since.
+      case ready
       case trying
       case failed(Problem)
     }
@@ -23,6 +25,8 @@ final class SyncModel {
 
     let connection: Connection
     var step: Step
+    /// Whether it is still there after the app closes.
+    var isKept: Bool
   }
 
   private(set) var joining: Joining?
@@ -73,7 +77,8 @@ final class SyncModel {
     if usesVault {
       connection = try ConnectionVault.load(.household)
       if let scanned = try ConnectionVault.load(.scanned), joining == nil {
-        joining = Joining(connection: scanned, step: .failed(.absent(.noAnswer)))
+        joining = Joining(
+          connection: scanned, step: needsExplaining(scanned) ? .explaining : .ready, isKept: true)
       }
     }
     files = Files(receipts: receipts, stores: stores, usesVault: usesVault)
@@ -84,14 +89,22 @@ final class SyncModel {
   /// explained before that.
   func join(code: String) throws(ConnectionError) {
     let new = try Connection(code: code)
-    if files?.usesVault == true { try? ConnectionVault.save(new, as: .scanned) }
-    let isNew = files?.usesVault == false || !UserDefaults.standard.bool(forKey: Self.explained)
-    if new.isOnLocalNetwork, isNew {
-      joining = Joining(connection: new, step: .explaining)
-    } else {
-      joining = Joining(connection: new, step: .failed(.absent(.noAnswer)))
-      tryJoining()
-    }
+    let isExplained = !needsExplaining(new)
+    joining = Joining(
+      connection: new, step: isExplained ? .ready : .explaining, isKept: keep(new))
+    if isExplained { tryJoining() }
+  }
+
+  /// Keeps a scanned code until it connects. Samples never touch the Keychain.
+  private func keep(_ scanned: Connection) -> Bool {
+    guard files?.usesVault == true else { return true }
+    do { try ConnectionVault.save(scanned, as: .scanned) } catch { return false }
+    return true
+  }
+
+  private func needsExplaining(_ new: Connection) -> Bool {
+    new.isOnLocalNetwork
+      && (files?.usesVault == false || !UserDefaults.standard.bool(forKey: Self.explained))
   }
 
   private static let explained = "hasExplainedLocalNetwork"
@@ -100,6 +113,7 @@ final class SyncModel {
   func tryJoining() {
     guard let new = joining?.connection, joining?.step != .trying else { return }
     joining?.step = .trying
+    if joining?.isKept == false { joining?.isKept = keep(new) }
     UserDefaults.standard.set(true, forKey: Self.explained)
     Task {
       do throws(Joining.Problem) {
@@ -144,11 +158,8 @@ final class SyncModel {
   func move(to typed: String) async throws(MoveProblem) {
     do {
       if let joining {
-        self.joining = Joining(
-          connection: try joining.connection.moved(to: typed), step: .failed(.absent(.noAnswer)))
-        if files?.usesVault == true, let new = self.joining?.connection {
-          try? ConnectionVault.save(new, as: .scanned)
-        }
+        let new = try joining.connection.moved(to: typed)
+        self.joining = Joining(connection: new, step: .ready, isKept: keep(new))
         return tryJoining()
       }
       guard let old = connection else { return }
