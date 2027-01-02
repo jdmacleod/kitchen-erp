@@ -53,6 +53,18 @@ type Access = (typeof TOKEN_ACCESS)[number]["value"];
 /** A phone's token is made by "Connect a phone", so it is not one of the choices. */
 const PHONE_ACCESS = { scopes: ["receipts:capture"], label: "Send receipts from a phone" };
 
+const isPhone = (token: ApiToken) =>
+  token.scopes.length === 1 && token.scopes[0] === PHONE_ACCESS.scopes[0];
+
+/** A phone that nobody scans with is quiet too, so this informs and doesn't warn. */
+const QUIET_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** Since a phone last connected, and not one whose access is gone. */
+function isQuiet(token: ApiToken, now: number = Date.now()): boolean {
+  if (!isPhone(token) || token.revoked_at || !token.last_used_at) return false;
+  return now - new Date(token.last_used_at).getTime() > QUIET_AFTER_MS;
+}
+
 /** A token's access in the same words as the choice that made it. */
 export function accessLabel(scopes: string[]): string {
   const key = [...scopes].sort().join(" ");
@@ -299,9 +311,11 @@ function TokenRow({ token, onRevoked }: { token: ApiToken; onRevoked: () => void
           {" · "}
           {token.last_used_at ? (
             <>
-              Last used{" "}
+              {isPhone(token) ? "Last connected" : "Last used"}{" "}
               <time dateTime={token.last_used_at}>{formatDateTime(token.last_used_at)}</time>
             </>
+          ) : isPhone(token) ? (
+            "Never connected"
           ) : (
             "Never used"
           )}
@@ -312,6 +326,12 @@ function TokenRow({ token, onRevoked }: { token: ApiToken; onRevoked: () => void
             </>
           ) : null}
         </p>
+        {isQuiet(token) ? (
+          <p className="mt-1 text-sm">
+            This phone hasn’t connected for over a week. If it has receipts to send, open the
+            Receipts app on it at home.
+          </p>
+        ) : null}
         {revoke.isError ? (
           <p role="alert" className="mt-1 text-xs text-red-700 dark:text-red-300">
             {errorMessage(revoke.error)}

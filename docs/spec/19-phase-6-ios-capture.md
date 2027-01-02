@@ -226,6 +226,12 @@ phone is locked, so it is not used (ruling of 2027-01-01). A background refresh
 on a locked phone sends nothing and asks for another. Failing to reach the server is normal
 away from home and shows as "Waiting for home", not as an error.
 
+After three days without the server, with a receipt that has waited as long and
+the phone on Wi-Fi, the list says since when and offers the connection check
+(#649). The app can't know that it is at home without "Always" location (R3), so
+it asks rather than claims. On the web, Settings > API tokens shows when each
+phone last connected, and says so when that is over a week ago.
+
 `hello` doesn't say that a phone's access was removed. But an answer of the right
 form that doesn't verify comes from a Kitchen ERP server that doesn't know this
 phone, so the app asks for a new code; any other answer is another device. When

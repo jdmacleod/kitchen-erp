@@ -34,6 +34,8 @@ final class SyncModel {
   private(set) var absence: Absence?
   /// The receipt being sent now.
   private(set) var sending: UUID?
+  /// Every good round fetches the store list, so this is also when the server was last
+  /// reached.
   private(set) var storesUpdatedAt: Date?
   /// Whether the server has answered since the app opened.
   private var hasAnswered = false
@@ -64,7 +66,10 @@ final class SyncModel {
   @ObservationIgnored var onChange: () async -> Void = {}
   @ObservationIgnored var onStores: ([Store]) -> Void = { _ in }
 
-  func open(receipts: ReceiptStore, stores: StoreList, usesVault: Bool) throws {
+  func open(
+    receipts: ReceiptStore, stores: StoreList, usesVault: Bool, sample: Connection? = nil
+  ) throws {
+    if !usesVault { connection = sample }
     if usesVault {
       connection = try ConnectionVault.load(.household)
       if let scanned = try ConnectionVault.load(.scanned), joining == nil {
