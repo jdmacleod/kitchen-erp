@@ -375,6 +375,19 @@ async def test_an_address_is_only_a_server(admin_client, address: str):
     assert r.status_code == 422, r.text
 
 
+@pytest.mark.parametrize(
+    "host",
+    ["localhost", "LOCALHOST", "app.localhost", "127.0.0.1", "[::1]", "0.0.0.0"],  # noqa: S104
+)
+async def test_a_phone_is_never_sent_to_itself(admin_client, host: str):
+    r = await admin_client.post(
+        "/api/v1/capture/phones", json={"name": "phone", "address": f"http://{host}:8080"}
+    )
+    assert r.status_code == 422, r.text
+    assert "A phone can't reach this address" in r.text
+    assert (await admin_client.get("/api/v1/api-tokens")).json()["items"] == []
+
+
 async def test_a_capture_token_cannot_connect_another_phone(phone):
     r = await phone.post(
         "/api/v1/capture/phones", json={"name": "second", "address": "http://kitchen.local"}

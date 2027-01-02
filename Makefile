@@ -13,6 +13,11 @@ BUILD_VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || ech
 export BUILD_COMMIT
 export BUILD_VERSION
 
+# How phones at home reach the web app, for "Connect a phone". Found here because a
+# container can't see the host's network; SERVER_ADDRESS in .env wins.
+SERVER_ADDRESS ?= $(shell $(PY) -m tools.server_address 2>/dev/null)
+export SERVER_ADDRESS
+
 # Whether `make up` starts the backup service, read from .env the way
 # ROUTING_BBOX is: the shell running make does not see .env by itself.
 BACKUP_ENABLED ?= $(shell grep -E '^BACKUP_ENABLED=' .env 2>/dev/null | cut -d= -f2- | tr -d '[:space:]')
