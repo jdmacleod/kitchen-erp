@@ -37,7 +37,8 @@ struct PermissionsSection: View {
       row("Camera", "To scan receipts and your server's code", model.cameraGrant)
       row("Local network", "To reach your server at home", model.sync.localNetwork)
       row(
-        "Location", "To suggest a store when you scan. It is never saved or sent.",
+        "Location",
+        "To suggest a store when you scan. It leaves the phone only with a new store you add.",
         model.locationGrant)
       if model.canOfferSuggestions {
         Button("Suggest stores from where you are") { Task { await model.suggestStores() } }

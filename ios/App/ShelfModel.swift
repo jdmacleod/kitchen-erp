@@ -56,9 +56,14 @@ final class ShelfModel {
   private(set) var locationGrant = Grant.notAsked
   private(set) var badgeGrant = Grant.unknown
   private var hasDeclinedCount = false
-  private(set) var stores: [Store] = []
+  /// The household's stores, and this phone's new ones, so that a second visit finds them.
+  var stores: [Store] { known + newStores.compactMap(Store.init) }
+  private var known: [Store] = []
+  private var newStores: [NewStore] = []
   /// Around the last scan. Held only until the next one, and never saved.
   private(set) var nearby = Nearby()
+  /// Where the last scan was made, and when. Saved only if its store is said to be new.
+  private var place: (fix: Fix, moment: Date)?
 
   private let open: () async throws -> Contents
   private let location = LocationFinder()
@@ -76,7 +81,7 @@ final class ShelfModel {
       return isSaving || id == justScanned?.id || id == opened?.id
     }
     sync.onChange = { [weak self] in await self?.refresh() }
-    sync.onStores = { [weak self] in self?.stores = $0 }
+    sync.onStores = { [weak self] in self?.known = $0 }
   }
 
   func start() async {
@@ -96,7 +101,9 @@ final class ShelfModel {
       await clearOld(in: store)
       shelf = try await store.contents()
       // Stores only help to name a receipt, so a list that can't be read never stops the app.
-      stores = (try? contents.stores.read()) ?? []
+      known = (try? contents.stores.read()) ?? []
+      try? await store.forgetUnusedNewStores()
+      newStores = (try? await store.newStores()) ?? []
       try sync.open(
         receipts: store, stores: contents.stores, usesVault: contents.usesVault,
         sample: contents.connection)
@@ -134,8 +141,19 @@ final class ShelfModel {
     let fix = await location.ask()
     locationGrant = location.grant
     if let fix, justScanned != nil {
+      place = (fix, .now)
       nearby = StoreFinder.look(around: fix, at: .now, in: stores)
     }
+  }
+
+  /// A store the household doesn't have, met where the receipt was just scanned. Asks iOS
+  /// for the location if it never has. An older receipt is opened anywhere, so where the
+  /// phone is then says nothing. Nothing is kept until the receipt is saved.
+  func makeNewStore(for receipt: Receipt) async -> NewStore {
+    let isHere = receipt.id == justScanned?.id
+    if isHere, locationGrant == .notAsked { await suggestStores() }
+    return NewStore(
+      fix: isHere ? place?.fix : nil, at: place?.moment ?? .now, day: receipt.day)
   }
 
   /// The first receipt has arrived, so there is something the count would have said.
@@ -226,12 +244,12 @@ final class ShelfModel {
     recovery = Recovery()
   }
 
-  /// The scanner is opening. Without stores to compare with, where the phone is says nothing,
-  /// so it isn't asked.
+  /// The scanner is opening. Even with no stores to compare with, this may be a new one.
   func scanStarts() {
     nearby = Nearby()
+    place = nil
     scanBegan = .now
-    if !stores.isEmpty { location.start() }
+    location.start()
   }
 
   /// The scanner closed without a scan.
@@ -246,6 +264,7 @@ final class ShelfModel {
     defer { isSaving = false }
     // Before saving, which can take a while. A second try finds what the first worked out.
     if let fix = location.finish() {
+      place = (fix, scanBegan)
       nearby = StoreFinder.look(around: fix, at: scanBegan, in: stores)
     }
     do {
@@ -265,11 +284,14 @@ final class ShelfModel {
     }
   }
 
-  /// Files a receipt under a date and store. False when it could not be written.
-  func refile(_ receipt: Receipt, day: String, store choice: StoreChoice?) async -> Bool {
+  /// Files a receipt under a date and store, `new` being one made for it. False when it
+  /// could not be written.
+  func refile(
+    _ receipt: Receipt, day: String, store choice: StoreChoice?, new: NewStore? = nil
+  ) async -> Bool {
     guard let store else { return false }
     guard day != receipt.day || choice != receipt.store else { return true }
-    guard (try? await store.refile(receipt.id, day: day, store: choice)) != nil else {
+    guard (try? await store.refile(receipt.id, day: day, store: choice, new: new)) != nil else {
       return false
     }
     await refresh()
@@ -303,6 +325,7 @@ final class ShelfModel {
     guard let store else { return }
     do {
       shelf = try await store.contents()
+      newStores = try await store.newStores()
       await Badge.show(shelf.unsentCount)
     } catch {
       // Behind a locked phone this is expected: `appReturned` reads it all again.

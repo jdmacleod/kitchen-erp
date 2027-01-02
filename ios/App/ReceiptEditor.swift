@@ -14,6 +14,10 @@ struct ReceiptEditor: View {
   @State private var isAskingToDelete = false
   @State private var failure: LocalizedStringKey?
   @State private var suggestion = Suggestion.notAsked
+  /// A store made here, kept only if the receipt is saved under it.
+  @State private var newStore: NewStore?
+  @State private var newName = ""
+  @State private var isMakingStore = false
   @Environment(\.dismiss) private var dismiss
   @Environment(\.dynamicTypeSize) private var textSize
 
@@ -43,9 +47,23 @@ struct ReceiptEditor: View {
       Form {
         Section {
           storeField
+          if isNewStoreChosen {
+            TextField("Store name, if you like", text: $newName)
+              .textInputAutocapitalization(.words)
+          }
           DatePicker("Date", selection: $date, in: ...Date.now, displayedComponents: .date)
         }
-        if isNew { suggestionSection } else { stateSection }
+        if isNew {
+          suggestionSection
+          if isNewStoreChosen || store == nil && suggestion != .looking {
+            NewStoreSection(
+              isChosen: isNewStoreChosen, hasPlace: newStore?.place != nil,
+              grant: model.locationGrant, isBusy: isMakingStore
+            ) { makeNewStore() }
+          }
+        } else {
+          stateSection
+        }
         Section {
           picture
         } footer: {
@@ -81,6 +99,7 @@ struct ReceiptEditor: View {
             Text("Save").foregroundStyle(.onAccent)
           }
           .buttonStyle(.borderedProminent)
+          .disabled(isMakingStore)
         }
       }
       .alert(
@@ -118,7 +137,7 @@ struct ReceiptEditor: View {
       NavigationLink {
         StorePicker(
           nearest: isNew ? model.nearby.nearest : [], recent: model.shelf.recentStores,
-          all: model.stores, choice: $store)
+          all: model.stores, choice: $store, makeNew: makeNewStore)
       } label: {
         storeLabel
       }
@@ -128,8 +147,8 @@ struct ReceiptEditor: View {
   private var storeLabel: some View {
     LabeledContent("Store") {
       VStack(alignment: textSize.isAccessibilitySize ? .leading : .trailing) {
-        Text(store?.name ?? "Unknown store")
-        if let location = store?.location { Text(location).font(.footnote) }
+        Text(isNewStoreChosen ? "New store" : store?.name ?? "Unknown store")
+        if !isNewStoreChosen, let location = store?.location { Text(location).font(.footnote) }
         if isNew, store?.source == .nearby { Text("Suggested from where you are").font(.footnote) }
       }
       .foregroundStyle(.caption)
@@ -145,7 +164,7 @@ struct ReceiptEditor: View {
           Button("Suggest stores from where you are", systemImage: "location") { suggest() }
         } footer: {
           Text(
-            "iOS will ask for your location. It is compared with your stores on this phone, and never saved or sent."
+            "iOS will ask for your location. It is compared with your stores on this phone, and stays here unless you add a new store."
           )
           .foregroundStyle(.caption)
         }
@@ -171,6 +190,21 @@ struct ReceiptEditor: View {
       await model.suggestStores()
       if store == nil { store = model.nearby.suggested?.choice(.nearby) }
       suggestion = .done
+    }
+  }
+
+  /// The store made here is still the one chosen.
+  private var isNewStoreChosen: Bool { newStore != nil && store?.newStore == newStore?.id }
+
+  private func makeNewStore(_ name: String = "") {
+    guard !isMakingStore else { return }
+    isMakingStore = true
+    newName = name
+    Task {
+      let made = await model.makeNewStore(for: receipt)
+      newStore = made
+      store = made.choice
+      isMakingStore = false
     }
   }
 
@@ -215,7 +249,9 @@ struct ReceiptEditor: View {
   private func save() {
     Task {
       let day = ReceiptName.day(of: date, in: .current)
-      if await model.refile(receipt, day: day, store: store) {
+      var new = isNewStoreChosen ? newStore : nil
+      new?.call(newName)
+      if await model.refile(receipt, day: day, store: new?.choice ?? store, new: new) {
         dismiss()
       } else {
         failure = "The changes weren't saved"

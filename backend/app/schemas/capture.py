@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ipaddress
 import uuid
+from typing import Literal
 from urllib.parse import urlsplit
 
 from pydantic import Field, field_validator
@@ -24,8 +25,19 @@ class CaptureStoreOut(ApiModel):
     parent_location_id: uuid.UUID | None
 
 
+class CaptureDecidedStore(ApiModel):
+    """What became of a store this user's phone reported as new (6D)."""
+
+    # The id the phone made for it.
+    new_store_id: uuid.UUID
+    outcome: Literal["accepted", "matched", "dismissed"]
+    # Null when it was dismissed.
+    vendor_location_id: uuid.UUID | None
+
+
 class CaptureStoreList(ApiModel):
     items: list[CaptureStoreOut]
+    decided: list[CaptureDecidedStore]
     # Where else the phone can look for this server, should its address change.
     addresses: list[str]
 

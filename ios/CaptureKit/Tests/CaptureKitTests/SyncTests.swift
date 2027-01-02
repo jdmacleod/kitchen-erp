@@ -29,6 +29,7 @@ actor FakeServer {
   /// What the store list is answered with.
   var listStatus = 200
   var listItems = ""
+  var listDecided: String?
   var helloStatus: Int?
 
   func plan(_ next: Mishap...) { mishaps = next }
@@ -36,6 +37,14 @@ actor FakeServer {
     (self.home, strangersHost) = (home, stranger)
   }
   func setList(status: Int = 200, items: String = "") { (listStatus, listItems) = (status, items) }
+  /// As `GET /capture/stores` tells it: the phone's id, the outcome and the real store.
+  func decide(_ newStore: UUID, _ outcome: String, _ store: UUID? = nil) {
+    let named = store.map { "\"\($0.uuidString.lowercased())\"" } ?? "null"
+    listDecided = #"""
+      {"new_store_id":"\#(newStore.uuidString.lowercased())","outcome":"\#(outcome)",
+       "vendor_location_id":\#(named)}
+      """#
+  }
   func setHello(status: Int) { helloStatus = status }
   func set(stranger: Bool = false, away: Bool = false, webPage: Bool = false) {
     (isStranger, isAway, isWebPage) = (stranger, away, webPage)
@@ -71,7 +80,8 @@ actor FakeServer {
       return try reply(200, #"{"proof":"\#(proof.hex)"}"#)
     case "/api/v1/capture/stores":
       let known = #"["http://192.168.1.33:8080","http://kitchen.local:8080","http://8.8.8.8"]"#
-      return try reply(listStatus, #"{"items":[\#(listItems)],"addresses":\#(known)}"#)
+      let decided = listDecided.map { #","decided":[\#($0)]"# } ?? ""
+      return try reply(listStatus, #"{"items":[\#(listItems)],"addresses":\#(known)\#(decided)}"#)
     case "/api/v1/receipts":
       return try receive(request, try #require(body), reply)
     default: return try reply(404, "{}")
@@ -94,7 +104,9 @@ actor FakeServer {
     let isNew = documents[parts[1]] == nil
     let id = documents[parts[1]] ?? UUID()
     // As the server does: a receipt it has already keeps the store it came with.
-    let store = forms.last?.firstMatch(of: /"store_id"\r\n\r\n([^\r]*)/).map { String($0.1) }
+    let store = forms.last?.firstMatch(of: /"(new_)?store_id"\r\n\r\n([^\r]*)/).map {
+      String($0.2)
+    }
     if isNew { stores[id] = store }
     let hint = store.map { stores[id] == $0 ? #""kept""# : #""dropped""# } ?? "null"
     documents[parts[1]] = id

@@ -8,6 +8,8 @@ struct StorePicker: View {
   let recent: [StoreChoice]
   let all: [Store]
   @Binding var choice: StoreChoice?
+  /// Makes a store that is none of these, with the name typed here, if any.
+  let makeNew: (String) -> Void
 
   @State private var typed = ""
   @Environment(\.dismiss) private var dismiss
@@ -24,6 +26,13 @@ struct StorePicker: View {
         if !name.isEmpty {
           Button("Use “\(name)”", action: useTyped)
         }
+        Button(name.isEmpty ? "New store" : "New store “\(name)”", systemImage: "plus") {
+          makeNew(name)
+          dismiss()
+        }
+      } footer: {
+        Text("A new store is added on your server, once you have checked it there.")
+          .foregroundStyle(.caption)
       }
       section("Nearest", nearest.map { ($0.store.choice(.person), $0.distance) })
       section("Recent", otherRecent.map { ($0, nil) })
@@ -66,9 +75,7 @@ struct StorePicker: View {
             isChosen: choice?.isSamePlace(as: store) ?? false
           ) {
             // Tapping the suggested store confirms it.
-            choose(
-              StoreChoice(
-                id: store.id, name: store.name, location: store.location, source: .person))
+            choose(store)
           }
         }
       } header: {
@@ -118,13 +125,12 @@ struct StorePicker: View {
     let known = same.first.flatMap { first in
       same.allSatisfy(first.isSamePlace) ? first : nil
     }
-    choose(
-      StoreChoice(
-        id: known?.id, name: known?.name ?? name, location: known?.location, source: .person))
+    choose(known ?? StoreChoice(id: nil, name: name, source: .person))
   }
 
   private func choose(_ store: StoreChoice?) {
     choice = store
+    choice?.source = .person
     dismiss()
   }
 }
