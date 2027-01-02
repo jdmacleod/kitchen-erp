@@ -16,7 +16,7 @@ from tests.test_products_helper import answer, ask, helper, post_answer
 
 no_network = gh.no_network
 media_root = captures.media_root
-__all__ = ["helper"]
+__all__ = ["helper", "media_root", "no_network"]
 SMALL, LARGE = "0036000291452", "4006381333931"
 
 
