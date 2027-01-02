@@ -82,7 +82,7 @@ Main content is left-aligned beside the sidebar with 44–56px padding. List pag
 - **Held for a careful look (#121):** a squash alert above everything: "This receipt needs a careful look", then "Lines add up to $41.20; the receipt says $12.85." and how many flagged lines are shown first. The "why the lines are off" panel follows it. Lines with a price flag (`not_in_scan` among them) or footer text come first at every width, and the first of them is current. Commit works as on any draft. On Purchases the status badge reads "Careful look" in squash in place of Draft.
 - **Read from the text scan (04, 2O):** when the image transcriber was configured but could not read this receipt (`ocr_fallback`), a quiet neutral line under the header says "Read from the text scan: the image reader wasn't available." It is information, not a warning: the lines are reviewed as usual, and it is not shown once the purchase is committed.
 - **Phone (G18):**
-  - One line per card: receipt text, what it was read as, and suggestion buttons at 44px.
+  - One line per card: receipt text, what it was read as, and suggestion buttons at 44px. On every layout a suggestion is the product's name, then a caption with its pack and why it is offered, in words and without a score (#590).
   - "Needs you" lines come first.
   - Commit is anchored in the thumb zone.
   - The keyboard shortcuts are hidden.

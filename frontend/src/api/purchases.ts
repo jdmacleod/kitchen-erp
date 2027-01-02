@@ -111,14 +111,27 @@ export type Resolution =
 export type SuggestionKind = "alias_unconfirmed" | "fuzzy" | "llm" | "similar" | "code";
 export type AcceptedKind = "alias" | "fuzzy" | "llm" | "similar" | "code";
 
+export interface SuggestedProduct {
+  id: string;
+  name: string;
+  brand: string | null;
+  pack_qty: string | null;
+  pack_unit: string | null;
+  pack_count?: number | null;
+  piece_name?: string | null;
+}
+
 export interface Suggestion {
   kind: SuggestionKind;
   product_id: string | null;
   ignore: boolean;
   /** Set when accepting it marks the line a kitchen supply of this category (2T). */
   supply_category?: SupplyCategory | null;
+  /** What matched: the till's wording for a learned one, else the product's name. */
   label: string;
   score: string;
+  /** The product as it is now (issue 590). Set on a single purchase's open lines. */
+  product?: SuggestedProduct;
   /** "X is Y's own brand" when it is another store family's brand (2R-2). */
   brand_note?: string;
 }
@@ -767,7 +780,7 @@ export const resolutionLabel: Record<Resolution, string> = {
   barcode: "barcode",
   identifier: "item code",
   alias: "alias",
-  fuzzy: "fuzzy alias",
+  fuzzy: "similar wording",
   llm: "model",
   similar: "similar name",
   manual: "chosen",
