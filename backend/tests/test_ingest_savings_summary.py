@@ -8,6 +8,8 @@ from __future__ import annotations
 from decimal import Decimal
 
 from app.ingest import structure
+from app.ingest.lines import PRICE_FLAGS
+from app.ingest.savings_summary import SUMMARY_FLAG
 from app.ingest.schemas import ReceiptLine, ReceiptLines
 
 SUMMARY = ("VERIFIED TOTAL SAVINGS 1.20", "discount", "1.20")
@@ -84,6 +86,16 @@ def test_a_coupon_printed_negative_still_comes_off_among_notices():
         (Decimal("0.75"), None),
     ]
     assert _money(lines) == Decimal("8.03")
+
+
+def test_a_coupon_printed_as_a_code_counts_towards_the_printed_savings():
+    lines = _read((*ITEMS, ("993004 / 0.75-", "discount", "0.75")), "8.03", "TOTAL SAVINGS 1.95")
+    assert (lines[4].line_total, lines[4].in_price_amount) == (Decimal("0.75"), None)
+    assert _money(lines) == Decimal("8.03")
+
+
+def test_a_corrected_amount_clears_the_summary_flag():
+    assert SUMMARY_FLAG in PRICE_FLAGS  # both edit paths clear these
 
 
 def test_a_free_item_read_as_a_saving_counts_with_the_others():

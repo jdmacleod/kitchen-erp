@@ -385,6 +385,7 @@ PRICE_FLAGS = frozenset(
         "tax_from_rate",
         "not_in_scan",
         "points_not_money",
+        "savings_summary",
         "payment_row",
         "continuation_row",
         "deposit_rate_row",

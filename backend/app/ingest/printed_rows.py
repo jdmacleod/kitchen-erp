@@ -268,10 +268,11 @@ def _savings_proved_by_total(
         return
     if printed_savings is not None:
         marked = [line.in_price_amount for line in lines if line.in_price_amount is not None]
-        all_savings = sum(marked, Decimal("0")) + sum((x.line_total for x in rest), Decimal("0"))
-        short = printed_savings - all_savings
+        named = sum(marked, Decimal("0")) + sum((x.line_total for x in rest), Decimal("0"))
+        # A coupon printed as a code alone ("993004 / 0.75-") is a saving too.
+        shorts = {printed_savings - named, printed_savings - _saved(lines)}
         missed = [_last_amount(row) for row in unread_rows]
-        if abs(short) > RECONCILE_TOLERANCE and short not in missed:
+        if not any(abs(s) <= RECONCILE_TOLERANCE or s in missed for s in shorts):
             return
     # All of them, or all but the ones printed negative ("0.75-"): a till that only
     # reports its savings still prints a coupon it takes off as money off.
