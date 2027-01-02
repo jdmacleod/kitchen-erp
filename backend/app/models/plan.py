@@ -122,6 +122,10 @@ class ShoppingListItem(UUIDPrimaryKey, Base):
     recipe_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("recipe.id", ondelete="SET NULL")
     )
+    # The dinner pick that alone put it here (22, 5B); cleared when anything else folds in.
+    pick_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("dinner_pick.id", ondelete="SET NULL"), index=True
+    )
     carried_from_item_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("shopping_list_item.id", ondelete="SET NULL")
     )

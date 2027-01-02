@@ -82,7 +82,7 @@ def credit(front_matter: Mapping[str, Any]) -> tuple[str | None, str | None]:
     return who, url if _web_address(url) else None
 
 
-def _time(front_matter: Mapping[str, Any]) -> str | None:
+def recipe_time(front_matter: Mapping[str, Any]) -> str | None:
     return next((said for k in TIME_KEYS if (said := _words(front_matter.get(k)))), None)
 
 
@@ -99,7 +99,7 @@ def _phone_recipe(row: Recipe) -> PhoneRecipe:
             "servings": row.servings,
             "servings_text": row.servings_text,
             "makes": row.makes_text,
-            "time": _time(meta),
+            "time": recipe_time(meta),
             "source": source,
             "source_url": source_url,
             "lines": [PhoneRecipeLine.model_validate(line) for line in row.ingredients],

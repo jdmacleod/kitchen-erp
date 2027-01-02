@@ -10,7 +10,7 @@ and never guesses: a pair that does not convert stays its own row.
 from __future__ import annotations
 
 import uuid
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import Context, Decimal
@@ -487,6 +487,10 @@ async def add_from_recipe(  # noqa: C901
     recipe_id: uuid.UUID,
     scale: Decimal = Decimal(1),
     replace: bool = False,
+    *,
+    leave_off: Collection[uuid.UUID] = (),
+    only: Collection[uuid.UUID] | None = None,
+    pick_id: uuid.UUID | None = None,
 ) -> FromRecipeOut:
     """Add the recipe's non-negligible lines, scaled; see ``line_quantity`` for amounts.
 
@@ -499,13 +503,21 @@ async def add_from_recipe(  # noqa: C901
     note, unless the line is pinned. A recipe that still has unchecked items on the
     list is not added again: nothing changes and the response says so, unless
     ``replace`` removes those items first and adds the lines again at this scale.
+
+    ``leave_off`` names ingredients to add nothing for. Dinner (22, 5B) also gives the
+    pick it adds for, and ``only`` the ingredients wanted after the pick was made, which
+    is no second adding of the recipe.
     """
     if lst.status != "open":
         raise ApiError(409, "list_archived", "This list is archived.")
     recipe = await db.get(Recipe, recipe_id)
     if recipe is None:
         raise ApiError(404, "not_found", "No such recipe.")
-    own = [i for i in await _items(db, lst.id) if i.recipe_id == recipe_id and i.checked_at is None]
+    own = [
+        i
+        for i in await _items(db, lst.id)
+        if only is None and i.recipe_id == recipe_id and i.checked_at is None
+    ]
     if own and not replace:
         return FromRecipeOut(
             list=await list_out(db, lst),
@@ -542,6 +554,8 @@ async def add_from_recipe(  # noqa: C901
         if ingredient is None:
             skipped.append(SkippedLine(raw_name=line.raw_name, reason="unmatched"))
             continue
+        if ingredient.id in leave_off or (only is not None and ingredient.id not in only):
+            continue
         quantity = line_quantity(line, found.scale, ingredient, units)
         if found.nested:  # a share of a batch often repeats: 1/3 of 200 g
             quantity.pairs = [(_SHARE.plus(amount), unit) for amount, unit in quantity.pairs]
@@ -556,6 +570,7 @@ async def add_from_recipe(  # noqa: C901
                 added_by=user.id,
                 added_from="recipe",
                 recipe_id=recipe_id,
+                pick_id=pick_id,
                 amounts=[],  # initialised, so a later merge never lazy-loads it
             )
             db.add(item)
@@ -563,6 +578,8 @@ async def add_from_recipe(  # noqa: C901
             added += 1
         else:
             merged += 1
+            if item.pick_id != pick_id:
+                item.pick_id = None  # no longer the pick's alone
         _merge_pairs(item, quantity.pairs)
         _append_line_notes(item, line, quantity, found.scale)
     await db.commit()
@@ -611,6 +628,7 @@ async def archive_and_renew(
                 added_by=item.added_by,
                 added_from=item.added_from,
                 recipe_id=item.recipe_id,
+                pick_id=item.pick_id,
                 carried_from_item_id=item.id,
             )
             _replace_pairs(copy, [(a.amount, a.unit) for a in item.amounts])

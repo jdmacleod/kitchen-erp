@@ -3632,6 +3632,33 @@
         "title": "ConvertToManualOut",
         "type": "object"
       },
+      "CookedOut": {
+        "additionalProperties": false,
+        "properties": {
+          "cooked_on": {
+            "format": "date",
+            "title": "Cooked On",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "recipe_id": {
+            "format": "uuid",
+            "title": "Recipe Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "recipe_id",
+          "cooked_on"
+        ],
+        "title": "CookedOut",
+        "type": "object"
+      },
       "CostCompleteness": {
         "additionalProperties": false,
         "properties": {
@@ -4923,6 +4950,328 @@
         "title": "DensitySuggestion",
         "type": "object"
       },
+      "DinnerFolder": {
+        "additionalProperties": false,
+        "properties": {
+          "chosen": {
+            "title": "Chosen",
+            "type": "boolean"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "chosen"
+        ],
+        "title": "DinnerFolder",
+        "type": "object"
+      },
+      "DinnerGroups": {
+        "additionalProperties": false,
+        "properties": {
+          "check": {
+            "items": {
+              "$ref": "#/components/schemas/DinnerRecipe"
+            },
+            "title": "Check",
+            "type": "array"
+          },
+          "one": {
+            "items": {
+              "$ref": "#/components/schemas/DinnerRecipe"
+            },
+            "title": "One",
+            "type": "array"
+          },
+          "ready": {
+            "items": {
+              "$ref": "#/components/schemas/DinnerRecipe"
+            },
+            "title": "Ready",
+            "type": "array"
+          },
+          "two": {
+            "items": {
+              "$ref": "#/components/schemas/DinnerRecipe"
+            },
+            "title": "Two",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ready",
+          "check",
+          "one",
+          "two"
+        ],
+        "title": "DinnerGroups",
+        "type": "object"
+      },
+      "DinnerIngredient": {
+        "additionalProperties": false,
+        "properties": {
+          "ingredient_id": {
+            "format": "uuid",
+            "title": "Ingredient Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "standing": {
+            "enum": [
+              "have",
+              "check",
+              "missing"
+            ],
+            "title": "Standing",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ingredient_id",
+          "name",
+          "standing",
+          "reason"
+        ],
+        "title": "DinnerIngredient",
+        "type": "object"
+      },
+      "DinnerOut": {
+        "additionalProperties": false,
+        "properties": {
+          "folders": {
+            "items": {
+              "$ref": "#/components/schemas/DinnerFolder"
+            },
+            "title": "Folders",
+            "type": "array"
+          },
+          "groups": {
+            "$ref": "#/components/schemas/DinnerGroups"
+          },
+          "has_purchases": {
+            "title": "Has Purchases",
+            "type": "boolean"
+          },
+          "home_base_id": {
+            "format": "uuid",
+            "title": "Home Base Id",
+            "type": "string"
+          },
+          "more": {
+            "items": {
+              "$ref": "#/components/schemas/DinnerRecipe"
+            },
+            "title": "More",
+            "type": "array"
+          },
+          "more_count": {
+            "title": "More Count",
+            "type": "integer"
+          },
+          "no_time": {
+            "title": "No Time",
+            "type": "integer"
+          },
+          "picks": {
+            "items": {
+              "$ref": "#/components/schemas/DinnerPickOut"
+            },
+            "title": "Picks",
+            "type": "array"
+          },
+          "tags": {
+            "items": {
+              "$ref": "#/components/schemas/RecipeTagCount"
+            },
+            "title": "Tags",
+            "type": "array"
+          }
+        },
+        "required": [
+          "home_base_id",
+          "has_purchases",
+          "picks",
+          "groups",
+          "more_count",
+          "more",
+          "no_time",
+          "folders",
+          "tags"
+        ],
+        "title": "DinnerOut",
+        "type": "object"
+      },
+      "DinnerPickOut": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "ingredients": {
+            "items": {
+              "$ref": "#/components/schemas/PickIngredient"
+            },
+            "title": "Ingredients",
+            "type": "array"
+          },
+          "last_cooked": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Cooked"
+          },
+          "picked_at": {
+            "format": "date-time",
+            "title": "Picked At",
+            "type": "string"
+          },
+          "recipe_id": {
+            "format": "uuid",
+            "title": "Recipe Id",
+            "type": "string"
+          },
+          "time": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "unknown": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Unknown",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "recipe_id",
+          "title",
+          "time",
+          "picked_at",
+          "last_cooked",
+          "ingredients",
+          "unknown"
+        ],
+        "title": "DinnerPickOut",
+        "type": "object"
+      },
+      "DinnerRecipe": {
+        "additionalProperties": false,
+        "properties": {
+          "check": {
+            "items": {
+              "$ref": "#/components/schemas/DinnerIngredient"
+            },
+            "title": "Check",
+            "type": "array"
+          },
+          "cost": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecipeCostSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "last_cooked": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Cooked"
+          },
+          "missing": {
+            "items": {
+              "$ref": "#/components/schemas/DinnerIngredient"
+            },
+            "title": "Missing",
+            "type": "array"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tags",
+            "type": "array"
+          },
+          "time": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "unknown": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Unknown",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "time",
+          "tags",
+          "last_cooked",
+          "missing",
+          "check",
+          "unknown",
+          "cost"
+        ],
+        "title": "DinnerRecipe",
+        "type": "object"
+      },
       "DistinctIn": {
         "additionalProperties": false,
         "description": "\"Not the same\": the pair is never offered again, in either order.",
@@ -5470,6 +5819,15 @@
             "format": "uuid",
             "title": "Home Base Id",
             "type": "string"
+          },
+          "leave_off": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 200,
+            "title": "Leave Off",
+            "type": "array"
           },
           "recipe_id": {
             "format": "uuid",
@@ -15056,6 +15414,98 @@
           "large"
         ],
         "title": "PhotoUrls",
+        "type": "object"
+      },
+      "PickAddIn": {
+        "additionalProperties": false,
+        "properties": {
+          "ingredient_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Ingredient Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ingredient_ids"
+        ],
+        "title": "PickAddIn",
+        "type": "object"
+      },
+      "PickIn": {
+        "additionalProperties": false,
+        "properties": {
+          "home_base_id": {
+            "format": "uuid",
+            "title": "Home Base Id",
+            "type": "string"
+          },
+          "recipe_id": {
+            "format": "uuid",
+            "title": "Recipe Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "home_base_id",
+          "recipe_id"
+        ],
+        "title": "PickIn",
+        "type": "object"
+      },
+      "PickIngredient": {
+        "additionalProperties": false,
+        "properties": {
+          "ingredient_id": {
+            "format": "uuid",
+            "title": "Ingredient Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "on_list": {
+            "anyOf": [
+              {
+                "enum": [
+                  "to_buy",
+                  "ticked"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "On List"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "standing": {
+            "enum": [
+              "have",
+              "check",
+              "missing"
+            ],
+            "title": "Standing",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ingredient_id",
+          "name",
+          "standing",
+          "reason",
+          "on_list"
+        ],
+        "title": "PickIngredient",
         "type": "object"
       },
       "PlanDefaultsOut": {
@@ -28297,6 +28747,367 @@
         "summary": "Skip Suggestions",
         "tags": [
           "catalog cleanup"
+        ]
+      }
+    },
+    "/api/v1/dinner": {
+      "get": {
+        "description": "What was picked, and what can probably be made: now, after a look, or with one or\ntwo things more.",
+        "operationId": "get_dinner_api_v1_dinner_get",
+        "parameters": [
+          {
+            "description": "the kitchen; never inferred",
+            "in": "query",
+            "name": "home_base_id",
+            "required": true,
+            "schema": {
+              "description": "the kitchen; never inferred",
+              "format": "uuid",
+              "title": "Home Base Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "recipe folders; none given starts from mains, soups and the like, and one empty value is every recipe",
+            "in": "query",
+            "name": "folder",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "maxItems": 50,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "recipe folders; none given starts from mains, soups and the like, and one empty value is every recipe",
+              "title": "Folder"
+            }
+          },
+          {
+            "description": "all of these",
+            "in": "query",
+            "name": "tag",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "maxItems": 20,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "all of these",
+              "title": "Tag"
+            }
+          },
+          {
+            "in": "query",
+            "name": "max_minutes",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 10000,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Max Minutes"
+            }
+          },
+          {
+            "in": "query",
+            "name": "not_cooked_days",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 3650,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Not Cooked Days"
+            }
+          },
+          {
+            "description": "only recipes that use one; each counts as there",
+            "in": "query",
+            "name": "using",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "maxItems": 50,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "only recipes that use one; each counts as there",
+              "title": "Using"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DinnerOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Dinner",
+        "tags": [
+          "dinner"
+        ]
+      }
+    },
+    "/api/v1/dinner/cooked": {
+      "post": {
+        "description": "Record that a recipe was cooked here today; its pick ends.",
+        "operationId": "add_cooked_api_v1_dinner_cooked_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PickIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CookedOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Cooked",
+        "tags": [
+          "dinner"
+        ]
+      }
+    },
+    "/api/v1/dinner/cooked/{cooked_id}": {
+      "delete": {
+        "description": "Undo \"Cooked it\".",
+        "operationId": "remove_cooked_api_v1_dinner_cooked__cooked_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cooked_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Cooked Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove Cooked",
+        "tags": [
+          "dinner"
+        ]
+      }
+    },
+    "/api/v1/dinner/picks": {
+      "post": {
+        "description": "Pick a recipe, and put what the kitchen is missing for it on its list.",
+        "operationId": "add_pick_api_v1_dinner_picks_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PickIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DinnerPickOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Pick",
+        "tags": [
+          "dinner"
+        ]
+      }
+    },
+    "/api/v1/dinner/picks/{pick_id}": {
+      "delete": {
+        "description": "Take a pick off, with the unticked items that it alone put on the list.",
+        "operationId": "remove_pick_api_v1_dinner_picks__pick_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pick_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Pick Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove Pick",
+        "tags": [
+          "dinner"
+        ]
+      }
+    },
+    "/api/v1/dinner/picks/{pick_id}/list": {
+      "post": {
+        "description": "Put some of a pick's ingredients on the list after all, in the recipe's amounts.",
+        "operationId": "add_to_list_api_v1_dinner_picks__pick_id__list_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pick_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Pick Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PickAddIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DinnerPickOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add To List",
+        "tags": [
+          "dinner"
         ]
       }
     },

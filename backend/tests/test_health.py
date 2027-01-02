@@ -175,7 +175,7 @@ async def test_health_lists_the_migrated_sections_when_authenticated(
     admin_client: httpx.AsyncClient,
 ):
     body = (await admin_client.get("/api/v1/health")).json()
-    assert body["features"] == ["catalog", "cook", "plan", "shop"]
+    assert body["features"] == ["catalog", "cook", "dinner", "plan", "shop"]
 
 
 async def test_health_public_hides_the_features(client: httpx.AsyncClient):
@@ -207,7 +207,7 @@ async def test_features_survive_a_failing_health_check(
     monkeypatch.setattr(health_service, "check_database", db_down)
     r = await admin_client.get("/api/v1/health")
     assert r.status_code == 503
-    assert r.json()["features"] == ["catalog", "cook", "plan", "shop"]
+    assert r.json()["features"] == ["catalog", "cook", "dinner", "plan", "shop"]
 
 
 def test_migration_scripts_are_read_once():

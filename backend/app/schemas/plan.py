@@ -172,6 +172,8 @@ class FromRecipeIn(ApiModel):
     scale: Annotated[Decimal, Field(gt=0, le=100)] = Decimal(1)
     # Remove the recipe's unchecked items first and add its lines again at this scale.
     replace: bool = False
+    # Ingredients to leave off the list, such as those already at home (22, 5B).
+    leave_off: Annotated[list[uuid.UUID], Field(default_factory=list, max_length=200)]
 
 
 # Why a recipe reference's ingredients could not be added (#604).

@@ -9,6 +9,7 @@ from app.api import (
     capture,
     catalog,
     catalog_cleanup,
+    dinner,
     flyer_offers,
     flyer_sources,
     geo,
@@ -62,6 +63,7 @@ router.include_router(capture.router)
 router.include_router(phone.router)
 router.include_router(recipes.router)
 router.include_router(at_home.router)
+router.include_router(dinner.router)
 router.include_router(plan.router)
 router.include_router(price_changes.router)
 router.include_router(inbox.router)

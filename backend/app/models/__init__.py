@@ -28,6 +28,7 @@ from app.models.catalog import (
 )
 from app.models.cleanup import CleanupGuess
 from app.models.cpi import CpiFetch, CpiValue
+from app.models.dinner import DinnerPick, RecipeCooked
 from app.models.flyers import (
     AdSource,
     FlyerAlias,
@@ -104,6 +105,7 @@ __all__ = [
     "CleanupSkip",
     "CpiFetch",
     "CpiValue",
+    "DinnerPick",
     "FdcBranded",
     "FdcFood",
     "FdcRelease",
@@ -145,6 +147,7 @@ __all__ = [
     "ReceiptAlias",
     "ReceiptDocument",
     "Recipe",
+    "RecipeCooked",
     "RecipeCostLine",
     "RecipeCostSnapshot",
     "RecipeIngredient",
