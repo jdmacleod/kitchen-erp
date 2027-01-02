@@ -43,6 +43,7 @@ Keep the old paths as client-side redirects for at least one release, preserving
 | New route | Replaces |
 |---|---|
 | `/` | `/` |
+| `/review` | new in UI-11, `22`: this week's questions (reached from Home; no nav item) |
 | `/shop/purchases`, `/shop/purchases/new`, `/shop/purchases/:id` | `/purchases`, `/purchases/new`, `/purchases/:id` |
 | `/shop/receipts` | `/receipts` |
 | `/shop/receipts/identify` | `/to-identify` (reached from the inbox; no nav item, T6) |

@@ -15,7 +15,10 @@ interface QuickPackEditorProps {
   /** The ingredient's canonical unit: a pack counted in pieces can't reach g or ml. */
   canonicalUnit: string;
   onSaved: (product: Product) => void;
-  onCancel: () => void;
+  /** Without it there is no Cancel: the form is the page's own, not an open panel. */
+  onCancel?: () => void;
+  /** Put the cursor in the first field: right for a panel just opened, not for a page. */
+  focusFirst?: boolean;
 }
 
 /**
@@ -30,6 +33,7 @@ export function QuickPackEditor({
   canonicalUnit,
   onSaved,
   onCancel,
+  focusFirst = true,
 }: QuickPackEditorProps) {
   const client = useQueryClient();
   const units = useUnits();
@@ -79,7 +83,7 @@ export function QuickPackEditor({
     <form
       onSubmit={submit}
       onKeyDown={(e) => {
-        if (e.key === "Escape") onCancel();
+        if (e.key === "Escape") onCancel?.();
       }}
       aria-label={`Pack for ${title}`}
       className="flex flex-col gap-3 py-2"
@@ -92,7 +96,7 @@ export function QuickPackEditor({
           label="Pack quantity"
           inputMode="decimal"
           autoComplete="off"
-          autoFocus
+          autoFocus={focusFirst}
           value={qty}
           onChange={(e) => setQty(e.target.value)}
         />
@@ -121,9 +125,11 @@ export function QuickPackEditor({
         <Button type="submit" disabled={update.isPending}>
           {update.isPending ? "Saving…" : "Save pack"}
         </Button>
-        <Button variant="secondary" onClick={onCancel}>
-          Cancel
-        </Button>
+        {onCancel ? (
+          <Button variant="secondary" onClick={onCancel}>
+            Cancel
+          </Button>
+        ) : null}
       </div>
     </form>
   );

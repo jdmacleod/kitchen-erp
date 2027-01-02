@@ -40,6 +40,7 @@ import { RecheckPage } from "./pages/purchases/RecheckPage";
 import { RereadPage } from "./pages/purchases/RereadPage";
 import { ShelfPricePage } from "./pages/purchases/ShelfPricePage";
 import { ToIdentifyPage } from "./pages/purchases/ToIdentifyPage";
+import { WeeklyReviewPage } from "./pages/review/WeeklyReviewPage";
 import { CapturePage } from "./pages/settings/CapturePage";
 import { HomeBasesPage } from "./pages/settings/HomeBasesPage";
 import { SystemPage } from "./pages/settings/SystemPage";
@@ -94,6 +95,9 @@ export function App() {
         <Route element={<RequireAuth />}>
           <Route element={<AppShell />}>
             <Route index element={<HomePage />} />
+
+            {/* The weekly review (22, UI-11), reached from Home. */}
+            <Route path="/review" element={<WeeklyReviewPage />} />
 
             {/* Cook (07, 3E). The resolve page is reached from the inbox, not the nav. */}
             <Route path="/cook/recipes" element={<RecipesPage />} />

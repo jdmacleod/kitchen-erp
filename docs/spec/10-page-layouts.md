@@ -33,6 +33,17 @@ Main content is left-aligned beside the sidebar with 44–56px padding. List pag
 
   Whenever the inbox has rows, they render above the checklist.
 
+## This week's questions (UI-11, `22`)
+
+Route `/review`; no nav item, reached from Home's "This week's questions" link and the search palette. It is a task screen, so a phone shows no tab bar and the page has its own "Back to Home". Title "This week's questions", description "At most ten a week, the most useful first. What you skip comes back next week."
+
+- **One at a time:** the question as a heading ("What is “HC OATS”?", "What size is the pack of Bread flour?"), then how many are left, where it came from and why it was asked, then **Skip until next week**.
+- **The same form as its own page:** To identify's card, product review's form, the quick pack editor with "Weigh one instead" for a pack counted in pieces, or the recipe name's row. What an answer teaches (an item code, a printed barcode) is offered above the next question.
+- **After an answer or Skip** the next question shows at the top and its heading takes focus. Answering never adds a question.
+- **Answered elsewhere:** "This one was already answered." with Next question.
+- **Finished:** "That's all for this week", with "Ten more" (or how many there are) as the secondary action; "Nothing left to ask" when there are none. Older questions are counted in the same sentence.
+- **Errors:** the page or one question that can't load says so with Try again, never as finished. A question that can't load can still be skipped.
+
 ## Shop: purchases (Shop: purchases)
 
 - **Header:** "Purchases", with secondary "Scan a receipt" and primary "New purchase" (UI-2.14).

@@ -129,6 +129,13 @@ export const PALETTE_ACTIONS: PaletteAction[] = [
     { feature: "shop" },
   ),
   action(
+    "weekly-review",
+    "This week's questions",
+    "/review",
+    ["weekly", "review", "needs you", "questions"],
+    { section: "Home" },
+  ),
+  action(
     "to-identify",
     "Products to identify",
     "/shop/receipts/identify",

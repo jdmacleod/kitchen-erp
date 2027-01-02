@@ -49,7 +49,7 @@ import {
 import { SizePicker, sizeBlocker } from "../../components/catalog/SizePicker";
 import { whose } from "../../components/catalog/StoreBrandBadge";
 import { UnitSelect } from "../../components/catalog/UnitSelect";
-import { useNavigateWithNotice } from "../../components/Notice";
+import { useNavigateWithNotice, type NoticeData } from "../../components/Notice";
 import { SegmentedControl } from "../../components/SegmentedControl";
 import {
   Alert,
@@ -126,7 +126,7 @@ export function ProductReviewPage() {
     );
   }
   return (
-    <Review
+    <ProposalReview
       key={`${proposal.data.id} ${proposal.data.chosen_size ?? ""}`}
       proposal={proposal.data}
     />
@@ -149,7 +149,14 @@ function candidates(field: ProposalField): FieldCandidate[] {
   });
 }
 
-function Review({ proposal }: { proposal: Proposal }) {
+export function ProposalReview({
+  proposal,
+  onDecided,
+}: {
+  proposal: Proposal;
+  /** Shown as one question of the weekly review (22, UI-11): it says what comes next. */
+  onDecided?: (notice: NoticeData) => void;
+}) {
   const fields = proposal.fields;
   const readOnly = proposal.status !== "pending";
   const reading = isReading(proposal);
@@ -163,6 +170,7 @@ function Review({ proposal }: { proposal: Proposal }) {
   const reject = useRejectProposal(proposal.id);
   const id = useId();
   const matchRef = useRef<HTMLFieldSetElement>(null);
+  const inReview = onDecided !== undefined;
 
   // With nothing in the catalog to update, a new product is the only answer: preselect it.
   const nothingToUpdate =
@@ -271,9 +279,10 @@ function Review({ proposal }: { proposal: Proposal }) {
   const [editing, setEditing] = useState(!collapsible);
 
   useEffect(() => {
-    // Focus starts on Match (10).
+    // Focus starts on Match (10); in the weekly review, on the question it asks.
+    if (inReview) return;
     matchRef.current?.querySelector<HTMLInputElement>("input:checked, input")?.focus();
-  }, []);
+  }, [inReview]);
 
   const shortTitle =
     isNew && proposal.short_title && !fullTitle && !touched.has("title")
@@ -362,6 +371,10 @@ function Review({ proposal }: { proposal: Proposal }) {
   const kind = pickedKind ?? brandOutcome.kind ?? startKind;
 
   const goNext = async (notice: { message: string; productId?: string; undoMatch?: string }) => {
+    if (onDecided) {
+      onDecided({ tone: "success", message: notice.message, undoMatch: notice.undoMatch });
+      return;
+    }
     const refreshed = await pending.refetch();
     const next = refreshed.data?.items.find((p) => p.id !== proposal.id);
     const action = notice.productId
@@ -450,7 +463,9 @@ function Review({ proposal }: { proposal: Proposal }) {
 
   return (
     <div onKeyDown={onKeyDown} className="pb-24 lg:pb-0">
-      <PageHeader title={heading} description={captureText(proposal, how, when)} />
+      {onDecided ? null : (
+        <PageHeader title={heading} description={captureText(proposal, how, when)} />
+      )}
       <StatusNotice proposal={proposal} />
       <div className="flex flex-col gap-8 lg:grid lg:grid-cols-[20rem_1fr] lg:items-start">
         <aside aria-label="Evidence" className="flex flex-col gap-2 lg:sticky lg:top-4">
@@ -879,12 +894,14 @@ function Review({ proposal }: { proposal: Proposal }) {
             <Alert tone="error">{errorMessage(accept.error)}</Alert>
           ) : null}
           {/* A task screen below lg has no tab bar, so it offers its own way out (10, PD17). */}
-          <Link
-            to="/"
-            className={`inline-flex min-h-11 items-center self-start text-sm underline lg:hidden ${focusRing}`}
-          >
-            Cancel
-          </Link>
+          {onDecided ? null : (
+            <Link
+              to="/"
+              className={`inline-flex min-h-11 items-center self-start text-sm underline lg:hidden ${focusRing}`}
+            >
+              Cancel
+            </Link>
+          )}
           {reject.isError ? <Alert tone="error">{errorMessage(reject.error)}</Alert> : null}
 
           <OtherLinesWarning

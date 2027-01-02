@@ -36,7 +36,7 @@ type Overlay = "search" | "capture" | "more" | "shelf" | null;
  * and a footer in the thumb zone, so the header and tab bar step aside (10, Phone:
  * shelf price).
  */
-const TASK_PATHS = new Set(["/shop/shelf-prices"]);
+const TASK_PATHS = new Set(["/review", "/shop/shelf-prices"]);
 /**
  * Product review is a task screen too (10, PD17): Reject and Accept own the thumb
  * zone. So is a trip's stop (10, At the store): "Done here" is anchored there.
