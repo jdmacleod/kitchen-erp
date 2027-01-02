@@ -1407,6 +1407,17 @@
       },
       "Body_upload_receipt_api_v1_receipts_post": {
         "properties": {
+          "accuracy_m": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accuracy M"
+          },
           "batch_id": {
             "anyOf": [
               {
@@ -1458,6 +1469,29 @@
               }
             ],
             "title": "Lon"
+          },
+          "new_store_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Store Id"
+          },
+          "new_store_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Store Name"
           },
           "ocr_text": {
             "anyOf": [
@@ -1745,6 +1779,13 @@
       "CaptureStoreList": {
         "additionalProperties": false,
         "properties": {
+          "addresses": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Addresses",
+            "type": "array"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/CaptureStoreOut"
@@ -1754,7 +1795,8 @@
           }
         },
         "required": [
-          "items"
+          "items",
+          "addresses"
         ],
         "title": "CaptureStoreList",
         "type": "object"
@@ -27352,7 +27394,7 @@
     },
     "/api/v1/capture/stores": {
       "get": {
-        "description": "Every store a receipt can be filed under, in one answer, with an ETag.",
+        "description": "Every store a receipt can be filed under, in one answer, with an ETag.\n\nIt also says where else this server can be found, which a phone keeps for the day\nthe router gives the server another address.",
         "operationId": "list_stores_api_v1_capture_stores_get",
         "responses": {
           "200": {

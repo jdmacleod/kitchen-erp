@@ -1,7 +1,7 @@
 # 19 — Phase 6: Receipt Capture on iPhone
 
 **Status: approved 2026-12-27; 6A built 2027-01-01 (#631), 6B under way (#637),
-6C under way (#641), 6D not started.**
+6C under way (#641), 6D under way (#668).**
 The rulings are folded into the text and listed at the end. R1 waits for nightly
 backups (#551) to be running; they were merged on 2026-12-31, and 6A was built at
 the owner's word, since no paper depends on it until the phone syncs (6C).
@@ -230,6 +230,15 @@ expires, the file hash still prevents a second copy. One rare case remains: if
 the first answer is lost and the receipt is then removed on the web, the retry
 brings it back, as any re-upload does today.
 
+**Finding the server.** A router can give the server another address, so the phone
+keeps up to five (#646). The code may hold `addresses` beside `address`, and the store
+list's answer names them again at each sync, so a new one is usually known before the
+old one stops working. They come from `SERVER_ADDRESS`, which `make up` fills with the
+host's IP address and, where it has one, its `.local` name. The phone asks the address
+that last worked and, if it is slow, the others; the first to pass `hello` is used and
+remembered. Every address follows the same rule on plain HTTP. It can also be changed
+by hand in the app, keeping the token and the receipts.
+
 **Store list.** The last good list is used however old it is, and its age is
 shown in Settings. When a store has left the list, waiting receipts keep their
 label and the server drops the hint. A hint is worked out at scan time and not
@@ -277,7 +286,9 @@ several. Unnamed, it reads `2026-12-27-new-store`.
 **Sync.** `POST /receipts` takes `new_store_id`, `new_store_name`, `lat`, `lon`
 and `accuracy_m` in place of `store_id`; sending both is refused. The position is
 kept on the proposal, not on the receipt, so it cannot score as nearness to the
-shop next door.
+shop next door. The first position and the first name sent are the ones kept; a
+later receipt fills in only what is missing. A file the server already has makes no
+proposal.
 
 **The proposal.** Once the header has been read, the server fills in a proposed
 store. Each value shows where it came from:
