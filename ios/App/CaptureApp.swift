@@ -12,12 +12,15 @@ struct CaptureApp: App {
     }
   }
 
-  private static func openStore() async throws -> ReceiptStore {
+  private static func openStore() async throws -> ShelfModel.Contents {
     #if DEBUG
       if SampleReceipts.areShown {
-        return try await SampleReceipts.store()
+        return try await SampleReceipts.contents()
       }
     #endif
-    return try ReceiptStore(root: .applicationSupportDirectory)
+    let root = URL.applicationSupportDirectory
+    // Stores only help to name a receipt, so a list that can't be read never stops the app.
+    let stores = (try? StoreList(root: root).read()) ?? []
+    return .init(receipts: try ReceiptStore(root: root), stores: stores)
   }
 }

@@ -231,6 +231,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = Receipts;
 				INFOPLIST_KEY_NSCameraUsageDescription = "Receipts uses the camera to scan paper receipts. Scans stay in the app.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Receipts compares where you are with your stores to suggest one when you scan. Your location stays on this phone.";
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -252,6 +253,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = Receipts;
 				INFOPLIST_KEY_NSCameraUsageDescription = "Receipts uses the camera to scan paper receipts. Scans stay in the app.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Receipts compares where you are with your stores to suggest one when you scan. Your location stays on this phone.";
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				LD_RUNPATH_SEARCH_PATHS = (

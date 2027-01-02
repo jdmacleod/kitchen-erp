@@ -25,8 +25,9 @@ public struct Shelf: Equatable, Sendable {
 extension Shelf {
   /// The stores receipts were lately filed under, newest first, each once.
   public var recentStores: [StoreChoice] {
-    var seen: Set<String> = []
-    return receipts.compactMap(\.store).filter { seen.insert(ReceiptName.slug($0.name)).inserted }
+    receipts.compactMap(\.store).reduce(into: []) { found, store in
+      if !found.contains(where: store.isSamePlace) { found.append(store) }
+    }
   }
 }
 

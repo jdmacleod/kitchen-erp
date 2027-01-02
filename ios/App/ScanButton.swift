@@ -74,8 +74,10 @@ struct ScanButton: View {
             }
           }
           Task { await model.keep(kept) }
-        case .cancelled: break
-        case .failed: trouble = .failed
+        case .cancelled: model.scanEnds()
+        case .failed:
+          model.scanEnds()
+          trouble = .failed
         }
       }
       .ignoresSafeArea()
@@ -101,8 +103,12 @@ struct ScanButton: View {
   private func scan() {
     #if DEBUG
       if SampleReceipts.areShown {
+        model.scanStarts()
         let pages = SampleReceipts.pages(3)
-        Task { await model.keep(.init(pageCount: 3, scannedAt: .now) { pages[$0] }) }
+        Task {
+          try? await Task.sleep(for: .seconds(2))  // a real scan leaves time for a position
+          await model.keep(.init(pageCount: 3, scannedAt: .now) { pages[$0] })
+        }
         return
       }
     #endif
@@ -110,6 +116,7 @@ struct ScanButton: View {
     case .denied, .restricted: trouble = .notAllowed
     default:
       if VNDocumentCameraViewController.isSupported {
+        model.scanStarts()
         isScanning = true
       } else {
         trouble = .noCamera
