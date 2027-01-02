@@ -28,6 +28,8 @@ final class ShelfModel {
     let stores: StoreList
     /// False for samples, which must never touch the real connection.
     var usesVault = true
+    /// Shows the introduction, which otherwise only a phone with nothing on it gets.
+    var isFirstRun = false
   }
 
   struct SaveProblem {
@@ -45,6 +47,13 @@ final class ShelfModel {
   /// The receipt opened from the list.
   var opened: Receipt?
   let sync = SyncModel()
+  var isIntroducing = false
+  /// Opens the scanner, as its button does.
+  var wantsScan = false
+  private(set) var cameraGrant = Grant.notAsked
+  private(set) var locationGrant = Grant.notAsked
+  private(set) var badgeGrant = Grant.unknown
+  private var hasDeclinedCount = false
   private(set) var stores: [Store] = []
   /// Around the last scan. Held only until the next one, and never saved.
   private(set) var nearby = Nearby()
@@ -89,11 +98,65 @@ final class ShelfModel {
       try sync.open(
         receipts: store, stores: contents.stores, usesVault: contents.usesVault)
       self.store = store  // only once read, so that "Try again" starts over
+      // Before anything that waits for iOS, so the empty list doesn't show first.
+      let isNew = shelf == Shelf() && recovery == Recovery() && sync.connection == nil
+      let hasSeenIt = !contents.usesVault || UserDefaults.standard.bool(forKey: Self.introduced)
+      isIntroducing = contents.isFirstRun || isNew && !hasSeenIt
+      hasDeclinedCount =
+        contents.usesVault && UserDefaults.standard.bool(forKey: Self.declinedCount)
       phase = .open
       await Badge.show(shelf.unsentCount)
+      await checkGrants()
     } catch {
       phase = .unreadable
     }
+  }
+
+  // MARK: Introducing and asking
+
+  private static let introduced = "hasSeenIntroduction"
+  private static let declinedCount = "hasDeclinedCount"
+
+  /// Finished or left, it doesn't come back by itself.
+  func introduced() {
+    isIntroducing = false
+    UserDefaults.standard.set(true, forKey: Self.introduced)
+  }
+
+  /// Without stores to compare with, where the phone is says nothing.
+  var canOfferSuggestions: Bool { !stores.isEmpty && locationGrant == .notAsked }
+
+  /// Asks iOS for the location, and looks around for the receipt being named.
+  func suggestStores() async {
+    let fix = await location.ask()
+    locationGrant = location.grant
+    if let fix, justScanned != nil {
+      nearby = StoreFinder.look(around: fix, at: .now, in: stores)
+    }
+  }
+
+  /// The first receipt has arrived, so there is something the count would have said.
+  var canOfferCount: Bool {
+    badgeGrant == .notAsked && !hasDeclinedCount
+      && shelf.receipts.contains { $0.state == .onServer }
+  }
+
+  func showCount() async {
+    await Badge.ask()
+    await Badge.show(shelf.unsentCount)
+    await checkGrants()
+  }
+
+  func declineCount() {
+    hasDeclinedCount = true
+    UserDefaults.standard.set(true, forKey: Self.declinedCount)
+  }
+
+  /// They can be changed in the Settings app at any time.
+  func checkGrants() async {
+    cameraGrant = .camera
+    locationGrant = location.grant
+    badgeGrant = await Badge.permission()
   }
 
   // MARK: Coming and going
@@ -107,6 +170,7 @@ final class ShelfModel {
   func appReturned() async {
     sync.appReturned()
     guard phase != .opening else { return }  // `appOpened` is on its way
+    await checkGrants()
     if let store {
       await clearOld(in: store)
       await refresh()

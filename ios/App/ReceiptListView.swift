@@ -5,6 +5,9 @@ import SwiftUI
 struct ReceiptListView: View {
   @Bindable var model: ShelfModel
   @State private var isShowingSettings = false
+  /// What to open once the sheet in front has closed: two can't be up at once.
+  @State private var wantsIntroduction = false
+  @State private var wantsScan = false
 
   var body: some View {
     NavigationStack {
@@ -31,9 +34,20 @@ struct ReceiptListView: View {
       ReceiptEditor(model: model, receipt: $0, isNew: false)
     }
     .sheet(isPresented: $isShowingSettings) {
-      SettingsView(
-        sync: model.sync, storeCount: model.stores.count,
-        unsentCount: { model.shelf.unsentCount })
+      model.isIntroducing = wantsIntroduction
+      wantsIntroduction = false
+    } content: {
+      SettingsView(model: model) { wantsIntroduction = true }
+    }
+    .sheet(isPresented: $model.isIntroducing) {
+      model.introduced()
+      model.wantsScan = wantsScan
+      wantsScan = false
+    } content: {
+      Introduction(model: model) { scan in
+        wantsScan = scan
+        model.isIntroducing = false
+      }
     }
     .alert(
       "The scan wasn't saved",
@@ -91,6 +105,14 @@ struct ReceiptListView: View {
       } description: {
         Text("Receipts you scan are kept here.")
         ScanningTip()
+      } actions: {
+        if model.sync.connection == nil {
+          Button {
+            isShowingSettings = true
+          } label: {
+            Text("Connect to your server").frame(minHeight: 44).contentShape(.rect)
+          }
+        }
       }
     case .open:
       list
@@ -123,6 +145,16 @@ struct ReceiptListView: View {
           Button("Connect to your server", systemImage: "server.rack") { isShowingSettings = true }
         } footer: {
           Text("Until then, receipts are kept only here.").foregroundStyle(.caption)
+        }
+      }
+      if model.canOfferCount {
+        Section {
+          Text("Show how many receipts are still waiting on the app's icon?")
+          Button("Show the count") { Task { await model.showCount() } }
+          Button("No thanks") { model.declineCount() }
+        } footer: {
+          Text("iOS calls this a notification and will ask. Receipts sends no others.")
+            .foregroundStyle(.caption)
         }
       }
       if model.recovery != Recovery() {
