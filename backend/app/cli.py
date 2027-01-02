@@ -110,9 +110,19 @@ def migrate(
     if check_normalize:
         _check_normalize()
         return
+    _check_text_order()
     _run_alembic(command.upgrade, revision, "migrating")
     if revision == "head":
         _seed_units(refresh=True)
+
+
+def _check_text_order() -> None:
+    """Before the migrations, which trust the indexes."""
+    from app.core.config import get_settings
+    from app.services.text_order import rebuild_if_changed
+
+    dsn = get_settings().migration_database_url.replace("+asyncpg", "")
+    asyncio.run(rebuild_if_changed(dsn, typer.echo))
 
 
 def _check_barcodes() -> None:
