@@ -175,12 +175,18 @@ async def database_revision(db: AsyncSession | AsyncConnection) -> str | None:
     return (await db.execute(text("SELECT version_num FROM alembic_version"))).scalar_one_or_none()
 
 
+# Discarding an upload deletes its file and keeps its row (services/removal.py).
+_RECEIPTS_WITH_A_FILE = """
+SELECT image_path FROM receipt_document d WHERE NOT EXISTS (
+    SELECT 1 FROM ingest_job j WHERE j.receipt_document_id = d.id AND j.status = 'discarded')
+"""
+
+
 async def referenced_files(conn: AsyncConnection) -> tuple[list[Path], list[Path]]:
     """The receipt images and photo files the snapshot's rows point at."""
     receipts_root = Path(get_settings().receipts_path)
     receipts = [
-        receipts_root / path
-        for path in (await conn.execute(text("SELECT image_path FROM receipt_document"))).scalars()
+        receipts_root / path for path in (await conn.execute(text(_RECEIPTS_WITH_A_FILE))).scalars()
     ]
     photos: list[Path] = []
     # A database older than the photo tables (a backup before migrating) has none.

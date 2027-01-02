@@ -47,6 +47,10 @@ public struct Receipt: Codable, Equatable, Identifiable, Sendable {
   public internal(set) var document: UUID?
   public internal(set) var sentAt: Date?
   public internal(set) var refusal: RefusalReason?
+  /// The server has the receipt, but didn't take the store sent with it: it had the receipt
+  /// already, or no longer knows the store.
+  public var isStoreDropped: Bool { storeDropped == true }
+  var storeDropped: Bool?
 
   /// Where a receipt has got to. Sending is the app's to show: it doesn't outlast a launch.
   public enum State: Equatable, Sendable {

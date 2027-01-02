@@ -36,11 +36,13 @@ The planner returns three plans, fastest, cheapest, and balanced, with the margi
 
 ## Phase 5 — Tiered inventory
 
+A light first slice, 5A, is proposed in `21-phase-6-kitchen-companion.md` and not yet approved: the server guesses what is probably at home from purchases, and a person corrects it, with no quantities. The tiers below stay the plan for what deserves a count.
+
 Stock locations such as pantry, refrigerator, and freezer belong to a kitchen. Each stock item declares how it is tracked. Perpetual tracking keeps a quantity and is meant for expensive items and staples. Par tracking keeps only a state of have, low, or out and suits most things. Untracked items are treated as consumed on purchase, which suits perishables in a kitchen with fast turnover. Committed purchases can increment perpetual items and reset par items; cooking a recipe can decrement perpetual items. Lots with expiry dates and first-in-first-out costing are a possible later addition for perpetual items only. Low and out states feed shopping lists.
 
 ## Phase 6 — iOS capture app
 
-The first pass, receipt capture, is specified in `19-phase-6-ios-capture.md` (approved 2026-12-27), which replaces this sketch where they differ: it recognises no text on the phone. The rest of this section is context for later passes.
+The first pass, receipt capture, is specified in `19-phase-6-ios-capture.md` (approved 2026-12-27), which replaces this sketch where they differ: it recognises no text on the phone. Later passes are proposed in `21-phase-6-kitchen-companion.md`, not yet approved: recipes and shopping help that work without the server, cooking steps and timers, and wider capture. The rest of this section is context.
 
 A small native SwiftUI app with four actions: photograph a receipt with on-device text recognition so that text and image are uploaded together, enter a quick manual purchase, note a shelf price, and scan a barcode to find or create a product. It keeps an offline queue and syncs when the server is reachable, relying on the idempotency guarantees of the Phase 2 capture contract. It can create a vendor location from the phone's position, which is how roadside stands get onto the map. Review, mapping, recipes, analysis, and everything else remain in the responsive web application.
 

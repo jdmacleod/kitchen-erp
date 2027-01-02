@@ -21,6 +21,8 @@ extension SyncModel.Joining.Problem {
     switch self {
     case .absent(let absence): absence.advice
     case .server(.refusedToken): "The server no longer accepts this code. Make a new one."
+    case .server(.unknownPhone):
+      "A Kitchen ERP server answered, but it doesn't know this phone's code. Make a new one."
     case .server(.unwell): "The server answered with an error. Try again in a moment."
     case .server(let trouble): trouble.advice(nil)
     case .notKept: "The connection couldn't be kept on this phone. Try again."
@@ -48,7 +50,7 @@ extension ServerTrouble {
     switch self {
     case .unreachable: absence == .notAllowed ? "Local Network is off" : "Waiting for home"
     case .stranger: "Not your server"
-    case .refusedToken: "Connect again to send"
+    case .refusedToken, .unknownPhone: "Connect again to send"
     case .unwell: "The server had a problem"
     }
   }
@@ -60,6 +62,8 @@ extension ServerTrouble {
       "Something else answered at the server's address, so nothing was sent to it."
     case .refusedToken:
       "The server no longer accepts this phone. Disconnect, then scan a new code. Your receipts are safe."
+    case .unknownPhone:
+      "The server doesn't know this phone. Its access was probably removed there. Disconnect, then scan a new code. Your receipts are safe."
     case .unwell: "The server answered with an error. Receipts are kept and tried again."
     }
   }
