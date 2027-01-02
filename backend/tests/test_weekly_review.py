@@ -191,6 +191,19 @@ async def test_a_question_answered_and_asked_again_starts_its_eight_weeks_again(
     assert titles(await look(NOW + timedelta(weeks=9))) == ["ONE OFF"]
 
 
+async def test_one_answered_and_back_within_a_week_starts_again_too(admin, store):
+    await bought(admin, store, "ONE OFF", "OTHER")
+    await look()
+    await answer("ONE OFF")
+    assert titles(await look(NOW + timedelta(days=2))) == ["OTHER"]
+    async with get_sessionmaker()() as db:
+        await db.execute(update(PurchaseLine).values(resolution="unmatched"))
+        await db.commit()
+    assert titles(await look(NOW + timedelta(days=4))) == ["ONE OFF", "OTHER"]
+    await look(NOW + timedelta(days=7))
+    assert titles(await look(NOW + timedelta(weeks=8))) == ["ONE OFF"]
+
+
 async def test_the_four_kinds_and_one_question_for_a_clipped_wording(
     admin_client, admin, user, store
 ):

@@ -223,20 +223,23 @@ async def _chosen(db: AsyncSession, week: date) -> list[WeeklyQuestion]:
 
 
 async def _close_answered(
-    db: AsyncSession, week: date, waiting: dict[tuple[str, str], Question], now: datetime
-) -> None:
-    """Earlier weeks' questions that were answered since: one that comes up again later is
-    new, and has its full eight weeks."""
-    earlier = await db.execute(
+    db: AsyncSession, waiting: dict[tuple[str, str], Question], now: datetime
+) -> bool:
+    """Questions of any week found answered: one that comes up again later is new, and has
+    its full eight weeks. Every look records them, since one can be answered and come back
+    within a week. The week's own keep their places. True when there were any; the caller
+    commits, since doing it here would let another chooser in."""
+    asked = await db.execute(
         select(WeeklyQuestion.id, WeeklyQuestion.kind, WeeklyQuestion.subject).where(
-            WeeklyQuestion.closed_at.is_(None), WeeklyQuestion.week < week
+            WeeklyQuestion.closed_at.is_(None)
         )
     )
-    answered = [i for i, kind, subject in earlier if (kind, subject) not in waiting]
+    answered = [i for i, kind, subject in asked if (kind, subject) not in waiting]
     if answered:
         await db.execute(
             update(WeeklyQuestion).where(WeeklyQuestion.id.in_(answered)).values(closed_at=now)
         )
+    return bool(answered)
 
 
 def _offerable(
@@ -270,8 +273,7 @@ async def review(db: AsyncSession, *, more: bool = False, now: datetime | None =
         await db.execute(text("SELECT pg_advisory_xact_lock(hashtextextended('weekly', 0))"))
         chosen = await _chosen(db, week)
     waiting = await open_questions(db, today)
-    if not chosen:
-        await _close_answered(db, week, waiting, now)
+    closed = await _close_answered(db, waiting, now)
     asked = await _first_asked(db)
     left = _offerable(waiting, asked, chosen, today)
     if more or not chosen:
@@ -285,6 +287,8 @@ async def review(db: AsyncSession, *, more: bool = False, now: datetime | None =
         db.add_all(added)
         await db.commit()
         chosen, left = [*chosen, *added], left[weekly.A_WEEK :]
+    elif closed:
+        await db.commit()
     items = [
         Asked(c.id, q)
         for c in chosen

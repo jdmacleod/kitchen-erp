@@ -29,5 +29,5 @@ class WeeklyQuestion(UUIDPrimaryKey, Timestamped, Base):
     subject: Mapped[str] = mapped_column(Text, nullable=False)
     position: Mapped[int] = mapped_column(Integer, nullable=False)
     skipped_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    # Found answered when a later week was chosen: asked anew, its eight weeks start again.
+    # Found answered on a later look: asked anew, its eight weeks start again.
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
