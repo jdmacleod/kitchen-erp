@@ -47,6 +47,7 @@ from app.ingest.printed_rows import (
     savings_under_their_items,
 )
 from app.ingest.saving_habits import savings_by_habit
+from app.ingest.savings_summary import savings_summary_rows
 from app.ingest.schemas import ReceiptLines
 from app.ingest.tax_rows import tax_from_print, tax_from_rate
 from app.ingest.unread_rows import LostRepeat, lost_repeats, rows_not_read, with_repeats
@@ -86,6 +87,8 @@ from app.ingest.unread_rows import LostRepeat, lost_repeats, rows_not_read, with
 # saving_already_netted: a "you saved" note under an item printed at what was
 #   paid was subtracted again; it counts for nothing, and only when the receipt
 #   then adds up to its printed total (pattern 13).
+# savings_summary: the receipt's savings total read as one more saving counts for
+#   nothing (app.ingest.savings_summary).
 # deposit_rate_row: a deposit's own rate row ("4 @ $0.05") read as a second
 #   deposit counts for nothing (pattern 14).
 # deposit_total: a line that totals the deposits already read counts for
@@ -113,6 +116,7 @@ STRUCTURE_FLAGS = frozenset(
         "continuation_row",
         "rate_note",
         "saving_already_netted",
+        "savings_summary",
         "deposit_rate_row",
         "deposit_total",
         "department_heading",
@@ -220,9 +224,11 @@ def _passes(
     donations_paid(parsed, printed_total, header_tax)
     printed_savings = None if checks is None else checks.get("savings_total")
     savings = None if printed_savings is None else Decimal(printed_savings)
+    savings_summary_rows(parsed, printed_total, header_tax)
     free_item_coupons(parsed, savings, printed_total, header_tax)
     savings_already_netted(parsed, printed_total, header_tax)
-    savings_in_price(parsed, printed_total, header_tax, savings)
+    missed = rows_not_read(parsed, receipt_text, merged + dropped, printed_total)
+    savings_in_price(parsed, printed_total, header_tax, savings, missed)
     payment_rows(parsed, printed_total, header_tax)
     department_headings(parsed, receipt_text, printed_total, header_tax)
     # Again, once a payment read as an item no longer hides the items' sum.
