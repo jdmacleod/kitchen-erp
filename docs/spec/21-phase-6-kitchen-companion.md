@@ -105,8 +105,11 @@ kind, the time it happened and the kitchen. The answer gives each one's outcome:
 
 - **Sending again is harmless.** The id is the key, with no time limit.
 - **One bad event does not hold up the rest.**
-- **Time.** An event counts from when it happened, not when it arrived. A time in the
-  future is taken as the time of arrival.
+- **Time.** An event counts from when it happened, not when it arrived. Phone clocks can
+  be wrong, so each request also carries what the phone's clock reads as it is sent, and
+  the server shifts that request's events by the difference from its own. A time still in
+  the future after that, because the clock was changed in between, is taken as the time
+  of arrival.
 - **Storage.** Events are facts: an append-only `phone_event` table, listed in
   `backend/app/core/grants.py` with the others. What they lead to is derived and can be
   rebuilt (non-negotiable 5).
@@ -126,6 +129,9 @@ Choosing one lists the recipes that use it, fewest things to buy first.
   *not matched*. With 5A it can also be *probably at home*.
 - **Negligible lines**, such as "to taste", are never counted as things to buy. A
   recipe used inside another brings its own ingredients.
+- **A recipe inside another that can't be followed**, because it is missing, unreadable
+  or part of a loop, stops there. The recipe is shown as incomplete and names the part
+  that could not be followed, as costing does.
 - **When few recipes match**, the screen goes on to "Also seafood": recipes whose
   main ingredient shares the category, clearly apart from the matches. Six recipes in
   the measured collection use shrimp, so a short answer is normal.
@@ -149,6 +155,7 @@ and setting them aside takes the median recipe from 10 ingredients to 6.
 - **6E.8** After the server reports the token revoked, no recipe or ingredient remains in the app's storage. Receipts not yet sent do remain.
 - **6E.9** The age of the copy is shown on Shop and Recipes.
 - **6E.10** Quantities shown on the phone match the web's text for the same recipe.
+- **6E.11** A recipe that uses a missing or unreadable recipe, and two recipes that use each other, are shown as incomplete, naming the part, and never as needing nothing more.
 
 ## 6H — In the aisle
 
@@ -173,7 +180,7 @@ wait in the inbox (non-negotiable 8).
 
 ### Acceptance criteria
 
-- **6H.1** Ticks made offline on two phones give the same list whichever syncs first.
+- **6H.1** Ticks made offline on two phones give the same list whichever syncs first, even when both clocks are an hour ahead. The one exception is a clock changed between the tick and the sync.
 - **6H.2** A shelf price noted offline becomes one observation, dated when it was seen, however many times it is sent.
 - **6H.3** A barcode the copy does not know can still be kept with its price, and reaches the inbox.
 - **6H.4** Every comparison shows the date of the price it compares with.
