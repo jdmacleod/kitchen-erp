@@ -54,7 +54,7 @@ class Settings(BaseSettings):
     # Baked into the image by `make up` and by CI, not read from `.env`: these are
     # build-time inputs to `docker build`, not runtime configuration. Compose has no
     # command substitution, so a bare `docker compose up --build` leaves the
-    # defaults in place.
+    # defaults in place, and app/core/build_identity.py fills in the commit.
     build_version: str = DEV_VERSION
     build_commit: str = UNKNOWN_COMMIT
 
