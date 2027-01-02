@@ -41,7 +41,7 @@ from app.ingest.ocr import OcrAdapter, run_ocr, second_transcript
 from app.ingest.paths import document_path
 from app.ingest.schemas import ReceiptLines
 from app.models import IngestJob, IngestStageResult, ReceiptDocument
-from app.services import resolution
+from app.services import resolution, saving_habits
 
 log = get_logger(__name__)
 
@@ -386,7 +386,14 @@ async def stage_lines(ctx: StageContext) -> StageOutcome:
     header_tax = _decimal(header.get("tax"))
 
     purchase_flags = _source_flags(ctx, header, source)
-    assessed = assess.assess(result, text, printed_total, header_tax, unread_parts=unread_parts)
+    assessed = assess.assess(
+        result,
+        text,
+        printed_total,
+        header_tax,
+        unread_parts=unread_parts,
+        in_price_wordings=await saving_habits.in_price_wordings(ctx.db, vendor_id),
+    )
     passes, parsed, reconciliation = assessed.passes, assessed.lines, assessed.reconciliation
     merged_rows, informational = passes.merged_rows, passes.dropped_rows
     purchase_flags.extend(assessed.flags)
