@@ -66,15 +66,17 @@ was met, each condition's outcome, and the store, date, total and item amounts a
 moment. The receipt then goes to review as it does now. Review doesn't mention the
 result, so a person checks as carefully as ever.
 
-When the person commits, the stored result is compared with what they committed:
+Only a receipt that met the bar is judged. One that did not is stored and shown, but
+moves the count neither way. When the person commits a receipt that met it, the stored
+result is compared with what they committed:
 
 - **Right:** the store, date and total are unchanged. The count goes up by one.
 - **Wrong:** any of them changed, then or on a later recommit. The count returns to zero.
 - **Left out:** the purchase was removed. It counts neither way.
 
 Changed item amounts are counted and shown apart; they don't restart the count. Receipts
-placed by a phone number that is one branch's own are recorded too, but not counted, so
-that adding them to the bar later can be judged.
+that missed the bar only because a phone number placed the store, being one branch's
+own, are tallied apart, so that adding them to the bar later can be judged.
 
 Settings → System shows "Trial: 12 of 30 in a row", with each wrong one and what
 differed. At 30 it offers **Turn on**, to an administrator. It never turns itself on.
@@ -104,7 +106,7 @@ the system filed, filing stops, the trial starts again from zero, and Home says 
 - **2Z.2** A store number shared by two active locations, or one found only in the text, never meets the bar.
 - **2Z.3** During the trial no purchase, price, alias or product differs from what the same receipt gives without it.
 - **2Z.4** The count can be rebuilt from stored results and commits, and matches what is shown.
-- **2Z.5** A wrong store, date or total returns the count to zero, including one corrected by reopening later.
+- **2Z.5** Only receipts that met the bar move the count: 30 right ones that missed it leave it at zero. A wrong store, date or total returns the count to zero, including one corrected by reopening later.
 - **2Z.6** Filing stays off at 30 until an administrator turns it on.
 - **2Z.7** A receipt with unmatched items files, and those items appear on To identify.
 - **2Z.8** After Undo, no price view, recipe cost, trip plan, price change or saving uses the purchase, and recommitting it unchanged brings back the same prices without duplicates.
@@ -128,8 +130,9 @@ flag and its one-time confirmation with it.
   dates and no calendar. A pick leaves when it is cooked or taken off, or quietly after
   two weeks.
 - **What's missing goes on the list.** Picking a recipe adds its missing ingredients to
-  the kitchen's list, through the existing `from-recipe` step. Ingredients left off
-  because they are *probably* at home are named, and one tap adds them.
+  the kitchen's list. Today `from-recipe` (`17`, 4A) adds every line, so 5B extends it
+  to take the ingredients to leave off. Without that field it works as now. Ingredients
+  left off because they are *probably* at home are named, and one tap adds them.
 - **Cooked it** records the day, and asks "Anything used up?" with nothing ticked (`21`,
   Q3).
 - **Have / out** works from any ingredient on the page, as in 5A.
@@ -148,7 +151,7 @@ corrections are kept once, on the server, whichever screen they came from.
 - **5B.1** The groups match 6G's rules for the same guess, and name every missing or *maybe* ingredient.
 - **5B.2** A recipe with an unmatched ingredient says so and is never in the first group.
 - **5B.3** Picking adds each missing ingredient once. Taking the pick off removes only unticked items that it alone added.
-- **5B.4** Ingredients left off the list are named, with the reason from 5A.
+- **5B.4** Ingredients left off are not on the list, and are named with the reason from 5A. Adding a recipe from its own page still adds every line, as in 4A.
 - **5B.5** Two people picking the same recipe make one pick.
 - **5B.6** "Cooked it" twice on one day records one cooking, and with nothing ticked changes no guess.
 - **5B.7** Changing kitchen changes the guess, the picks and the list together.
@@ -177,9 +180,9 @@ in the ten.
 
 **Fading.** A question unanswered for eight weeks fades: it leaves the review and every
 count, and stays on its own page under "Older". It never fades while a product it
-concerns was bought on two or more days in the last year, or a recipe needs it. Skipping
-three times fades it too, under the same exceptions. A faded question comes back when its product is
-bought again. Nothing is deleted or decided.
+concerns was bought on two or more days in the last year, or a recipe needs it. Skip
+puts a question off until the next week and doesn't fade it sooner. A faded question
+comes back when its product is bought again. Nothing is deleted or decided.
 
 **The count on Home** is what is left of this week's questions plus what is never held
 back. After weeks away it is still at most ten plus those.
@@ -194,7 +197,7 @@ notification a week.
 - **UI-11.1** The same data gives the same questions in the same order for a given week, in the household's timezone.
 - **UI-11.2** Answering or skipping removes one question and adds none. "Ten more" adds up to ten.
 - **UI-11.3** An answer here has the same effect as on the question's own page, and answering there removes it here.
-- **UI-11.4** A question fades after eight weeks and not before. One protected by a purchase or a recipe doesn't fade.
+- **UI-11.4** A question fades after eight weeks and not before, however often it was skipped. One protected by a purchase or a recipe doesn't fade.
 - **UI-11.5** A faded question is in no count, can still be answered on its page, and returns when its product is bought again.
 - **UI-11.6** A receipt that couldn't be read shows on Home at once, whatever the week's questions.
 - **UI-11.7** After eight weeks unused, the count is at most ten plus what is never held back.
