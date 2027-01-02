@@ -34,10 +34,15 @@ setup:  ## Install git hooks and create the local data directories
 	@echo "It also writes tools/denylist.salt and refreshes tools/denylist.hashes."
 
 up:  ## Start the stack with build identity baked in, then migrate (use this, not bare compose)
-	docker compose up -d --build
-	@# The api does not migrate on start: until it does, health reports "failed" and pages
-	@# that read new tables answer 500. `kerp migrate` is a no-op when already at head.
-	@for i in $$(seq 1 30); do docker compose exec -T api kerp migrate && exit 0; sleep 2; done; echo "migrate never succeeded: see docker compose logs api" >&2; exit 1
+	docker compose build
+	@# Nothing may use the database between its new image starting and `kerp migrate`, which
+	@# also rebuilds the indexes when the image sorts text differently (docs/operations.md).
+	docker compose --profile backup stop api worker backup
+	docker compose up -d --wait db
+	@# A new database restarts once after it first answers, so this may need a second try.
+	@# `kerp migrate` is a no-op when already at head.
+	@for i in $$(seq 1 10); do docker compose run --rm -T api kerp migrate && exit 0; sleep 3; done; echo "migrate never succeeded, so the app is still stopped. See the error above and docker compose logs db, then run make up again" >&2; exit 1
+	docker compose up -d
 	@# Backups last and separately: binding a backup drive that is not mounted
 	@# fails to start the service, and an unplugged drive must never fail a deploy.
 	@# --force-recreate because a container already running holds the mount it

@@ -1,6 +1,5 @@
 import { screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import type { Product } from "../api/catalog";
 import type { Purchase } from "../api/purchases";
 import { flourProduct, units } from "./catalog-fixtures";
 import {
@@ -142,7 +141,7 @@ describe("Home", () => {
 
 describe("Products, filtered to No category with nothing in it", () => {
   it("says every product has a category", async () => {
-    const labelled: Product = flourProduct;
+    const labelled = flourProduct;
     mockApi({
       "GET /auth/me": () => jsonResponse(200, adminUser),
       "GET /health": () => jsonResponse(200, { status: "ok" }),

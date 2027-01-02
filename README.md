@@ -71,14 +71,13 @@ photograph a database that is not the seeded synthetic one.
 
 ```bash
 cp .env.example .env            # then change the two passwords
-make up                         # db, api, worker, web
-docker compose exec api kerp migrate         # also seeds the unit table
+make up                         # db, api, worker, web; migrates and seeds the units
 docker compose exec api kerp create-admin   # prompts for email, name, password
 ```
 
-`migrate` prints each migration as it runs, then how many it committed and the
-revision the database is now at, or that there was nothing to do. It is safe to
-run after every update.
+`make up` runs `kerp migrate`, which prints each migration as it runs, then how many
+it committed and the revision the database is now at, or that there was nothing to
+do. Run `make up` again after every update.
 
 `create-admin` prompts, so it needs a terminal. Scripting it (or running it over
 `exec -T`) takes the values as flags instead:
@@ -93,9 +92,10 @@ containerized Ollama. The database volume and the receipt files under `data/` ar
 kept. `make up` restarts the default stack; if you use containerized Ollama, run
 `docker compose --profile llm up -d` to restart it too.
 
-`make up` is `docker compose up -d --build` with the build identity resolved from
-git and passed in, so the running deployment can tell you which commit it is. Plain
-`docker compose up -d --build` works too. Compose cannot run git, so the image reads
+`make up` builds the images, stops the app, migrates the database and starts the app
+again. It also resolves the build identity from git and passes it in, so the running
+deployment can tell you which commit it is. Plain `docker compose up -d --build` starts
+a new deployment too. Compose cannot run git, so the image reads
 the checked-out commit from `.git` itself and reports it as `<commit>-unverified`: it
 cannot see tags or uncommitted changes. It also does not migrate the database. A
 download without `.git`, or a linked git worktree, says "Commit not recorded".

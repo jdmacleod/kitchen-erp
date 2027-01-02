@@ -32,6 +32,7 @@ struct SettingsView: View {
           notConnected
         }
         badgeSection
+        BuildSection()
       }
       .task { badge = await Badge.permission() }
       .navigationTitle("Settings")
