@@ -6,11 +6,14 @@ import SwiftUI
 struct SettingsView: View {
   let sync: SyncModel
   let storeCount: Int
+  /// Asked for after iOS's question, since sending may go on while that is open.
+  let unsentCount: () -> Int
 
   @State private var isScanning = false
   @State private var isConnecting = false
   @State private var isAskingToDisconnect = false
   @State private var problem: LocalizedStringKey?
+  @State private var badge: Badge.Permission?
   @Environment(\.dismiss) private var dismiss
 
   var body: some View {
@@ -21,7 +24,9 @@ struct SettingsView: View {
         } else {
           notConnected
         }
+        badgeSection
       }
+      .task { badge = await Badge.permission() }
       .navigationTitle("Settings")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
@@ -39,6 +44,33 @@ struct SettingsView: View {
         Button("OK", role: .cancel) {}
       } message: {
         Text($0)
+      }
+    }
+  }
+
+  @ViewBuilder private var badgeSection: some View {
+    if let badge {
+      Section {
+        if badge == .notAsked {
+          Button("Show the count on the app's icon") {
+            Task {
+              await Badge.ask()
+              self.badge = await Badge.permission()
+              await Badge.show(unsentCount())
+            }
+          }
+        } else {
+          LabeledContent("Count on the app's icon") {
+            Text(badge == .on ? "On" : "Off").foregroundStyle(.caption)
+          }
+        }
+      } footer: {
+        Text(
+          badge == .off
+            ? "To show how many receipts are only on this phone, allow badges for Receipts in the Settings app."
+            : "How many receipts are only on this phone. iOS calls this a notification; Receipts sends no others."
+        )
+        .foregroundStyle(.caption)
       }
     }
   }

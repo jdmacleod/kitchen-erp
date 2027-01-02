@@ -4,8 +4,9 @@ Scans paper receipts, names them by date and store, and keeps them until they re
 the household's server. The specification is `docs/spec/19-phase-6-ios-capture.md`.
 
 It is being built in steps: so far it scans, names and keeps receipts (#637), and sends
-them to the household's server while it is open (#641). Sending after you leave the app,
-and clearing old receipts from the phone, are still to come.
+them to the household's server (#641). iOS gives it about 30 seconds to finish after you
+leave it, and may let it send more later; receipts go from the phone 30 days after the
+server took them.
 
 | Folder | What it holds |
 |---|---|

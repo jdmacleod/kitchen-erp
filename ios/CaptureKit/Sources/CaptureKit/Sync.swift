@@ -39,7 +39,9 @@ public struct Sync: Sendable {
         // Receipts don't wait for the list: the last one still serves.
         report.trouble = .unwell
       }
-      for id in try await waiting() where await claim(id) {
+      for id in try await waiting() {
+        try Task.checkCancellation()
+        guard await claim(id) else { continue }
         // Read after the claim, so that what is sent is what was last chosen.
         if let receipt = try await waiting(id), let image = await receipts.image(of: receipt) {
           try await send(receipt, image, &report)
