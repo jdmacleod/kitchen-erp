@@ -1,20 +1,37 @@
 import CaptureKit
 import Foundation
 import Observation
+import UIKit
 
 /// The phone's connection to the household's server, and the sending that goes on over it.
 @MainActor @Observable
 final class SyncModel {
-  enum ConnectProblem: Error, Equatable {
-    case code(ConnectionError)
-    case server(ServerTrouble)
-    case notKept
+  /// A scanned code on its way to being the connection.
+  struct Joining: Equatable {
+    enum Step: Equatable {
+      /// Saying why iOS is about to ask about the local network.
+      case explaining
+      case trying
+      case failed(Problem)
+    }
+
+    enum Problem: Error, Equatable {
+      case absent(Absence)
+      case server(ServerTrouble)
+      case notKept
+    }
+
+    let connection: Connection
+    var step: Step
   }
 
+  private(set) var joining: Joining?
   private(set) var connection: Connection?
   private(set) var isSyncing = false
   /// Why the last round stopped. Nil after a good one.
   private(set) var trouble: ServerTrouble?
+  /// Why it couldn't be reached, when that is the trouble.
+  private(set) var absence: Absence?
   /// The receipt being sent now.
   private(set) var sending: UUID?
   private(set) var storesUpdatedAt: Date?
@@ -39,38 +56,92 @@ final class SyncModel {
   @ObservationIgnored var onStores: ([Store]) -> Void = { _ in }
 
   func open(receipts: ReceiptStore, stores: StoreList, usesVault: Bool) throws {
-    if usesVault { connection = try ConnectionVault.load() }
+    if usesVault {
+      connection = try ConnectionVault.load(.household)
+      if let scanned = try ConnectionVault.load(.scanned), joining == nil {
+        joining = Joining(connection: scanned, step: .failed(.absent(.noAnswer)))
+      }
+    }
     files = Files(receipts: receipts, stores: stores, usesVault: usesVault)
     storesUpdatedAt = stores.updatedAt
   }
 
-  /// Connects with a scanned code, once the server has proved itself and taken the token.
-  func connect(code: String) async throws(ConnectProblem) {
-    guard let files else { throw .notKept }
-    let new: Connection
-    do { new = try Connection(code: code) } catch { throw .code(error) }
+  /// Takes a scanned code. iOS asks about the local network the first time, so it is
+  /// explained before that.
+  func join(code: String) throws(ConnectionError) {
+    let new = try Connection(code: code)
+    if files?.usesVault == true { try? ConnectionVault.save(new, as: .scanned) }
+    let isNew = files?.usesVault == false || !UserDefaults.standard.bool(forKey: Self.explained)
+    if new.isOnLocalNetwork, isNew {
+      joining = Joining(connection: new, step: .explaining)
+    } else {
+      joining = Joining(connection: new, step: .failed(.absent(.noAnswer)))
+      tryJoining()
+    }
+  }
+
+  private static let explained = "hasExplainedLocalNetwork"
+
+  /// Connects, once the server has proved itself and taken the token. Also "Try again".
+  func tryJoining() {
+    guard let new = joining?.connection, joining?.step != .trying else { return }
+    joining?.step = .trying
+    UserDefaults.standard.set(true, forKey: Self.explained)
+    Task {
+      do throws(Joining.Problem) {
+        try await prove(new)
+        guard joining?.connection == new else { return }  // given up meanwhile
+        if files?.usesVault == true {
+          do { try ConnectionVault.save(new, as: .household) } catch { throw .notKept }
+        }
+        stopJoining()
+        connection = new
+        clearTrouble()
+        await sync()
+      } catch {
+        if joining?.connection == new { joining?.step = .failed(error) }
+      }
+    }
+  }
+
+  /// Forgets a code that hasn't connected.
+  func stopJoining() {
+    joining = nil
+    if files?.usesVault == true { try? ConnectionVault.clear(.scanned) }
+  }
+
+  private func prove(_ new: Connection) async throws(Joining.Problem) {
+    if let absence = await Self.absence(of: new) { throw .absent(absence) }
     let server = Server(new)
     do {
       try await server.prove()
       _ = try await server.stores()
+    } catch .unreachable {
+      throw .absent(await Self.absence(of: new) ?? .noAnswer)
     } catch { throw .server(error) }
-    if files.usesVault {
-      do { try ConnectionVault.save(new) } catch { throw .notKept }
+  }
+
+  /// While iOS has a question on the screen, the app isn't active.
+  private static func absence(of connection: Connection) async -> Absence? {
+    await Reach.absence(at: connection.address) {
+      await MainActor.run { UIApplication.shared.applicationState != .active }
     }
-    connection = new
+  }
+
+  private func clearTrouble() {
     trouble = nil
-    Task { await sync() }
+    absence = nil
   }
 
   /// Forgets the server. Receipts stay, and wait for the next one. False if the token is
   /// still in the Keychain.
   func disconnect() -> Bool {
     if files?.usesVault == true {
-      do { try ConnectionVault.clear() } catch { return false }
+      do { try ConnectionVault.clear(.household) } catch { return false }
     }
     retry?.cancel()
     connection = nil
-    trouble = nil
+    clearTrouble()
     return true
   }
 
@@ -109,6 +180,7 @@ final class SyncModel {
       // Disconnected meanwhile: what this round met no longer matters.
       guard self.connection == connection, !Task.isCancelled else { break }
       trouble = report.trouble
+      absence = await whyAbsent(connection)
       if let stores = report.stores {
         onStores(stores)
         storesUpdatedAt = files.stores.updatedAt
@@ -117,6 +189,12 @@ final class SyncModel {
     isSyncing = false
     running = nil
     if !Task.isCancelled { planRetry() }
+  }
+
+  /// Asked only in front, where there is someone to read it.
+  private func whyAbsent(_ connection: Connection) async -> Absence? {
+    guard trouble == .unreachable, !isAppAway else { return nil }
+    return await Self.absence(of: connection) ?? .noAnswer
   }
 
   /// Whether to go round once more at once. Away, there is no later to leave a dropped
@@ -136,6 +214,8 @@ final class SyncModel {
 
   func appReturned() {
     isAppAway = false
+    // Perhaps from the Settings app, where it was sent to allow this.
+    if joining?.step == .failed(.absent(.notAllowed)) { tryJoining() }
   }
 
   /// Takes a receipt for sending, in one step with the check that nobody is naming it.

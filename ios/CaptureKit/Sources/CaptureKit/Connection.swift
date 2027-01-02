@@ -7,6 +7,8 @@ public enum ConnectionError: Error, Equatable, Sendable {
   case notACode
   /// Made by a newer server than this app knows.
   case newerVersion
+  /// Its address means "this device", so the phone would look for the server on itself.
+  case thisDevice
   /// Plain HTTP to somewhere that isn't the home network.
   case notPrivate
 }
@@ -38,6 +40,7 @@ public struct Connection: Codable, Equatable, Sendable {
       let address = URL(string: code.address), let host = address.host(), !host.isEmpty,
       address.user() == nil, ["", "/"].contains(address.path()), address.query() == nil
     else { throw .notACode }
+    guard !Self.isThisDevice(host) else { throw .thisDevice }
     switch address.scheme {
     case "https": break
     case "http": guard Self.isHome(host) else { throw .notPrivate }
@@ -46,6 +49,15 @@ public struct Connection: Codable, Equatable, Sendable {
     self.address = address
     tokenID = code.tokenId
     token = code.token
+  }
+
+  /// Whether reaching it needs iOS's Local Network permission.
+  public var isOnLocalNetwork: Bool { Self.isHome(address.host() ?? "") }
+
+  static func isThisDevice(_ host: String) -> Bool {
+    let host = host.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
+    if ["localhost", "::1", "::", "0.0.0.0"].contains(host) { return true }
+    return host.hasSuffix(".localhost") || host.hasPrefix("127.") && isHome(host)
   }
 
   /// Names and addresses that can only be on the local network.

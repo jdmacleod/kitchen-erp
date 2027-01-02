@@ -28,6 +28,15 @@ func code(_ address: String, version: Int = 1, token: String = "kerp_invented") 
     #expect(throws: ConnectionError.notPrivate) { try Connection(code: code(address)) }
   }
 
+  /// What the web app fills in when it is opened on the server itself.
+  @Test(arguments: [
+    "http://localhost:8080", "http://127.0.0.1:8080", "http://127.1.2.3", "http://[::1]:8080",
+    "http://0.0.0.0:8080", "https://LOCALHOST", "http://kitchen.localhost",
+  ])
+  func anAddressThatMeansThePhoneItselfIsRefused(address: String) {
+    #expect(throws: ConnectionError.thisDevice) { try Connection(code: code(address)) }
+  }
+
   @Test func otherCodesAreNotConnections() {
     for text in [
       "", "https://example.org", "{}", #"{"v":1}"#, code("ftp://kitchen.local"),
