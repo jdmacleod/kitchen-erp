@@ -1,7 +1,7 @@
 # 19 — Phase 6: Receipt Capture on iPhone
 
 **Status: approved 2026-12-27; 6A built 2027-01-01 (#631), 6B under way (#637),
-6C under way (#641), 6D not started.**
+6C under way (#641), 6D under way (#668).**
 The rulings are folded into the text and listed at the end. R1 waits for nightly
 backups (#551) to be running; they were merged on 2026-12-31, and 6A was built at
 the owner's word, since no paper depends on it until the phone syncs (6C).
@@ -286,7 +286,9 @@ several. Unnamed, it reads `2026-12-27-new-store`.
 **Sync.** `POST /receipts` takes `new_store_id`, `new_store_name`, `lat`, `lon`
 and `accuracy_m` in place of `store_id`; sending both is refused. The position is
 kept on the proposal, not on the receipt, so it cannot score as nearness to the
-shop next door.
+shop next door. The first position and the first name sent are the ones kept; a
+later receipt fills in only what is missing. A file the server already has makes no
+proposal.
 
 **The proposal.** Once the header has been read, the server fills in a proposed
 store. Each value shows where it came from:
