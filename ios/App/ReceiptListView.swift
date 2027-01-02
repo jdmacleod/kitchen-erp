@@ -111,7 +111,7 @@ struct ReceiptListView: View {
         Text("^[\(unsent) receipt](inflect: true) only on this phone")
       }
       if let trouble = model.sync.trouble, !model.sync.isSyncing {
-        Text(trouble.summary).font(.subheadline)
+        Text(trouble.summary(model.sync.absence)).font(.subheadline)
       }
     }
   }
