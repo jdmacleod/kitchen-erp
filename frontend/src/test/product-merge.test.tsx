@@ -51,7 +51,7 @@ describe("merging a product (issue 179)", () => {
   });
 
   it("chooses the product to keep, previews, and merges in place", async () => {
-    let product: Product = flourProduct;
+    let product = flourProduct;
     const calls = mockApi(
       routes(() => product, {
         [`POST /products/${flourProductId}/merge/preview`]: () => jsonResponse(200, preview),
