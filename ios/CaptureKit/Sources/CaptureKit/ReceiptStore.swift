@@ -5,6 +5,8 @@ import Foundation
 public enum SaveError: Error, Equatable, Sendable {
   case noPages
   case diskFull
+  /// Too many pages to stay readable as one image.
+  case tooLong
   case failed
 }
 
@@ -17,6 +19,14 @@ public struct Shelf: Equatable, Sendable {
   public init(receipts: [Receipt] = [], damaged: [UUID] = []) {
     self.receipts = receipts
     self.damaged = damaged
+  }
+}
+
+extension Shelf {
+  /// The stores receipts were lately filed under, newest first, each once.
+  public var recentStores: [StoreChoice] {
+    var seen: Set<String> = []
+    return receipts.compactMap(\.store).filter { seen.insert(ReceiptName.slug($0.name)).inserted }
   }
 }
 
@@ -51,18 +61,22 @@ public actor ReceiptStore {
   private let shelf: URL
   private let incoming: URL
   private let files: any FileWriting
+  private let join: @Sendable ([Data]) throws -> Data
   /// Images whose bytes were found to match their record since the app opened.
   private var verified: Set<UUID> = []
 
   /// `root` is the app's own folder. Both parts of it stay out of device backups (R5).
   public init(root: URL) throws {
-    try self.init(root: root, files: DiskFiles())
+    try self.init(root: root, files: DiskFiles(), join: { try PageJoiner.join($0) })
   }
 
-  init(root: URL, files: any FileWriting) throws {
+  init(
+    root: URL, files: any FileWriting, join: @escaping @Sendable ([Data]) throws -> Data
+  ) throws {
     shelf = root.appending(path: "receipts", directoryHint: .isDirectory)
     incoming = root.appending(path: "incoming", directoryHint: .isDirectory)
     self.files = files
+    self.join = join
     for var folder in [shelf, incoming] {
       try FileManager.default.createDirectory(
         at: folder, withIntermediateDirectories: true, attributes: Self.protection)
@@ -74,33 +88,36 @@ public actor ReceiptStore {
 
   // MARK: Saving
 
-  /// Keeps one scan. `image` is the joined JPEG and `pages` the separate ones, in order.
+  /// Keeps one scan from its pages, in the order they were scanned. They are written before
+  /// they are joined, so a scan cut short at any point is found when the app next opens.
   public func save(
-    image: Data, pages: [Data], scannedAt: Date, timeZone: TimeZone, store: StoreChoice?
+    pages: [Data], scannedAt: Date, timeZone: TimeZone, store: StoreChoice?
   ) throws(SaveError) -> Receipt {
-    guard !pages.isEmpty, !image.isEmpty else { throw .noPages }
-    let day = ReceiptName.day(of: scannedAt, in: timeZone)
-    guard let taken = try? takenNames() else { throw .failed }
-    let receipt = Receipt(
-      id: UUID(), scannedAt: scannedAt, day: day,
-      name: ReceiptName.make(day: day, storeName: store?.name, taken: taken),
-      store: store, pageCount: pages.count, sha256: Self.digest(image), byteCount: image.count)
-    let folder = incoming.folder(receipt.id)
+    guard !pages.isEmpty else { throw .noPages }
+    let id = UUID()
+    let folder = incoming.folder(id)
     do {
       try FileManager.default.createDirectory(
         at: folder.pages, withIntermediateDirectories: true, attributes: Self.protection)
       for (index, page) in pages.enumerated() {
         try files.write(page, to: folder.page(index + 1))
       }
+      let image = try join(pages)
       try files.write(image, to: folder.image)
+      let day = ReceiptName.day(of: scannedAt, in: timeZone)
+      let receipt = Receipt(
+        id: id, scannedAt: scannedAt, day: day,
+        name: ReceiptName.make(day: day, storeName: store?.name, taken: try takenNames()),
+        store: store, pageCount: pages.count, sha256: Self.digest(image), byteCount: image.count)
       // Last, so that a folder with a record had everything else first.
       try files.write(Self.encoder.encode(receipt), to: folder.record)
-      try files.move(folder, to: shelf.folder(receipt.id))
+      try files.move(folder, to: shelf.folder(id))
+      return receipt
     } catch {
       try? FileManager.default.removeItem(at: folder)
+      if error as? JoinError == .tooLong { throw .tooLong }
       throw Self.isDiskFull(error) ? .diskFull : .failed
     }
-    return receipt
   }
 
   /// Settles saves that were cut short. Call once, before the first `contents()`. Throws

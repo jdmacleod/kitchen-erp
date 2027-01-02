@@ -1,4 +1,5 @@
 import CaptureKit
+import CoreGraphics
 import Foundation
 import Observation
 
@@ -12,9 +13,24 @@ final class ShelfModel {
     case unreadable
   }
 
+  /// A finished scan, held until it is on the disk so that a failed save can be tried again.
+  struct Scan {
+    let pages: [Data]
+    let scannedAt: Date
+  }
+
+  struct SaveProblem {
+    let reason: SaveError
+    let scan: Scan
+  }
+
   private(set) var phase = Phase.opening
   private(set) var shelf = Shelf()
   private(set) var recovery = Recovery()
+  private(set) var isSaving = false
+  var problem: SaveProblem?
+  /// The receipt just scanned, for the screen that names it.
+  var justScanned: Receipt?
 
   private let open: () async throws -> ReceiptStore
   private var store: ReceiptStore?
@@ -45,5 +61,53 @@ final class ShelfModel {
   func acknowledgeRecovery() async {
     for id in recovery.incomplete { try? await store?.discardIncomplete(id) }
     recovery = Recovery()
+  }
+
+  /// Saves a scan at once, before it is named, so that closing the app loses nothing.
+  func keep(_ scan: Scan) async {
+    guard let store, !isSaving else { return }
+    isSaving = true
+    defer { isSaving = false }
+    do {
+      let receipt = try await store.save(
+        pages: scan.pages, scannedAt: scan.scannedAt, timeZone: .current, store: nil)
+      await refresh()
+      justScanned = receipt
+    } catch {
+      problem = SaveProblem(reason: error, scan: scan)
+    }
+  }
+
+  /// Files a receipt under a date and store. False when it could not be written.
+  func refile(_ receipt: Receipt, day: String, store choice: StoreChoice?) async -> Bool {
+    guard let store else { return false }
+    guard day != receipt.day || choice != receipt.store else { return true }
+    guard (try? await store.refile(receipt.id, day: day, store: choice)) != nil else {
+      return false
+    }
+    await refresh()
+    return true
+  }
+
+  /// False when the files are still there.
+  func delete(_ receipt: Receipt) async -> Bool {
+    guard let store, (try? await store.delete(receipt.id)) != nil else { return false }
+    await refresh()
+    return true
+  }
+
+  func preview(of receipt: Receipt) async -> CGImage? {
+    guard let data = await store?.image(of: receipt) else { return nil }
+    return await Task.detached { ReceiptPreview.make(from: data) }.value
+  }
+
+  private func refresh() async {
+    guard let store else { return }
+    do {
+      shelf = try await store.contents()
+    } catch {
+      self.store = nil
+      phase = .unreadable
+    }
   }
 }

@@ -3,7 +3,8 @@
 Scans paper receipts, names them by date and store, and keeps them until they reach
 the household's server. The specification is `docs/spec/19-phase-6-ios-capture.md`.
 
-It is being built in steps (#637): so far it keeps and lists receipts, and cannot scan.
+It is being built in steps (#637): so far it scans, names and keeps receipts,
+and sends nothing anywhere.
 
 | Folder | What it holds |
 |---|---|
@@ -20,6 +21,7 @@ formats it. CI runs the first on a Mac when `ios/` changes.
 
 To look at the screens with invented receipts, run the app in a simulator with the
 argument `--sample-receipts` (debug builds only; they go in a temporary folder).
+"Scan a receipt" then adds an invented one, since a simulator has no camera.
 
 Files added under `App/` join the app by themselves. When Xcode does rewrite the project
 file it drops the `pii-scan` comments on `buildActionMask`; put them back before committing.

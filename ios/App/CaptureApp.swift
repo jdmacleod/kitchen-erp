@@ -14,7 +14,7 @@ struct CaptureApp: App {
 
   private static func openStore() async throws -> ReceiptStore {
     #if DEBUG
-      if CommandLine.arguments.contains(SampleReceipts.argument) {
+      if SampleReceipts.areShown {
         return try await SampleReceipts.store()
       }
     #endif

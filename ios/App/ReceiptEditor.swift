@@ -1,0 +1,133 @@
+import CaptureKit
+import SwiftUI
+
+/// One receipt: its image, store and date. Shown after a scan, and from the list.
+struct ReceiptEditor: View {
+  let model: ShelfModel
+  let receipt: Receipt
+  /// The scan is already kept. This only decides what the buttons say.
+  let isNew: Bool
+
+  @State private var store: StoreChoice?
+  @State private var date: Date
+  @State private var image = ImageState.loading
+  @State private var isAskingToDelete = false
+  @State private var failure: LocalizedStringKey?
+  @Environment(\.dismiss) private var dismiss
+
+  private enum ImageState {
+    case loading
+    case shown(CGImage)
+    case unreadable
+  }
+
+  init(model: ShelfModel, receipt: Receipt, isNew: Bool) {
+    self.model = model
+    self.receipt = receipt
+    self.isNew = isNew
+    _store = State(initialValue: receipt.store)
+    _date = State(
+      initialValue: ReceiptName.date(ofDay: receipt.day, in: .current) ?? receipt.scannedAt)
+  }
+
+  var body: some View {
+    NavigationStack {
+      Form {
+        Section {
+          NavigationLink {
+            StorePicker(recent: model.shelf.recentStores, choice: $store)
+          } label: {
+            LabeledContent("Store") {
+              Text(store?.name ?? "Unknown store").foregroundStyle(.caption)
+            }
+          }
+          DatePicker("Date", selection: $date, in: ...Date.now, displayedComponents: .date)
+        }
+        Section {
+          picture
+        } footer: {
+          if receipt.pageCount > 1 {
+            Text("\(receipt.pageCount) pages, joined in the order you scanned them")
+          }
+        }
+        Section {
+          Button("Delete receipt", role: .destructive) { isAskingToDelete = true }
+            .confirmationDialog(
+              "Delete this receipt?", isPresented: $isAskingToDelete, titleVisibility: .visible
+            ) {
+              Button("Delete receipt", role: .destructive) { delete() }
+            } message: {
+              Text("It is only on this phone, so it can't be recovered.")
+            }
+        }
+      }
+      .navigationTitle(isNew ? "New receipt" : "Receipt")
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar {
+        if !isNew {
+          ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+        }
+        ToolbarItem(placement: .confirmationAction) {
+          Button {
+            save()
+          } label: {
+            Text("Save").foregroundStyle(.onAccent)
+          }
+          .buttonStyle(.borderedProminent)
+        }
+      }
+      .alert(
+        failure ?? "",
+        isPresented: Binding {
+          failure != nil
+        } set: { _ in
+          failure = nil
+        }
+      ) {
+        Button("OK", role: .cancel) {}
+      } message: {
+        Text(
+          "The receipt is still on this phone as it was. Free up space if the phone is full, then try again."
+        )
+      }
+    }
+    .task {
+      image = await model.preview(of: receipt).map(ImageState.shown) ?? .unreadable
+    }
+  }
+
+  @ViewBuilder private var picture: some View {
+    switch image {
+    case .loading:
+      ProgressView().frame(maxWidth: .infinity, minHeight: 200)
+    case .shown(let picture):
+      Image(decorative: picture, scale: 1)
+        .resizable()
+        .scaledToFit()
+        .frame(maxWidth: .infinity)
+        .listRowInsets(EdgeInsets())
+        .accessibilityElement()
+        .accessibilityLabel("Scanned receipt")
+        .accessibilityAddTraits(.isImage)
+    case .unreadable:
+      Label("The image can't be shown", systemImage: "exclamationmark.triangle")
+    }
+  }
+
+  private func save() {
+    Task {
+      let day = ReceiptName.day(of: date, in: .current)
+      if await model.refile(receipt, day: day, store: store) {
+        dismiss()
+      } else {
+        failure = "The changes weren't saved"
+      }
+    }
+  }
+
+  private func delete() {
+    Task {
+      if await model.delete(receipt) { dismiss() } else { failure = "The receipt wasn't deleted" }
+    }
+  }
+}
