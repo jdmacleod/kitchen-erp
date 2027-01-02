@@ -101,7 +101,7 @@ describe("a location's circular", () => {
   });
 
   it("turns asking first on, and checks now", async () => {
-    let circular: Circular = read;
+    let circular = read;
     const calls = mockApi(
       routes(() => circular, {
         [`PATCH ${circularPath}`]: (call) => {

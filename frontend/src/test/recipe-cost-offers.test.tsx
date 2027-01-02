@@ -48,7 +48,7 @@ function mount(path: string, offers: unknown[], routes: Record<string, RouteHand
         200,
         call.query.get("basis") === "offers"
           ? offerCost()
-          : stewCost({ home_base_id: call.query.get("home_base_id") ?? null }),
+          : stewCost({ home_base_id: call.query.get("home_base_id") }),
       ),
     "GET /recipes/r-barley/cost/history": () => jsonResponse(200, emptyHistory),
     "GET /flyer-offers/current": () => jsonResponse(200, { items: offers }),
