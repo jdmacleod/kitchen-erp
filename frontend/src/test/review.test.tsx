@@ -64,7 +64,7 @@ describe("receipt review", () => {
     renderApp(base);
     const rows = await openReview();
     expect(rows[1]).toHaveAttribute("aria-selected", "true");
-    expect(within(rows[1]).getByText("similar name")).toBeInTheDocument();
+    expect(within(rows[1]).getByText("Similar name")).toBeInTheDocument();
     expect(within(rows[1]).getByText("unidentified")).toBeInTheDocument();
     expect(calls.some((c) => c.method === "POST")).toBe(false);
 
@@ -378,7 +378,7 @@ describe("receipt review", () => {
       expect(within(row).getByRole("link", { name: "Riverbend Bread Flour" })).toBeInTheDocument();
       return row;
     });
-    expect(within(second).getByText("fuzzy alias")).toBeInTheDocument();
+    expect(within(second).getByText("similar wording")).toBeInTheDocument();
 
     // i marks the current line ignored, with no accepted_kind.
     screen.getAllByTestId("review-line")[3].focus();

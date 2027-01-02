@@ -34,6 +34,19 @@ class ProductRef(ApiModel):
     ingredient: IngredientRef
 
 
+class SuggestedProduct(ApiModel):
+    """What accepting a line's suggestion would match it to: each entry of a line's
+    ``suggestions`` with a ``product_id`` carries it as ``product`` on a single purchase."""
+
+    id: uuid.UUID
+    name: str
+    brand: str | None
+    pack_qty: DecimalStr | None
+    pack_unit: str | None
+    pack_count: int | None = None
+    piece_name: str | None = None
+
+
 class VendorRef(ApiModel):
     id: uuid.UUID
     name: str
