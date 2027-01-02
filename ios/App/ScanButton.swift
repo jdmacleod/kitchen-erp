@@ -105,7 +105,10 @@ struct ScanButton: View {
       if SampleReceipts.areShown {
         model.scanStarts()
         let pages = SampleReceipts.pages(3)
-        Task { await model.keep(.init(pageCount: 3, scannedAt: .now) { pages[$0] }) }
+        Task {
+          try? await Task.sleep(for: .seconds(2))  // a real scan leaves time for a position
+          await model.keep(.init(pageCount: 3, scannedAt: .now) { pages[$0] })
+        }
         return
       }
     #endif
