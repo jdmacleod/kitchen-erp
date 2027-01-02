@@ -15,7 +15,7 @@ source is named so it can be traced back.
 
 **Effort:** M (human) / S (CC)
 **Priority:** P3
-**Depends on:** Phase 6 approval, or a decision to do it in the web app first
+**Depends on:** Approval of 6H or 6I in `docs/spec/21-phase-6-kitchen-companion.md`, or a decision to do it in the web app first
 
 ### Read long receipts in overlapping slices
 
