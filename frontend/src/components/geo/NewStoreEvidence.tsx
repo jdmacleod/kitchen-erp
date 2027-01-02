@@ -47,6 +47,9 @@ export function NewStoreEvidence({
   disabled: boolean;
 }) {
   const [mapError, setMapError] = useState<string | null>(null);
+  const [centerOn, setCenterOn] = useState<LatLon | null>(null);
+  // Coming back to a store shows the pin as it was left.
+  const [start] = useState(pin);
   const given = proposal.pin;
   const receipt = proposal.receipts.at(0);
   const unmoved = given !== null && pin?.lat === given.lat && pin.lon === given.lon;
@@ -59,8 +62,12 @@ export function NewStoreEvidence({
         pins={[]}
         placing
         draft={pin}
-        initialView={given && { lat: given.lat, lon: given.lon, zoom: 16 }}
-        onMapClick={(lat, lon) => onPin({ lat, lon })}
+        initialView={start && { ...start, zoom: 16 }}
+        centerOn={centerOn}
+        onMapClick={(lat, lon) => {
+          onPin({ lat, lon });
+          setCenterOn(null);
+        }}
         onMapError={setMapError}
       />
       {mapError ? (
@@ -69,7 +76,14 @@ export function NewStoreEvidence({
         </Alert>
       ) : null}
       {unmoved ? <p className={hintClass}>{SOURCES[given.source]}</p> : null}
-      <DraftPointControl draft={pin} onPoint={onPin} disabled={disabled} />
+      <DraftPointControl
+        draft={pin}
+        onPoint={(point) => {
+          onPin(point);
+          setCenterOn(point); // typed or located, so it may be out of view
+        }}
+        disabled={disabled}
+      />
     </div>
   );
 }

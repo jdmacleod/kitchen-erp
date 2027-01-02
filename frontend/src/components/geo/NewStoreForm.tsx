@@ -72,22 +72,33 @@ function Decisions({
   );
 }
 
+/** What the person has changed so far. The page keeps it while another store is open. */
+export interface NewStoreDraft {
+  form: ReturnType<typeof startingValues>;
+  pin: LatLon | null;
+}
+
+export function startingDraft(proposal: StoreProposal): NewStoreDraft {
+  const { pin } = proposal;
+  return { form: startingValues(proposal), pin: pin && { lat: pin.lat, lon: pin.lon } };
+}
+
 /**
  * One new store, its form already filled in, beside the top of its receipt
  * (docs/spec/19, 6D). Nothing here is saved until a button says so.
  */
 export function NewStoreForm({
   proposal,
+  draft: { form, pin },
+  onDraft,
   onDecided,
 }: {
   proposal: StoreProposal;
+  draft: NewStoreDraft;
+  onDraft: (change: (draft: NewStoreDraft) => NewStoreDraft) => void;
   onDecided: (message: string, store?: StoreProposalDecided) => void;
 }) {
   const decide = useDecideStore();
-  const [form, setForm] = useState(() => startingValues(proposal));
-  const [pin, setPin] = useState<LatLon | null>(
-    proposal.pin && { lat: proposal.pin.lat, lon: proposal.pin.lon },
-  );
   const [invalid, setInvalid] = useState<string | null>(null);
   const { id, location: known } = proposal;
 
@@ -123,12 +134,12 @@ export function NewStoreForm({
         <NewStoreFields
           proposal={proposal}
           form={form}
-          onChange={(patch) => setForm((f) => ({ ...f, ...patch }))}
+          onChange={(patch) => onDraft((d) => ({ ...d, form: { ...d.form, ...patch } }))}
         />
         <NewStoreEvidence
           proposal={proposal}
           pin={pin}
-          onPin={setPin}
+          onPin={(next) => onDraft((d) => ({ ...d, pin: next }))}
           disabled={decide.isPending}
         />
       </div>

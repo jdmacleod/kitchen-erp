@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { Link } from "react-router";
 import { errorMessage } from "../../api/client";
 import { useStoreProposals, type StoreProposal } from "../../api/storeProposals";
-import { NewStoreForm } from "../../components/geo/NewStoreForm";
+import { NewStoreForm, startingDraft, type NewStoreDraft } from "../../components/geo/NewStoreForm";
 import { useNotice } from "../../components/Notice";
 import {
   Alert,
@@ -37,6 +37,7 @@ export function NewStoresPage() {
   const notice = useNotice();
   const heading = useRef<HTMLDivElement>(null);
   const [chosen, setChosen] = useState<string | null>(null);
+  const [drafts, setDrafts] = useState<Partial<Record<string, NewStoreDraft>>>({});
   const items = proposals.data ?? [];
   const open = items.find((p) => p.id === chosen) ?? items.at(0);
 
@@ -85,6 +86,10 @@ export function NewStoresPage() {
               {p === open ? (
                 <NewStoreForm
                   proposal={p}
+                  draft={drafts[p.id] ?? startingDraft(p)}
+                  onDraft={(change) =>
+                    setDrafts((all) => ({ ...all, [p.id]: change(all[p.id] ?? startingDraft(p)) }))
+                  }
                   onDecided={(message, store) => {
                     notice.show({
                       tone: "success",
