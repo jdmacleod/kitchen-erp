@@ -310,7 +310,12 @@ function BatchSection({ batch, hidden }: { batch: UploadBatch; hidden?: string }
       >
         {rows.map((r) => (
           <li key={r.job.id} className="py-2">
-            <JobRow job={r.job} receipt={r} position={positionInUpload(batch, r)} />
+            <JobRow
+              job={r.job}
+              receipt={r}
+              position={positionInUpload(batch, r)}
+              heading={batch.created_at}
+            />
           </li>
         ))}
       </ul>
@@ -318,10 +323,11 @@ function BatchSection({ batch, hidden }: { batch: UploadBatch; hidden?: string }
   );
 }
 
-/** "Gullwing Grocer · 9.80 · 3 lines", from what is known once it is read. */
+/** "Gullwing Grocer · Sep 12, 2026 · $9.80 · 3 lines", from what is known once it is read. */
 function receiptFacts(receipt: BatchReceipt): string | null {
   const facts: string[] = [];
   if (receipt.store) facts.push(receipt.store);
+  if (receipt.purchased_at) facts.push(formatDate(receipt.purchased_at));
   if (receipt.total) facts.push(formatMoney(receipt.total));
   if (receipt.item_lines !== null)
     facts.push(`${receipt.item_lines} ${receipt.item_lines === 1 ? "line" : "lines"}`);
@@ -340,6 +346,18 @@ function scanFacts(receipt: BatchReceipt): string | null {
 function positionInUpload(batch: UploadBatch, receipt: BatchReceipt): string | undefined {
   if (batch.receipts.length < 2) return undefined;
   return `receipt ${batch.receipts.indexOf(receipt) + 1} of ${batch.receipts.length}`;
+}
+
+/** Files chosen together arrive minutes apart; later than this is another day's upload. */
+const SAME_UPLOAD_MS = 60 * 60 * 1000;
+
+/**
+ * The upload time is the group's heading already, so a read receipt repeats it only
+ * when it was sent again later. One not yet read keeps it: nothing else names it (issue 715).
+ */
+function showsUploadTime(when: string, heading: string | undefined, read: boolean): boolean {
+  if (!heading || !read) return true;
+  return Math.abs(Date.parse(when) - Date.parse(heading)) > SAME_UPLOAD_MS;
 }
 
 const statusText: Record<string, string> = {
@@ -373,11 +391,14 @@ function JobRow({
   job,
   receipt,
   position,
+  heading,
   onRemoved,
 }: {
   job: IngestJob;
   receipt?: BatchReceipt;
   position?: string;
+  /** When the upload it is listed under was made. */
+  heading?: string;
   onRemoved?: () => void;
 }) {
   const retry = useRetryJob();
@@ -403,7 +424,8 @@ function JobRow({
   const error = job.last_error ? ingestErrorText(job.last_error, job.last_error_detail) : null;
   // When it was last sent to be read: a receipt uploaded again shows that day.
   const when = job.uploaded_at ?? job.created_at;
-  const facts = receipt ? (receiptFacts(receipt) ?? scanFacts(receipt)) : null;
+  const readAs = receipt ? receiptFacts(receipt) : null;
+  const facts = readAs ?? (receipt ? scanFacts(receipt) : null);
   // Until the row can name the store, the picture has to: a wide crop of the top
   // of the page, where the store and date are printed, large enough to read (issue 457).
   const unnamed = !receipt?.store;
@@ -438,7 +460,12 @@ function JobRow({
         {job.status === "running" && job.stage && stageText[job.stage] ? (
           <span className="text-neutral-600 dark:text-neutral-400">{stageText[job.stage]}</span>
         ) : null}
-        {when ? <time dateTime={when}>{formatDateTime(when)}</time> : null}
+        {when && showsUploadTime(when, heading, readAs !== null) ? (
+          <time dateTime={when}>
+            {readAs ? "uploaded " : ""}
+            {formatDateTime(when)}
+          </time>
+        ) : null}
         {facts ? <span className="text-neutral-600 dark:text-neutral-400">{facts}</span> : null}
         {error ? (
           <span className="text-red-700 dark:text-red-300">

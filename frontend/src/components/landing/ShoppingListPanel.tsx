@@ -6,7 +6,6 @@ import { useNotice } from "../Notice";
 import { AddItemRow } from "../plan/AddItemRow";
 import { formatAmounts } from "../plan/amounts";
 import { ClaimChip } from "../plan/ClaimChip";
-import { KitchenTag } from "../plan/KitchenTag";
 import { Alert, focusRing, tapTarget, sectionHeading } from "../ui";
 
 const muted = "text-neutral-600 dark:text-neutral-400";
@@ -33,14 +32,8 @@ export function ShoppingListPanel() {
       data-testid="shopping-list-panel"
     >
       <div className="flex items-baseline justify-between gap-3">
-        <h2
-          id="shopping-list-panel"
-          className={`${sectionHeading} flex flex-wrap items-center gap-x-3 gap-y-1`}
-        >
-          <span>
-            {name} list{list.data ? ` · ${count} to get` : ""}
-          </span>
-          <KitchenTag name={name} />
+        <h2 id="shopping-list-panel" className={sectionHeading}>
+          {name} list{list.data ? ` · ${count} to get` : ""}
         </h2>
         <Link
           to="/plan/list"

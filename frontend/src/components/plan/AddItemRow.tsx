@@ -28,9 +28,10 @@ const EMPTY: AmountRow[] = [{ amount: "", unit: "" }];
 /**
  * The inline add row (10, Plan: Inline add; UI-8.3): the 1G ingredient picker
  * labelled "What do you need?", a "Use product…" switch to the product search
- * for a product item, an optional amount and unit, "Deferrable" and "Minimum
- * quality" chips, a note behind "Add a note", and "Add". Enter adds and keeps
- * focus in the picker, so a list can be typed through.
+ * for a product item, and "Add". The amount and unit follow once something is
+ * chosen, and the rest (another amount, "Deferrable", "Minimum quality", a note)
+ * is under "More options" (issue 716). Enter adds and keeps focus in the picker,
+ * so a list can be typed through.
  */
 export function AddItemRow({
   homeBaseId,
@@ -47,7 +48,7 @@ export function AddItemRow({
   const [amounts, setAmounts] = useState<AmountRow[]>(EMPTY);
   const [deferrable, setDeferrable] = useState(false);
   const [minQuality, setMinQuality] = useState("");
-  const [noteOpen, setNoteOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [note, setNote] = useState("");
   const [invalid, setInvalid] = useState<string | null>(null);
   const [focusTick, setFocusTick] = useState(0);
@@ -120,6 +121,16 @@ export function AddItemRow({
   const onProduct = (hit: SearchHit) =>
     chosen({ kind: "product", id: hit.id, name: productTitle(hit) });
 
+  // Closing the options never hides something filled in, which would be added unseen.
+  const filled = deferrable || minQuality !== "" || note !== "" || amounts.length > 1;
+  const more = moreOpen || filled;
+  const details = !compact && (target !== null || more);
+  const addButton = (
+    <Button type="submit" disabled={add.isPending} className="self-start lg:self-end">
+      {add.isPending ? "Adding…" : "Add"}
+    </Button>
+  );
+
   const pickerValue: IngredientChoice | null =
     target?.kind === "ingredient" ? { kind: "existing", ingredient: target.ingredient } : null;
 
@@ -172,54 +183,63 @@ export function AddItemRow({
             />
           )}
         </div>
-        {compact ? null : (
+        {/* One row under the picker on a phone; beside it from lg. */}
+        <div className="flex items-center gap-2 lg:contents">
+          {compact ? null : (
+            <Button
+              variant="ghost"
+              className="self-start px-2 lg:self-end"
+              aria-pressed={byProduct}
+              onClick={() => {
+                setByProduct((v) => !v);
+                setTarget(null);
+                setMinQuality("");
+              }}
+            >
+              {byProduct ? "Use ingredient…" : "Use product…"}
+            </Button>
+          )}
+          {details ? null : addButton}
+        </div>
+      </div>
+      {details ? (
+        <div className="flex flex-col gap-2 lg:flex-row lg:flex-wrap lg:items-end lg:gap-4">
+          <AmountRows idPrefix={formId} rows={amounts} onChange={setAmounts} more={more} />
+          {more ? (
+            <>
+              <ItemFlags
+                idPrefix={formId}
+                kind={target?.kind ?? (byProduct ? "product" : "ingredient")}
+                deferrable={deferrable}
+                minQuality={minQuality}
+                onDeferrable={setDeferrable}
+                onMinQuality={setMinQuality}
+              />
+              <Field
+                id={`${formId}-note`}
+                label="Note"
+                value={note}
+                maxLength={500}
+                autoComplete="off"
+                onChange={(e) => setNote(e.target.value)}
+              />
+            </>
+          ) : null}
+        </div>
+      ) : null}
+      {compact ? null : (
+        <div className="flex flex-wrap items-center gap-2">
+          {details ? addButton : null}
           <Button
             variant="ghost"
-            className="self-start px-2 lg:self-end"
-            aria-pressed={byProduct}
-            onClick={() => {
-              setByProduct((v) => !v);
-              setTarget(null);
-              setMinQuality("");
-            }}
+            className="px-2"
+            aria-expanded={more}
+            disabled={filled}
+            onClick={() => setMoreOpen((v) => !v)}
           >
-            {byProduct ? "Use ingredient…" : "Use product…"}
+            {more ? "Fewer options" : "More options"}
           </Button>
-        )}
-        <Button type="submit" disabled={add.isPending} className="self-start lg:self-end">
-          {add.isPending ? "Adding…" : "Add"}
-        </Button>
-      </div>
-      {compact ? null : (
-        <>
-          <div className="flex flex-col gap-2 lg:flex-row lg:flex-wrap lg:items-end lg:gap-4">
-            <AmountRows idPrefix={formId} rows={amounts} onChange={setAmounts} />
-            <ItemFlags
-              idPrefix={formId}
-              kind={target?.kind ?? (byProduct ? "product" : "ingredient")}
-              deferrable={deferrable}
-              minQuality={minQuality}
-              onDeferrable={setDeferrable}
-              onMinQuality={setMinQuality}
-            />
-          </div>
-          {noteOpen ? (
-            <Field
-              id={`${formId}-note`}
-              label="Note"
-              value={note}
-              maxLength={500}
-              autoComplete="off"
-              onChange={(e) => setNote(e.target.value)}
-            />
-          ) : (
-            <div>
-              <Button variant="ghost" className="px-2" onClick={() => setNoteOpen(true)}>
-                Add a note
-              </Button>
-            </div>
-          )}
-        </>
+        </div>
       )}
       {invalid ? <Alert tone="error">{invalid}</Alert> : null}
       {add.isError ? (

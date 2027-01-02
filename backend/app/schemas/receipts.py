@@ -107,6 +107,8 @@ class BatchReceiptOut(ApiModel):
     # (19, 6A), which tell waiting receipts apart.
     hinted_store: str | None = None
     captured_at: datetime | None = None
+    # Once read: when the purchase was made, as the receipt prints it.
+    purchased_at: datetime | None = None
     total: DecimalStr | None = None
     item_lines: int | None = None
     lines_total: DecimalStr | None = None

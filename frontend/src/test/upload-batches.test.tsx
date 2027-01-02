@@ -122,6 +122,7 @@ describe("upload history on Receipts", () => {
           job,
           outcome: "new",
           store: "Gullwing Grocer",
+          purchased_at: "2026-09-12T18:05:00Z",
           total: "9.8000",
           item_lines: 3,
           lines_total: "4.2000",
@@ -169,7 +170,7 @@ describe("upload history on Receipts", () => {
     expect(within(rows[0]).getByTestId("trust-badge")).toHaveTextContent(
       "Careful look · off by $5.60",
     );
-    expect(rows[0]).toHaveTextContent("Gullwing Grocer · $9.80 · 3 lines");
+    expect(rows[0]).toHaveTextContent("Gullwing Grocer · Sep 12, 2026 · $9.80 · 3 lines");
     expect(within(rows[1]).queryByTestId("trust-badge")).not.toBeInTheDocument();
     expect(rows[1]).toHaveTextContent("waiting to be read");
     expect(rows[2]).toHaveTextContent("uploaded before");
@@ -185,7 +186,20 @@ describe("upload history on Receipts", () => {
     expect(row).toHaveTextContent(/Larkspur Market · scanned Sep 19/);
   });
 
-  it("dates a receipt by its last upload, not its first", async () => {
+  it("says when a read receipt was uploaded only when its heading doesn't (issue 715)", async () => {
+    const read = { ...batchOf([job]).receipts[0], store: "Gullwing Grocer" };
+    const sent = (id: string, created_at: string) => ({
+      ...batchOf([job], { receipts: [read] }),
+      id,
+      created_at,
+    });
+    mountReceipts([sent("b1", "2026-09-20T18:05:00Z"), sent("b2", "2026-09-12T18:05:00Z")]);
+    const rows = await screen.findAllByTestId("ingest-job");
+    expect(within(rows[0]).queryByRole("time")).not.toBeInTheDocument();
+    expect(within(rows[1]).getByRole("time")).toHaveTextContent(/^uploaded Sep 20, 2026/);
+  });
+
+  it("dates a receipt not yet read by its last upload, not its first", async () => {
     mountReceipts([batchOf([job])]);
     const row = await screen.findByTestId("ingest-job");
     expect(within(row).getByRole("time")).toHaveAttribute("dateTime", "2026-09-20T18:05:30Z");

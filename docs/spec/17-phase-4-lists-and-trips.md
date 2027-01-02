@@ -217,8 +217,9 @@ and nothing is reported as skipped.
 the current kitchen above the user line, a neutral chip with a menu of the
 kitchens, shown only with more than one; on phones it tops the More sheet. The
 palette's Actions group gains "Switch to {kitchen}" for each other kitchen
-(`lib/paletteActions.ts`, feature `plan`). Every kitchen-scoped panel carries
-the kitchen's name as a neutral tag; nothing household-wide carries one.
+(`lib/paletteActions.ts`, feature `plan`). Every kitchen-scoped panel names
+its kitchen, in its title or as a neutral tag (#719); nothing household-wide
+carries one.
 
 **Where the list appears.** The phone tab bar's second tab becomes "List"
 (`/plan/list`) once `plan` is a feature, and Purchases moves under More with

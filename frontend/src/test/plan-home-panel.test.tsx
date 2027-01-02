@@ -62,7 +62,7 @@ describe("Home's list panel (UI-8.9)", () => {
       "href",
       "/plan/list",
     );
-    expect(within(panel).getByTestId("kitchen-tag")).toHaveTextContent("Harbour flat");
+    expect(within(panel).queryByTestId("kitchen-tag")).not.toBeInTheDocument();
     expect(panel.className).toContain("hidden");
     expect(panel.className).toContain("lg:block");
     // Above Recent purchases.
