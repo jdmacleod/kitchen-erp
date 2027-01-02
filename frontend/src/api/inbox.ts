@@ -8,6 +8,7 @@ export type InboxKind =
   | "receipt"
   | "receipt_held"
   | "receipt_failed"
+  | "new_stores"
   | "identify"
   | "bridge"
   | "vendor_suggestions"
