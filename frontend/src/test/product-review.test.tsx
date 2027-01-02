@@ -517,6 +517,7 @@ describe("product review", () => {
     await user.type(ingredient, "flour");
     await user.click(await screen.findByRole("option", { name: /Create new ingredient/ }));
     expect(await screen.findByText("from the page")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Accept" })).toBeEnabled());
     await user.click(screen.getByRole("button", { name: "Accept" }));
     await waitFor(() => expect(calls.some((c) => c.path.endsWith("/accept"))).toBe(true));
     const created = calls.find((c) => c.method === "POST" && c.path === "/ingredients");
@@ -1122,6 +1123,7 @@ describe("the short name (issue 347)", () => {
     await user.type(ingredient, "oats");
     await user.click(await screen.findByRole("option", { name: /Create new ingredient/ }));
     await screen.findByText("from the standard list");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Accept" })).toBeEnabled());
     await user.click(screen.getByRole("button", { name: "Accept" }));
     await waitFor(() => expect(calls.some((c) => c.path.endsWith("/accept"))).toBe(true));
     const sent = calls.find((c) => c.path.endsWith("/accept"))?.body as {

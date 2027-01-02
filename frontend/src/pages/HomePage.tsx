@@ -1,3 +1,4 @@
+import { Link } from "react-router";
 import { errorMessage } from "../api/client";
 import { useLocations } from "../api/geo";
 import { useInbox } from "../api/inbox";
@@ -9,7 +10,7 @@ import { InboxList, ReadingLine } from "../components/landing/InboxList";
 import { OffersCard } from "../components/landing/OffersCard";
 import { RecentPurchases } from "../components/landing/RecentPurchases";
 import { ShoppingListPanel } from "../components/landing/ShoppingListPanel";
-import { Alert, Button, PageHeader, sectionHeading } from "../components/ui";
+import { Alert, Button, PageHeader, focusRing, sectionHeading } from "../components/ui";
 import { usePlanBuilt } from "../lib/kitchen";
 import { usePageTitle } from "../lib/usePageTitle";
 
@@ -106,9 +107,17 @@ export function HomePage() {
 
       <div className="grid gap-8 lg:grid-cols-[1.65fr_1fr]">
         <section aria-labelledby="needs-you">
-          <h2 id="needs-you" className={`${sectionHeading} mb-3`}>
-            Needs you
-          </h2>
+          <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-3">
+            <h2 id="needs-you" className={sectionHeading}>
+              Needs you
+            </h2>
+            <Link
+              to="/review"
+              className={`inline-flex min-h-11 items-center rounded-sm text-sm underline lg:min-h-0 ${focusRing}`}
+            >
+              This week&rsquo;s questions
+            </Link>
+          </div>
           <ReadingLine />
           <InboxList />
         </section>

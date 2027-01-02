@@ -38,6 +38,7 @@ from app.models.flyers import (
 from app.models.identity import ApiToken, AppUser, IdempotencyKey, Session
 from app.models.line_words import LineWord
 from app.models.lookups import ListingPriceChange, LookupAnswer, LookupRequest
+from app.models.maker_pages import MakerPage, MakerSite
 from app.models.photos import ProductImage, ProductJob, ProductStageResult
 from app.models.plan import (
     ShoppingList,
@@ -77,6 +78,7 @@ from app.models.recipes import (
 )
 from app.models.store_proposals import StoreProposal
 from app.models.units import UnitRow
+from app.models.weekly import WeeklyQuestion
 
 # Geography models (Phase 1D) register with Base on import.
 from app.models import geo as _geo  # noqa: F401  isort: skip
@@ -125,6 +127,8 @@ __all__ = [
     "ListingPriceChange",
     "LookupAnswer",
     "LookupRequest",
+    "MakerPage",
+    "MakerSite",
     "NamingSuggestion",
     "PriceNorm",
     "PriceObservation",
@@ -164,4 +168,5 @@ __all__ = [
     "UploadBatchReceipt",
     "UserSetting",
     "VendorListing",
+    "WeeklyQuestion",
 ]

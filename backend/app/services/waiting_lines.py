@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Collection
 from typing import Any
 
 from sqlalchemy import ColumnElement, and_, or_, select
@@ -28,6 +29,8 @@ async def match_waiting(
     user: AppUser,
     product_id: uuid.UUID,
     held: list[dict[str, Any]] | None = None,
+    *,
+    skip: Collection[uuid.UUID] = (),
 ) -> int:
     """Run the code rung again over queued lines that print one of the product's codes.
 
@@ -37,7 +40,8 @@ async def match_waiting(
     a new receipt gets, and prices the ones it resolves. Aliases, similar names
     and the model are left to the queue, so saving a product never waits on them.
     A weighed code whose line reads differently is left waiting with the match as
-    a suggestion, and listed in ``held``. Returns how many resolved.
+    a suggestion, and listed in ``held``. Lines in ``skip`` are left alone: a person
+    just said they aren't this product. Returns how many resolved.
     """
     codes = (
         await db.execute(
@@ -60,6 +64,7 @@ async def match_waiting(
                 PurchaseLine.line_kind == "item",
                 PurchaseLine.resolution == "unmatched",
                 PurchaseLine.removed_at.is_(None),
+                PurchaseLine.id.not_in(skip),
                 or_(
                     *(PurchaseLine.raw_text.contains(c, autoescape=True) for c in cores),
                     *(PurchaseLine.printed_text.contains(c, autoescape=True) for c in cores),

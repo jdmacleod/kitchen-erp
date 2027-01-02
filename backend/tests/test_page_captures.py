@@ -258,6 +258,7 @@ async def test_pasting_an_address_prefills_without_any_request(admin_client, sto
         "title": "Rolled oats 500g",
         "item_number": "77123",
         "known": None,
+        "maker": None,
     }
     pasted = await admin_client.post(
         "/api/v1/product-captures", json={"channel": "paste_url", "page_url": PAGE}

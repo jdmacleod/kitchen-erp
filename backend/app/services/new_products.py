@@ -14,6 +14,9 @@ one on it: their own name, a department header ("WET VEGETABLES - …") or a wor
 
 - a brand that is one of those is not kept, whoever gave it; a brand from a page or
   a helper is not kept either, only one the person typed;
+- but a **packed** product ("5 lb bag", not priced per weight) keeps a page's brand,
+  and a store's own name when the brand table lists it as a house brand (issue 694);
+- and a person told that a brand will be dropped may keep it all the same;
 - with no brand and no barcode the kind is ``random_weight`` when it is priced per
   weight, else ``loose``;
 - a cultivar in the name ("Honeycrisp apples") is its ``variety`` (03, 1H amendment
@@ -37,7 +40,7 @@ import uuid
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
-from typing import Any
+from typing import Any, Literal
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -82,12 +85,39 @@ def not_a_brand(brand: str, stores: set[str]) -> bool:
     return is_never_brand(brand) or bool(_DEPARTMENT.match(brand)) or name_key(brand) in stores
 
 
-async def produce_brand(db: AsyncSession, brand: str | None) -> str | None:
-    """A produce product's brand: the one given, unless it is not a brand."""
-    brand = (brand or "").strip() or None
-    if brand is None or not_a_brand(brand, await store_names(db)):
+# Why a produce brand is not kept: it describes the food or a department, it is a store's
+# name, or a page put it on something sold loose.
+Dropped = Literal["not_a_brand", "store_name", "loose"]
+
+
+def is_packed(qty: Decimal | None, unit: str | None, *, per_weight: bool) -> bool:
+    """Whether the pack is a fixed size: a weight, a volume or more than one piece, not
+    priced per weight. One piece or a bunch is how loose produce is sold."""
+    found = _UNITS.get(unit or "")
+    if per_weight or found is None or qty is None or qty <= 0 or unit == BUNCH:
+        return False
+    return found.dimension in ("mass", "volume") or qty * found.to_base_factor > 1
+
+
+def why_dropped(
+    brand: str, stores: set[str], *, house: bool, packed: bool, typed: bool
+) -> Dropped | None:
+    """Why this brand is not kept on produce, or None when it is."""
+    if name_key(brand) in stores and not is_never_brand(brand):
+        return None if house and packed else "store_name"
+    if not_a_brand(brand, stores):
+        return "not_a_brand"
+    return None if typed or packed else "loose"
+
+
+async def dropped_brand(
+    db: AsyncSession, ingredient: Ingredient, brand: str, *, packed: bool, typed: bool
+) -> Dropped | None:
+    """``why_dropped`` for a product of this ingredient: only produce loses a brand."""
+    if not is_produce(ingredient):
         return None
-    return brand
+    house = packed and await brands.is_house_brand(db, brand)
+    return why_dropped(brand, await store_names(db), house=house, packed=packed, typed=typed)
 
 
 async def kind_for(
@@ -122,8 +152,11 @@ async def start(
     exclusive_vendor_id: uuid.UUID | None = None,
     per_weight: bool = False,
     pack: tuple[Decimal | None, str | None] = (None, None),
+    typed: bool = True,
+    keep_brand: bool = False,
 ) -> Start:
-    """A new product's name, brand, kind and pack; the produce defaults when it is produce."""
+    """A new product's name, brand, kind and pack; the produce defaults when it is produce.
+    ``typed``: a person gave the brand. ``keep_brand``: they keep one that would be dropped."""
     produce = is_produce(ingredient)
     category = categories.key(ingredient.category)
     pack_qty, pack_unit = pack
@@ -131,7 +164,11 @@ async def start(
     attributes = product_facts.facts_for(category, name, ingredient.name, brand)
     if produce:
         name = produce_name(name)
-        brand = await produce_brand(db, brand)
+        brand = (brand or "").strip() or None
+        packed = is_packed(*pack, per_weight=per_weight)
+        if brand and not keep_brand:
+            dropped = await dropped_brand(db, ingredient, brand, packed=packed, typed=typed)
+            brand = None if dropped else brand
         if pack_qty is None and not per_weight and says_bunch(name):
             pack_qty, pack_unit = Decimal(1), BUNCH
     if pack_unit == BUNCH:
@@ -179,6 +216,40 @@ def priced_per_weight(price: Mapping[str, Any] | None) -> bool:
     return unit is not None and unit.dimension == "mass"
 
 
+def sold_by_weight(fields: dict[str, Any], price: Mapping[str, Any] | None) -> bool:
+    """Whether a proposal's product is priced per weight, by its posted price, or else by
+    what the page says: a price with no store to record it at, or an average weight."""
+    if price is not None:
+        return priced_per_weight(price)
+    said = merging.price_basis(merging.value(fields, "price"))
+    return priced_per_weight(said) or bool(merging.value(fields, "average_weight"))
+
+
+async def check_brand(
+    db: AsyncSession,
+    ingredient: Ingredient,
+    fields: dict[str, Any],
+    price: Mapping[str, Any] | None,
+) -> tuple[Dropped | None, str]:
+    """What accepting would do with the brand, for review to say first: why it would be
+    dropped, if it would, and the kind the product then starts with."""
+    per_weight = sold_by_weight(fields, price)
+    brand = str(merging.value(fields, "brand") or "").strip()
+    dropped = None
+    if brand:
+        packed = is_packed(*pack_of(fields), per_weight=per_weight)
+        dropped = await dropped_brand(db, ingredient, brand, packed=packed, typed=by_person(fields))
+    kind = await kind_for(
+        db,
+        None if dropped else brand,
+        merging.value(fields, "gtin"),
+        produce=is_produce(ingredient),
+        per_weight=per_weight,
+        by_weight=categories.key(ingredient.category) in ("meat", "seafood"),
+    )
+    return dropped, kind
+
+
 async def from_fields(
     db: AsyncSession,
     ingredient: Ingredient,
@@ -186,16 +257,15 @@ async def from_fields(
     *,
     kind: str | None,
     price: Mapping[str, Any] | None,
+    keep_brand: bool = False,
 ) -> tuple[Start, dict[str, Any]]:
     """A proposal accepted as a new product: how it starts, and the fields to apply.
 
-    For produce, only a brand the person typed is kept (a page's or a helper's is the
-    store's word, not a maker's), and the name loses its retail filler.
+    For loose produce, only a brand the person typed is kept (a page's or a helper's is
+    the store's word, not a maker's), and the name loses its retail filler.
     """
     brand_state = fields.get("brand")
     brand = brand_state["value"] if brand_state else None
-    if is_produce(ingredient) and brand_state and brand_state["source"] != "person":
-        brand = None
     begin = await start(
         db,
         ingredient,
@@ -203,8 +273,10 @@ async def from_fields(
         brand=str(brand).strip() if brand else None,
         kind=kind,
         barcode=fields["gtin"]["value"] if fields.get("gtin") else None,
-        per_weight=priced_per_weight(price),
-        pack=_pack_of(fields),
+        per_weight=sold_by_weight(fields, price),
+        pack=pack_of(fields),
+        typed=by_person(fields),
+        keep_brand=keep_brand,
     )
     settled = {**fields, "title": {**fields["title"], "value": begin.name}}
     if begin.brand is None:
@@ -220,7 +292,11 @@ async def from_fields(
     return begin, settled
 
 
-def _pack_of(fields: dict[str, Any]) -> tuple[Decimal | None, str | None]:
+def by_person(fields: dict[str, Any]) -> bool:
+    return (fields.get("brand") or {}).get("source") == "person"
+
+
+def pack_of(fields: dict[str, Any]) -> tuple[Decimal | None, str | None]:
     """A proposal's pack as (qty, unit), or (None, None) when it has none."""
     pack = merging.value(fields, "pack")
     try:
