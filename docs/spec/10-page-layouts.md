@@ -232,16 +232,16 @@ card says the figures haven't been fetched yet; when the CPI is off there is no 
 
 ## Cook: recipes (Cook: recipes · Recipe page · Resolve recipe names)
 
-Written at the Phase 3 review (2026-10-09) for `07`, 3E. Recipes are files in a mounted repository that the application never edits, so no Cook page has a create drawer; the one primary action is "Rescan recipes", which runs the scan inline and answers when it is done. Costing is household-wide, so nothing here chooses a kitchen; Phase 4 adds that filter with the switcher.
+Written at the Phase 3 review (2026-10-09) for `07`, 3E. Recipes are files in a mounted repository that the application never edits, so no Cook page has a create drawer. "Rescan recipes" runs the scan inline and answers when it is done; it is secondary everywhere, because the scan also runs on a timer (amended 2027-01-02, #714). Costing is household-wide, so nothing here chooses a kitchen; Phase 4 adds that filter with the switcher.
 
 **Recipes list** (`/cook/recipes`).
 
-- **Header:** "Recipes", with the description "What each dish costs from the price book, and how much of that figure is known." Primary "Rescan recipes": while it runs the button reads "Rescanning…", and the Notice afterwards reads "Rescanned: 2 recipes changed." or "Rescanned. Nothing changed."
+- **Header:** "Recipes", with the description "What each dish costs from the price book, and how much of that figure is known." Secondary "Rescan recipes", and no primary action: while it runs the button reads "Rescanning…", and the Notice afterwards reads "Rescanned: 2 recipes changed." or "Rescanned. Nothing changed."
 - **Names waiting:** while recipe names are unresolved, a line above the list reads "14 recipe names to resolve · Resolve", linking to the resolve page, as the Ingredients list does for skipped rows (DV14).
 - **Controls:** a search field matching title and path; a status segmented control, All, Can't read, Missing, with counts; and a completeness control, All, Complete, Incomplete. Both are kept in the URL (`?status=`, `?completeness=`), and `/cook/costing` redirects to `?completeness=incomplete`.
-- **Posted prices** (#612): when recipes in the list use a posted price, a line above the controls reads "9 recipes here use a posted price · Prices worth recording". It counts the recipes shown, so a filter changes it.
+- **Posted prices** (#612): when recipes in the list use a posted price, a line above the controls reads "9 recipes here use a posted price · Prices worth recording". It counts the recipes listed, loaded or not, so a filter changes it.
 - **Folder and tags** (#469): under the controls, a trail of the folder being shown ("All folders / mains / pasta") followed by a chip for each folder one level below; and a chip for each tag the recipes use, most used first, the first twelve and then "All {n} tags". Each chip carries its number of recipes. Choosing several tags lists the recipes carrying all of them. A chosen tag is dark neutral, never blue, and always shown. Both are kept in the URL (`?folder=`, repeated `?tag=`), and a row is left out when the recipes have no folders or no tags. When they can't be loaded a line says so with Try again, and the list still works.
-- **Table:** Recipe (the title in weight 600 over its path in a neutral caption, with its badges), Servings, Cost (consumed cost, "$12.40" or "$12.40–13.10" for a range, with per serving beneath; both read "at least $12.40" while any counted line has no cost), Basket (likewise), Known ("8 of 10 lines priced", negligible lines left out; squash words when fewer than all), and Indexed (relative time). Rows are ordered by title.
+- **Table:** Recipe (the title in weight 600 with its badges, and its path in a neutral caption only when another recipe listed has the same title), Servings, Cost (consumed cost, "$12.40" or "$12.40–13.10" for a range, with per serving beneath; both read "at least $12.40" while any counted line has no cost), Basket (likewise), and Known ("8 of 10 lines priced", negligible lines left out; squash words when fewer than all). Rows are ordered by title, the first 50 shown, then "Load more" with "Showing 50 of 303"; how many are shown is kept in the URL (`?shown=`), so Back returns to the same place, and a new search or filter starts again. The path and the index time are on the recipe's page (amended 2027-01-02, #711).
   - Badges always carry words: "Uncommitted" (neutral) for a dirty file, "Can't read" (tomato) for a parse error, "Missing" (squash) for a file no longer there.
   - A provisional snapshot's figures carry the caption "provisional". A recipe with no snapshot yet reads "Not costed yet".
 - **States (G11):**
@@ -254,7 +254,7 @@ Written at the Phase 3 review (2026-10-09) for `07`, 3E. Recipes are files in a 
 **Recipe page** (`/cook/recipes/:id`).
 
 - **Breadcrumb:** Cook / Recipes.
-- **Header:** the title, with its badges; a meta line of the path in monospace, servings as written, and when it was indexed. Primary "Rescan recipes". A missing recipe adds a tomato-text secondary "Remove recipe".
+- **Header:** the title, with its badges; a meta line of the path in monospace, servings as written, and when it was indexed. Primary "Add to list" (17), secondary "Rescan recipes". A missing recipe adds a tomato-text secondary "Remove recipe".
 - **Layout:** two columns at 1024px and wider, the rendered recipe on the left and the cost table on the right, roughly 1 : 1.4; the cost table takes the wider column because it is the thing you came for.
 - **Rendered recipe:** the front matter as a meta block (tags, source, and any other key as "key: value"; the title and servings are in the header and not repeated, and a web address in a value is a link named by its site), sections as h2, and the steps numbered, with ingredient references in weight 600 and their quantity, cookware and timers in neutral, and an ingredient's note in parentheses after it. An ingredient with an alias shows the alias. A line that `kerp recipes lint` has a hint for gets it in small neutral text under its step: "@onion repeats the ingredient from line 2 without an amount. In the file, write @&onion{}." (#434). A `>` note sits between the steps as a neutral aside with a left rule, unnumbered, and the steps keep counting across it. A quantity stored from a fraction is shown as one ("1/3 cup", not "0.333… cup"); a decimal the cook wrote stays a decimal (amended 2026-11-04). It is never editable; the words say where to edit: "Edit this recipe in its file; it updates here on the next scan."
 - **Cost table:**
@@ -293,8 +293,8 @@ Written at the Phase 3 review (2026-10-09) for `07`, 3E. Recipes are files in a 
 
 **Phone, below 1024px.**
 
-- The list's rows stack: title and badges, the path caption, then cost and known on one line; the controls scroll sideways as chips.
-- The recipe page is one column: the totals strip and basis control first, then the cost table, then the rendered recipe, with "Jump to recipe" in the header.
+- The list's rows stack: title and badges, then servings, cost and known. The status, completeness, folder and tag controls fold behind one "Filters" button under the search, "Filters (2 on)" when some are (#711).
+- The recipe page is one column with the recipe first: one line above it gives the cost ("at least $2.54 per serving · 10 of 17 lines priced") with "See the cost", which leads to the totals, basis control and cost table after the steps (amended 2027-01-02, #710).
 - At 390px each cost-table line is a block: the text as written, the ingredient or its picker, quantity and price on one line, and the cost right-aligned. The table never scrolls sideways (`07` criterion 32). Pickers and "Pin product…" are 44px.
 - Resolve rows stack the name line, the recipes line, then proposals and "Not an ingredient" as a row of 44px buttons; the count strip stays pinned under the header (DV11).
 

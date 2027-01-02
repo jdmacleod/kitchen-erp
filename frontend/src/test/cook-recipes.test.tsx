@@ -1,7 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
-import { formatRelative } from "../lib/format";
 import {
   adminUser,
   errorResponse,
@@ -101,7 +100,7 @@ describe("the Cook section (UI-7.1)", () => {
 });
 
 describe("the recipes list (UI-7.3, UI-7.4)", () => {
-  it("shows each recipe's title, path, servings, cost range, basket, known lines and indexed time, ordered as the server sends them", async () => {
+  it("shows each recipe's title, servings, cost range, basket and known lines, ordered as the server sends them", async () => {
     mount();
     await screen.findByRole("heading", { name: "Recipes" });
     expect(
@@ -116,7 +115,8 @@ describe("the recipes list (UI-7.3, UI-7.4)", () => {
       "href",
       "/cook/recipes/r-barley",
     );
-    expect(stew).toHaveTextContent("soups/barley_moon_stew.cook");
+    // The path and index time are on the recipe's own page (issue 711).
+    expect(stew).not.toHaveTextContent(".cook");
     expect(stew).toHaveTextContent("4");
     // A range reads "low–high" with the currency once; per serving beneath.
     expect(stew).toHaveTextContent("$12.40–13.10");
@@ -124,11 +124,60 @@ describe("the recipes list (UI-7.3, UI-7.4)", () => {
     expect(stew).toHaveTextContent("$31.96");
     expect(stew).toHaveTextContent("8 of 10 lines priced");
     expect(within(stew).getByText("8 of 10 lines priced")).toHaveClass("text-amber-900");
-    // Relative while recent, a date after a month: whichever today gives.
-    expect(
-      within(stew).getByText(formatRelative(recipeList[0].last_indexed_at)),
-    ).toBeInTheDocument();
     expect(within(stew).queryByText(/provisional/)).not.toBeInTheDocument();
+  });
+
+  const many = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({
+      ...recipeList[0],
+      id: `r-${i}`,
+      title: `Invented dish ${i}`,
+      path: `mains/dish_${i}.cook`,
+    }));
+  const withRecipes = (items: typeof recipeList) => ({
+    "GET /recipes": () => jsonResponse(200, { items }),
+  });
+
+  it("shows 50 rows, then 50 more, kept in the address until another filter (issue 711)", async () => {
+    mount(withRecipes(many(120)));
+    const user = userEvent.setup();
+    expect(await rows()).toHaveLength(50);
+    expect(screen.getByText("Showing 50 of 120")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Load more" }));
+    expect(await rows()).toHaveLength(100);
+    await user.click(screen.getByRole("button", { name: "Load more" }));
+    expect(await rows()).toHaveLength(120);
+    expect(screen.queryByRole("button", { name: "Load more" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Incomplete" }));
+    await waitFor(async () => expect(await rows()).toHaveLength(50));
+  });
+
+  it("opens with as many rows as the address asks for, and never fewer than a page", async () => {
+    mount(withRecipes(many(120)), "/cook/recipes?shown=100");
+    expect(await rows()).toHaveLength(100);
+  });
+
+  it("reads a nonsense count in the address as one page", async () => {
+    mount(withRecipes(many(120)), "/cook/recipes?shown=-3");
+    expect(await rows()).toHaveLength(50);
+  });
+
+  it("shows the path only for recipes that share a title", async () => {
+    const [a, b, c] = many(3);
+    mount(withRecipes([a, { ...b, title: a.title }, c]));
+    const all = await rows();
+    expect(all[0]).toHaveTextContent("mains/dish_0.cook");
+    expect(all[1]).toHaveTextContent("mains/dish_1.cook");
+    expect(all[2]).not.toHaveTextContent(".cook");
+  });
+
+  it("folds the filters behind a button that says how many are on", async () => {
+    mount({}, "/cook/recipes?completeness=incomplete&tag=soup&q=moon");
+    await rows();
+    const button = screen.getByRole("button", { name: "Filters (2 on)" });
+    expect(button).toHaveAttribute("aria-expanded", "false");
+    await userEvent.setup().click(button);
+    expect(button).toHaveAttribute("aria-expanded", "true");
   });
 
   it("carries every badge in words and marks a provisional snapshot", async () => {
@@ -234,7 +283,7 @@ describe("the list's states (UI-7.5, UI-7.6)", () => {
     ).toBeInTheDocument();
   });
 
-  it("rescans from the primary action, reads Rescanning… meanwhile, and ends with the Notice", async () => {
+  it("rescans, reads Rescanning… meanwhile, and ends with the Notice", async () => {
     let release: (() => void) | null = null;
     const calls = mount({
       "POST /recipes/rescan": () =>

@@ -5,7 +5,8 @@ import { useNotice } from "../Notice";
 import { Button } from "../ui";
 
 /**
- * The Cook pages' one primary action (UI-7.6): runs the scan inline, reads
+ * Rescan, a secondary action on the Cook pages, since the scan also runs on a
+ * timer (UI-7.6, issue 714): runs the scan inline, reads
  * "Rescanning…" while it runs, and ends with the Notice saying what changed.
  */
 export function useRescanWithNotice() {
@@ -25,7 +26,13 @@ export function useRescanWithNotice() {
 export function RescanButton({ className = "" }: { className?: string }) {
   const { run, pending } = useRescanWithNotice();
   return (
-    <Button className={className} onClick={run} disabled={pending} aria-busy={pending || undefined}>
+    <Button
+      variant="secondary"
+      className={className}
+      onClick={run}
+      disabled={pending}
+      aria-busy={pending || undefined}
+    >
       {pending ? "Rescanning…" : "Rescan recipes"}
     </Button>
   );

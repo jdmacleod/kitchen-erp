@@ -52,6 +52,14 @@ export function isFiltered(f: RecipeFilterValues): boolean {
   );
 }
 
+/** How many filters besides the search are on, for the Filters button on a phone. */
+export function filtersOn(f: RecipeFilterValues): number {
+  return (
+    f.tags.length +
+    [f.folder !== "", f.status !== "all", f.completeness !== "all"].filter(Boolean).length
+  );
+}
+
 /** "No recipes match ‘soup’ tagged quick and vegetarian in mains that can't be read" (10, States). */
 export function filteredEmptyTitle(f: RecipeFilterValues): string {
   const parts = [

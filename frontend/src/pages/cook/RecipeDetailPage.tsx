@@ -16,6 +16,7 @@ import {
   useRelinkRecipe,
   type Recipe,
 } from "../../api/recipes";
+import { CostSummaryLine } from "../../components/cook/CostSummaryLine";
 import { CostTable, CostTotals } from "../../components/cook/CostTable";
 import { hasPosted } from "../../components/cook/posted";
 import { RecipeBadges } from "../../components/cook/RecipeBadges";
@@ -34,7 +35,6 @@ import {
   EmptyState,
   focusRing,
   PageHeader,
-  secondaryLinkClass,
   sectionHeading,
 } from "../../components/ui";
 import { formatRelative } from "../../lib/format";
@@ -108,7 +108,8 @@ function Breadcrumb() {
 /**
  * The recipe page (10, Recipe page; UI-7.7–7.9, 7.13, 7.15): the rendered file
  * beside the cost table at 1024px and wider, with the cost table in the wider
- * column; one column below, totals and basis first, with "Jump to recipe".
+ * column. Below that it is one column, the recipe first with the cost in one line
+ * above it, leading to the cost section after the steps (issue 710).
  */
 function RecipeDetail({ recipe }: { recipe: Recipe }) {
   const [params, setParams] = useSearchParams();
@@ -195,16 +196,9 @@ function RecipeDetail({ recipe }: { recipe: Recipe }) {
         }
       >
         <div className="flex flex-wrap gap-2">
-          <a href="#recipe" className={`${secondaryLinkClass} lg:hidden`}>
-            Jump to recipe
-          </a>
           {recipe.status === "missing" ? <RemoveRecipe recipe={recipe} /> : null}
           {plan && recipe.status !== "missing" ? (
-            <Button
-              variant="secondary"
-              onClick={() => setAddingToList((v) => !v)}
-              aria-expanded={addingToList}
-            >
+            <Button onClick={() => setAddingToList((v) => !v)} aria-expanded={addingToList}>
               Add to list
             </Button>
           ) : null}
@@ -227,12 +221,16 @@ function RecipeDetail({ recipe }: { recipe: Recipe }) {
       ) : null}
 
       <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[1fr_1.4fr] lg:items-start">
-        <div className="order-2 min-w-0 lg:order-1">
+        <div className="flex min-w-0 flex-col gap-6">
+          <CostSummaryLine cost={cost.data} error={cost.error} costing={cost.isPending} />
           <RenderedRecipe recipe={recipe} id="recipe" />
         </div>
-        <div className="order-1 flex min-w-0 flex-col gap-4 lg:order-2">
+        <div className="flex min-w-0 flex-col gap-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className={`${sectionHeading} flex flex-wrap items-center gap-2`}>
+            <h2
+              id="cost"
+              className={`${sectionHeading} flex scroll-mt-20 flex-wrap items-center gap-2 lg:scroll-mt-4`}
+            >
               <span>Cost</span>
               {scoped ? <KitchenTag name={scoped.name} /> : null}
             </h2>
