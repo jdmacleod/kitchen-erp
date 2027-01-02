@@ -34,9 +34,14 @@ enum ConnectionVault {
   }
 
   static func save(_ connection: Connection, as entry: Entry) throws {
-    try clear(entry)
+    let data = try JSONEncoder().encode(connection)
+    // Replaced in one step: cleared first, a failure would leave the phone without a token.
+    let update = SecItemUpdate(
+      item(entry) as CFDictionary, [kSecValueData: data] as CFDictionary)
+    if update == errSecSuccess { return }
+    guard update == errSecItemNotFound else { throw Failure(status: update) }
     var new = item(entry)
-    new[kSecValueData] = try JSONEncoder().encode(connection)
+    new[kSecValueData] = data
     new[kSecAttrAccessible] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
     let status = SecItemAdd(new as CFDictionary, nil)
     guard status == errSecSuccess else { throw Failure(status: status) }

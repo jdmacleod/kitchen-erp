@@ -36,7 +36,7 @@ The planner returns three plans, fastest, cheapest, and balanced, with the margi
 
 ## Phase 5 — Tiered inventory
 
-A light first slice, 5A, is proposed in `21-phase-6-kitchen-companion.md` and not yet approved: the server guesses what is probably at home from purchases, and a person corrects it, with no quantities. The tiers below stay the plan for what deserves a count.
+A light first slice, 5A, is proposed in `21-phase-6-kitchen-companion.md` and not yet approved: the server guesses what is probably at home from purchases, and a person corrects it, with no quantities. `22-less-upkeep-and-dinner.md` proposes 5B, which uses that guess on the web to choose dinners. The tiers below stay the plan for what deserves a count.
 
 Stock locations such as pantry, refrigerator, and freezer belong to a kitchen. Each stock item declares how it is tracked. Perpetual tracking keeps a quantity and is meant for expensive items and staples. Par tracking keeps only a state of have, low, or out and suits most things. Untracked items are treated as consumed on purchase, which suits perishables in a kitchen with fast turnover. Committed purchases can increment perpetual items and reset par items; cooking a recipe can decrement perpetual items. Lots with expiry dates and first-in-first-out costing are a possible later addition for perpetual items only. Low and out states feed shopping lists.
 

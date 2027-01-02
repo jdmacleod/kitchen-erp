@@ -41,6 +41,42 @@ public struct Server: Sendable {
     self.exchange = exchange
   }
 
+  /// Looks for the household's server everywhere it may be, and gives the connection with
+  /// the address that proved itself first. Each address gets a head start on the next, so
+  /// the usual one is normally the only one asked.
+  public static func find(
+    _ connection: Connection, headStart: Duration = .seconds(2),
+    exchange: @escaping Exchange = Self.overTheNetwork
+  ) async throws(ServerTrouble) -> Connection {
+    let found = await withTaskGroup(of: Result<Connection, ServerTrouble>.self) { group in
+      for (place, address) in connection.addresses.enumerated() {
+        group.addTask {
+          do throws(ServerTrouble) {
+            if place > 0 { try? await Task.sleep(for: headStart * place) }
+            guard !Task.isCancelled else { throw .unreachable }
+            let candidate = connection.at(address)
+            try await Server(candidate, exchange: exchange).prove()
+            return .success(candidate)
+          } catch { return .failure(error) }
+        }
+      }
+      var trouble = ServerTrouble.unreachable
+      for await result in group {
+        switch result {
+        case .success:
+          group.cancelAll()
+          return result
+        // The server itself having a problem says more than another device at an old address.
+        case .failure(.unwell): trouble = .unwell
+        case .failure(.unknownPhone): if trouble != .unwell { trouble = .unknownPhone }
+        case .failure(let other): if trouble == .unreachable { trouble = other }
+        }
+      }
+      return .failure(trouble)
+    }
+    return try found.get()
+  }
+
   /// Makes sure this is the server that made the token, before the token is sent.
   public func prove() async throws(ServerTrouble) {
     struct Hello: Encodable {
