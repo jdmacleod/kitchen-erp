@@ -186,6 +186,7 @@ export const PRICE_FLAGS = [
   "payment_row",
   "continuation_row",
   "rate_note",
+  "savings_summary",
   "saving_already_netted",
   "saving_amount_from_row",
   "saving_in_price_by_total",
@@ -238,6 +239,7 @@ const FLAG_LABELS: Record<string, string> = {
   continuation_row: "part of the item above",
   // A rate note ("2 @ 0.45") read as a discount; a saving the price already had.
   rate_note: "a rate note, not a saving",
+  savings_summary: "the savings total, already counted",
   saving_already_netted: "saving already in the price",
   // 2S: a saving the item's two printed prices prove, or the totals.
   saving_in_price: "saving already in the price",

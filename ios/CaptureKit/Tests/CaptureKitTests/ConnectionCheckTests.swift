@@ -58,6 +58,25 @@ import Testing
     #expect(none.fault == .absent(.notAllowed))
   }
 
+  /// An old address that swallows everything would otherwise cost its whole time limit.
+  @Test func anAddressThatSaysNothingDoesNotHoldItUp() async throws {
+    let connection = try Connection(
+      code: code("http://kitchen.local:8080", others: ["http://192.168.1.20:8080"]))
+    let start = ContinuousClock.now
+    let check = await ConnectionCheck.run(connection) { address in
+      guard address.host() == "192.168.1.20" else { return nil }
+      try? await Task.sleep(for: .seconds(60))
+      return .noAnswer
+    } exchange: { [server] in
+      try await server.answer($0, $1)
+    }
+    #expect(check.isGood)
+    #expect(ContinuousClock.now - start < .seconds(20))
+    #expect(
+      check.report(build: "", at: .now)
+        .contains("address 2 (http, home number, port 8080): not waited for"))
+  }
+
   @Test func anotherDeviceIsNotAServer() async throws {
     await server.live(at: nil, stranger: "kitchen.local")
     let check = try await check()

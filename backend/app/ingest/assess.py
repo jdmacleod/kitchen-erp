@@ -70,7 +70,10 @@ LINE_READING_FLAGS = frozenset(
 #    then adds up, and listed as not read when it does not (repeated_row_restored);
 #    a saving this store always printed for information counts for nothing on a
 #    receipt that does not add up (saving_in_price_by_habit).
-LINE_RULES_VERSION = 10
+# 11: a savings total read as one more saving counts for nothing (savings_summary);
+#    a coupon printed negative is still taken off where the other savings are
+#    already in the price.
+LINE_RULES_VERSION = 11
 
 
 @dataclass

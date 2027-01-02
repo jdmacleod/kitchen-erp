@@ -16,6 +16,7 @@ const ZERO_ROW_FLAGS = [
   "continuation_row",
   "points_not_money",
   "rate_note",
+  "savings_summary",
   "deposit_rate_row",
   "deposit_total",
   "department_heading",
