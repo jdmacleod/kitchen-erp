@@ -271,6 +271,7 @@ function Preview({
         vendor_id: preview?.vendor ? preview.vendor.id : vendorId || undefined,
         without_store: !preview?.vendor && !vendorId && withoutStore,
         for_lines: linesFor(target, withLines),
+        not_for_lines: linesFor(target, !withLines),
       };
       const response = await fetch("/api/v1/product-captures", {
         method: "POST",

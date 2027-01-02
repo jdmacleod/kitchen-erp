@@ -76,6 +76,7 @@ class PageCapture:
     without_store: bool = False
     # (vendor_id, raw_text_norm): the To identify group it was clipped for (04, 2D).
     for_lines: tuple[uuid.UUID, str] | None = None
+    not_for_lines: tuple[uuid.UUID, str] | None = None
 
 
 def check_sizes(data: PageCapture) -> list[tuple[str, bytes]]:
@@ -184,6 +185,18 @@ async def line_check(db: AsyncSession, data: PageCapture) -> tuple[str | None, b
     return texts[0], await line_words.page_shares_a_word(db, *data.for_lines, texts)
 
 
+def _link_lines(proposal: ProductProposal, data: PageCapture) -> None:
+    """The waiting lines a pending page is for. The same page clipped again for other
+    lines: the latest win. Clipped again without them: they are let go (#684)."""
+    if proposal.status != "pending":
+        return
+    linked = (proposal.for_vendor_id, proposal.for_raw_text_norm)
+    if data.for_lines is not None:
+        proposal.for_vendor_id, proposal.for_raw_text_norm = data.for_lines
+    elif data.not_for_lines is not None and linked == data.not_for_lines:
+        proposal.for_vendor_id = proposal.for_raw_text_norm = None
+
+
 async def capture_page(  # noqa: C901
     db: AsyncSession, user: AppUser, data: PageCapture
 ) -> proposals.CaptureResult:
@@ -265,9 +278,7 @@ async def capture_page(  # noqa: C901
             # stored: the helper may fetch them. With adapters installed the extract
             # job decides, since an adapter may know which images are this product's.
             await lookups.queue_page_images(db, result.proposal, data.image_urls)
-    if data.for_lines is not None and result.proposal.status == "pending":
-        # The same page clipped again for other lines: the latest lines win.
-        result.proposal.for_vendor_id, result.proposal.for_raw_text_norm = data.for_lines
+    _link_lines(result.proposal, data)
     await db.commit()
     await db.refresh(result.proposal)
     return result

@@ -173,3 +173,43 @@ async def test_accepting_can_leave_the_lines_waiting(admin_client, admin, db_ses
     assert "identified_lines" not in r.json()["result"]
     assert r.json()["for_lines"]["waiting"] == 1
     assert ("Juniper Market", "PURPLE YAMS") in await _groups(admin_client)
+
+
+async def test_declined_lines_are_not_matched_by_a_printed_code_either(
+    admin_client, admin, db_session, no_network
+):
+    store, _ = await _setup(admin_client, admin, db_session)
+    await _committed(admin_client, admin, db_session, store, [
+        {"raw_text": "0036000291452 SOUP 1.00", "line_total": "1.00"},
+        {"raw_text": "0036000291452 BROTH 1.00", "line_total": "1.00"},
+    ])  # fmt: skip
+    groups = await _groups(admin_client)
+    norm = next(n for _, n in groups if "SOUP" in n)
+    for_lines = {"vendor_id": store["vendor"]["id"], "raw_text_norm": norm}
+    r = await admin_client.post("/api/v1/product-captures", json=page(for_lines=for_lines))
+    oats = await admin_client.post(
+        "/api/v1/ingredients", json={"name": "Oats", "category": "pantry"}
+    )
+    r = await admin_client.post(
+        f"/api/v1/product-proposals/{r.json()['id']}/accept",
+        json={"action": "new", "ingredient_id": oats.json()["id"], "match_lines": False,
+              "edits": {"gtin": "036000291452"}},
+    )  # fmt: skip
+    assert r.status_code == 200, r.text
+    left = [n for _, n in await _groups(admin_client)]
+    assert norm in left
+    assert not any("BROTH" in n for n in left)  # the other line's code still matches
+
+
+async def test_saving_again_without_the_lines_lets_them_go(
+    admin_client, admin, db_session, no_network
+):
+    store, _ = await _setup(admin_client, admin, db_session)
+    lines = {"vendor_id": store["vendor"]["id"], "raw_text_norm": OATS}
+    other = {**lines, "raw_text_norm": "PURPLE YAMS"}
+    first = await admin_client.post("/api/v1/product-captures", json=page(for_lines=lines))
+    # Declining other lines leaves these; declining these lets them go.
+    for declined, still in ((other, True), (lines, False)):
+        r = await admin_client.post("/api/v1/product-captures", json=page(not_for_lines=declined))
+        assert (r.status_code, r.json()["id"]) == (200, first.json()["id"])
+        assert (r.json()["for_lines"] is not None) is still

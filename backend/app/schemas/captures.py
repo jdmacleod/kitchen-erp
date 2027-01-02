@@ -99,6 +99,9 @@ class PageCaptureIn(ApiModel):
     without_store: bool = False
     # The waiting lines this page was clipped for: accepting it identifies them.
     for_lines: ForLines | None = None
+    # Marked lines the person said this page is not for: a page already waiting for
+    # them, clipped again, lets them go (#684).
+    not_for_lines: ForLines | None = None
 
     @model_validator(mode="before")
     @classmethod

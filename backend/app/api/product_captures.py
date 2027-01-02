@@ -131,6 +131,9 @@ async def capture_page(
             for_lines=(payload.for_lines.vendor_id, payload.for_lines.raw_text_norm)
             if payload.for_lines
             else None,
+            not_for_lines=(payload.not_for_lines.vendor_id, payload.not_for_lines.raw_text_norm)
+            if payload.not_for_lines
+            else None,
         ),
     )
     body = (await proposal_out(db, result.proposal)).model_dump(mode="json")
