@@ -17,8 +17,11 @@ private actor FakeServer {
   private var mishaps: [Mishap] = []
   var isStranger = false
   var isAway = false
+  /// What the store list is answered with.
+  var listStatus = 200
 
   func plan(_ next: Mishap...) { mishaps = next }
+  func setList(status: Int) { listStatus = status }
   func set(stranger: Bool = false, away: Bool = false) { (isStranger, isAway) = (stranger, away) }
 
   func answer(_ request: URLRequest, _ body: Data?) throws -> (Data, HTTPURLResponse) {
@@ -43,7 +46,7 @@ private actor FakeServer {
         for: Data(nonce.utf8), using: SymmetricKey(data: Data(key.utf8)))
       return try reply(200, #"{"proof":"\#(proof.hex)"}"#)
     case "/api/v1/capture/stores":
-      return try reply(200, #"{"items":[]}"#)
+      return try reply(listStatus, #"{"items":[]}"#)
     case "/api/v1/receipts":
       return try receive(request, try #require(body), reply)
     default: return try reply(404, "{}")
@@ -168,6 +171,19 @@ private actor FakeServer {
     #expect(await server.paths.filter { $0 == "receipts" }.count == 1)
     #expect(try await states() == [.waiting, .waiting, .waiting])
     #expect(try await sync().sent == 3)
+  }
+
+  /// Said even when there is nothing to send, which would otherwise be the first sign of it.
+  @Test func aRevokedTokenShowsWithNothingWaiting() async throws {
+    await server.setList(status: 401)
+    #expect(try await sync().trouble == .refusedToken)
+  }
+
+  @Test func receiptsDoNotWaitForTheStoreList() async throws {
+    try await scan(1)
+    await server.setList(status: 503)
+    let report = try await sync()
+    #expect(report.sent == 1 && report.trouble == .unwell && report.stores == nil)
   }
 
   /// 6C.6

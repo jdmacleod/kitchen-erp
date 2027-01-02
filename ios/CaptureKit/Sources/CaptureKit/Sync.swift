@@ -33,7 +33,8 @@ public struct Sync: Sendable {
     do {
       try await server.prove()
       do {
-        report.stores = try? storeList.replace(with: try await server.stores())
+        let list = try await server.stores()
+        report.stores = try? storeList.replace(with: list)
       } catch ServerTrouble.unwell {
         // Receipts don't wait for the list: the last one still serves.
         report.trouble = .unwell
