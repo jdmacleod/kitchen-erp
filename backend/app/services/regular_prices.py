@@ -10,7 +10,8 @@ is append-only, and a correction in review shows up here at once.
 Only a saving proven on its own row counts: one flagged ``saving_in_price``, by
 the row pass or by a person marking it in review. A saving counted as already
 in the price only because the receipt's total needed it
-(``saving_in_price_by_total``), or a "you saved" note (``saving_already_netted``,
+(``saving_in_price_by_total``) or its store's past receipts did
+(``saving_in_price_by_habit``), or a "you saved" note (``saving_already_netted``,
 which never carries ``saving_in_price``), gives no regular price. Imports and
 shelf, posted or manual prices have none.
 
@@ -35,8 +36,9 @@ from app.services.price_rounding import unit_price
 
 # The one flag that says a saving's own row proves it is in the item's price.
 ROW_PROVEN = "saving_in_price"
-# Flags that say only the receipt's totals put it there (R2: these never count).
-NOT_ROW_PROVEN = ("saving_in_price_by_total",)
+# Flags that say only the receipt's totals, or its store's past receipts, put it
+# there (R2: these never count).
+NOT_ROW_PROVEN = ("saving_in_price_by_total", "saving_in_price_by_habit")
 
 _SQL = text(
     """
