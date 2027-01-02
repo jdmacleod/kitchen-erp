@@ -25,7 +25,6 @@ from sqlalchemy.types import Text
 from app.core.config import get_settings
 from app.core.errors import ApiError
 from app.core.logging import get_logger
-from app.ingest.stages import latest_results
 from app.models import IngestJob, IngestStageResult, ReceiptDocument, StoreProposal
 from app.models.geo import Place, Vendor, VendorLocation, point_expr
 from app.models.store_proposals import PROPOSAL_OPEN
@@ -172,7 +171,11 @@ async def _osm_shop(db: AsyncSession, seen: Seen, names: list[str]) -> osm.OsmCa
     except ApiError as exc:  # busy or unreachable: those fields stay blank
         log.info("openstreetmap not asked", extra={"reason": exc.code})
         return None
-    named = [s for s in shops if s.name]
+    # The search was wider than the phone's surroundings, and in no order of distance.
+    here = (float(seen.lat), float(seen.lon))
+    placed = [(place_search.distance_m(here, (float(s.lat), float(s.lon))), s) for s in shops]
+    near = sorted((p for p in placed if p[0] <= seen.reach_m), key=lambda p: p[0])
+    named = [s for _, s in near if s.name]
     found = await alike(db, names, [s.name or "" for s in named])
     return named[found[0]] if found else None
 
@@ -214,9 +217,13 @@ async def known_store(db: AsyncSession, proposal: StoreProposal) -> Known:
 
 # --- filling in ---------------------------------------------------------------------------------
 
+# A failed attempt is kept as a result too, and says nothing about the receipt.
+_IS_READING = IngestStageResult.output["ok"].astext.is_distinct_from("false")
 _HEADER_READ = (
     select(IngestStageResult.id)
-    .where(IngestStageResult.job_id == IngestJob.id, IngestStageResult.stage == "header")
+    .where(
+        IngestStageResult.job_id == IngestJob.id, IngestStageResult.stage == "header", _IS_READING
+    )
     .exists()
 )
 # A receipt says all it will once its header is read, or reading it has failed.
@@ -243,10 +250,28 @@ def _count(condition: Any) -> Any:
     )
 
 
+# How many times its receipts' headers have been read. Each reading adds a result, so
+# "Transcribe again" changes it as a new receipt does.
+_READINGS = (
+    select(func.count())
+    .select_from(IngestStageResult)
+    .join(IngestJob, IngestJob.id == IngestStageResult.job_id)
+    .join(ReceiptDocument, ReceiptDocument.id == IngestJob.receipt_document_id)
+    .where(
+        ReceiptDocument.store_proposal_id == StoreProposal.id,
+        IngestStageResult.stage == "header",
+        _IS_READING,
+        IngestJob.status != "discarded",
+    )
+    .correlate(StoreProposal)
+    .scalar_subquery()
+)
+
+
 async def _next(db: AsyncSession) -> tuple[StoreProposal, int] | None:
-    """A proposal whose read receipts have changed, or that has had its first word:
+    """A proposal whose receipts have been read since, or that has had its first word:
     a receipt that can't be read still leaves the position and any typed name."""
-    headers = _count(_HEADER_READ)
+    headers = _READINGS
     found = await db.execute(
         select(StoreProposal, headers)
         .where(
@@ -267,9 +292,18 @@ async def _printed(db: AsyncSession, proposal_id: uuid.UUID) -> list[Printed]:
     """What each of its receipts says, the first uploaded first."""
     out = []
     for job in (await db.execute(_jobs(proposal_id))).scalars().all():
-        latest = await latest_results(db, job.id)
-        header = latest["header"].output if "header" in latest else {}
-        read = latest["ocr"].output.get("text") if "ocr" in latest else None
+        rows = await db.scalars(
+            select(IngestStageResult)
+            .where(
+                IngestStageResult.job_id == job.id,
+                IngestStageResult.stage.in_(("header", "ocr")),
+                _IS_READING,
+            )
+            .order_by(IngestStageResult.created_at, IngestStageResult.id)
+        )
+        latest = {r.stage: r.output for r in rows}  # the last of each
+        header = latest.get("header", {})
+        read = latest.get("ocr", {}).get("text")
         out.append(printed_on(header, _text(read) or ""))
     return out
 
@@ -331,6 +365,10 @@ async def fill_once(db: AsyncSession) -> bool:
         )
     ).scalar_one_or_none()
     if locked is not None:
+        now = await db.scalar(select(_READINGS).where(StoreProposal.id == proposal_id))
+        if now != headers:  # another receipt was read meanwhile: start again with it
+            await db.rollback()
+            return True
         locked.receipts_read = headers
         if len(known) == 1:
             await close_as(db, locked, "matched", known.pop(), None)
