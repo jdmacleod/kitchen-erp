@@ -58,6 +58,17 @@ function MissingCommitHint() {
   );
 }
 
+/** Where other devices at home find this server; the browser may only know "localhost". */
+function NetworkAddress() {
+  const address = useHealth().data?.server_address;
+  if (!address) return null;
+  return (
+    <p className="mb-3 text-sm text-neutral-600 dark:text-neutral-400">
+      On your home network: <span className="wrap-anywhere">{address}</span>
+    </p>
+  );
+}
+
 const emptyPasswords = { current_password: "", new_password: "", confirm: "" };
 
 /** Change your own password (#75). This session stays; every other one ends. */
@@ -166,6 +177,7 @@ export function SystemPage() {
             <HealthStatus />
           </div>
           <MissingCommitHint />
+          <NetworkAddress />
           <Checks />
         </Card>
         <ChangePassword />

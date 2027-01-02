@@ -173,13 +173,18 @@ private struct ReceiptRow: View {
       Text(receipt.name)
         .font(.subheadline)
         .foregroundStyle(.caption)
-      Label(receipt.state.words(isSending: isSending), systemImage: symbol)
+      Label(words, systemImage: symbol)
         .font(.subheadline)
         .foregroundStyle(.caption)
     }
     .frame(maxWidth: .infinity, alignment: .leading)
     .contentShape(.rect)
     .accessibilityElement(children: .combine)
+  }
+
+  private var words: LocalizedStringKey {
+    receipt.isStoreDropped
+      ? "On the server, check its store" : receipt.state.words(isSending: isSending)
   }
 
   private var symbol: String {

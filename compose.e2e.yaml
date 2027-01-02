@@ -23,6 +23,8 @@ x-e2e-env: &e2e-env
   MIGRATION_DATABASE_URL: postgresql+asyncpg://kerp_owner:e2e-only-not-a-secret@db:5432/kerp
   # No model server, as in CI: a test must never read a receipt with a live
   # model, and the household's OLLAMA_BASE_URL may point at one.
+  # Reached at 127.0.0.1 only, so there is no address to offer a phone.
+  SERVER_ADDRESS: ""
   OLLAMA_BASE_URL: http://127.0.0.1:9
   LLM_MODEL: qwen2.5:14b
   VISION_MODEL: ""
