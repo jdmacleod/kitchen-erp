@@ -1407,6 +1407,17 @@
       },
       "Body_upload_receipt_api_v1_receipts_post": {
         "properties": {
+          "accuracy_m": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accuracy M"
+          },
           "batch_id": {
             "anyOf": [
               {
@@ -1458,6 +1469,29 @@
               }
             ],
             "title": "Lon"
+          },
+          "new_store_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Store Id"
+          },
+          "new_store_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Store Name"
           },
           "ocr_text": {
             "anyOf": [
@@ -6588,6 +6622,7 @@
               "receipt",
               "receipt_held",
               "receipt_failed",
+              "new_stores",
               "identify",
               "bridge",
               "vendor_suggestions",
@@ -8755,6 +8790,31 @@
           "updated_at"
         ],
         "title": "ItemPatch",
+        "type": "object"
+      },
+      "KnownLocation": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "location_name": {
+            "title": "Location Name",
+            "type": "string"
+          },
+          "vendor_name": {
+            "title": "Vendor Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "vendor_name",
+          "location_name"
+        ],
+        "title": "KnownLocation",
         "type": "object"
       },
       "KnownProduct": {
@@ -15352,6 +15412,20 @@
             ],
             "title": "Payment"
           },
+          "repeats_read": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Repeats Read"
+          },
           "savings_total": {
             "anyOf": [
               {
@@ -17470,6 +17544,40 @@
         "title": "ProposalReading",
         "type": "object"
       },
+      "ProposalReceipt": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "document_id": {
+            "format": "uuid",
+            "title": "Document Id",
+            "type": "string"
+          },
+          "purchase_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Purchase Id"
+          }
+        },
+        "required": [
+          "document_id",
+          "purchase_id",
+          "at"
+        ],
+        "title": "ProposalReceipt",
+        "type": "object"
+      },
       "ProposalSummary": {
         "additionalProperties": false,
         "properties": {
@@ -17617,6 +17725,65 @@
           "suggested_location_id"
         ],
         "title": "ProposalVendor",
+        "type": "object"
+      },
+      "ProposedPin": {
+        "additionalProperties": false,
+        "properties": {
+          "lat": {
+            "title": "Lat",
+            "type": "string"
+          },
+          "lon": {
+            "title": "Lon",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "person",
+              "receipt",
+              "map",
+              "osm",
+              "phone",
+              "default"
+            ],
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "lat",
+          "lon",
+          "source"
+        ],
+        "title": "ProposedPin",
+        "type": "object"
+      },
+      "ProposedValue": {
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "enum": [
+              "person",
+              "receipt",
+              "map",
+              "osm",
+              "phone",
+              "default"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "value",
+          "source"
+        ],
+        "title": "ProposedValue",
         "type": "object"
       },
       "ProvenanceOut": {
@@ -22928,6 +23095,302 @@
           "offer"
         ],
         "title": "StoreCodeOfferResponse",
+        "type": "object"
+      },
+      "StoreProposalAccept": {
+        "additionalProperties": false,
+        "description": "The form as the person left it. Either an existing vendor or a new one.",
+        "properties": {
+          "address": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          },
+          "kind": {
+            "default": "independent",
+            "enum": [
+              "chain",
+              "independent",
+              "market",
+              "stand"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "lat": {
+            "anyOf": [
+              {
+                "maximum": 90.0,
+                "minimum": -90.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              }
+            ],
+            "title": "Lat"
+          },
+          "location_name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Location Name",
+            "type": "string"
+          },
+          "lon": {
+            "anyOf": [
+              {
+                "maximum": 180.0,
+                "minimum": -180.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              }
+            ],
+            "title": "Lon"
+          },
+          "opening_hours": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opening Hours"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          },
+          "store_number": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Store Number"
+          },
+          "vendor_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vendor Id"
+          },
+          "vendor_name": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vendor Name"
+          },
+          "website": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Website"
+          }
+        },
+        "required": [
+          "location_name",
+          "lat",
+          "lon"
+        ],
+        "title": "StoreProposalAccept",
+        "type": "object"
+      },
+      "StoreProposalDecided": {
+        "additionalProperties": false,
+        "description": "Where its receipts went.",
+        "properties": {
+          "location_id": {
+            "format": "uuid",
+            "title": "Location Id",
+            "type": "string"
+          },
+          "location_name": {
+            "title": "Location Name",
+            "type": "string"
+          },
+          "vendor_id": {
+            "format": "uuid",
+            "title": "Vendor Id",
+            "type": "string"
+          },
+          "vendor_name": {
+            "title": "Vendor Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "vendor_id",
+          "vendor_name",
+          "location_id",
+          "location_name"
+        ],
+        "title": "StoreProposalDecided",
+        "type": "object"
+      },
+      "StoreProposalList": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/StoreProposalOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "StoreProposalList",
+        "type": "object"
+      },
+      "StoreProposalMatch": {
+        "additionalProperties": false,
+        "properties": {
+          "vendor_location_id": {
+            "format": "uuid",
+            "title": "Vendor Location Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "vendor_location_id"
+        ],
+        "title": "StoreProposalMatch",
+        "type": "object"
+      },
+      "StoreProposalOut": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "fields": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ProposedValue"
+            },
+            "title": "Fields",
+            "type": "object"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "location": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KnownLocation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pin": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProposedPin"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "receipts": {
+            "items": {
+              "$ref": "#/components/schemas/ProposalReceipt"
+            },
+            "title": "Receipts",
+            "type": "array"
+          },
+          "vendor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StoreRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "created_at",
+          "fields",
+          "pin",
+          "vendor",
+          "location",
+          "receipts"
+        ],
+        "title": "StoreProposalOut",
+        "type": "object"
+      },
+      "StoreRef": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "StoreRef",
         "type": "object"
       },
       "SuggestionBatchOut": {
@@ -37000,6 +37463,173 @@
         "summary": "Standard Ingredients",
         "tags": [
           "ingredient vocabulary"
+        ]
+      }
+    },
+    "/api/v1/store-proposals": {
+      "get": {
+        "description": "New stores ready to decide, oldest first.",
+        "operationId": "list_store_proposals_api_v1_store_proposals_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreProposalList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Store Proposals",
+        "tags": [
+          "store-proposals"
+        ]
+      }
+    },
+    "/api/v1/store-proposals/{proposal_id}/accept": {
+      "post": {
+        "description": "Add the store, and its vendor when that is new, and give it to its receipts.",
+        "operationId": "accept_store_proposal_api_v1_store_proposals__proposal_id__accept_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "proposal_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Proposal Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StoreProposalAccept"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreProposalDecided"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Accept Store Proposal",
+        "tags": [
+          "store-proposals"
+        ]
+      }
+    },
+    "/api/v1/store-proposals/{proposal_id}/dismiss": {
+      "post": {
+        "description": "Not a store: its receipts stay, with no store.",
+        "operationId": "dismiss_store_proposal_api_v1_store_proposals__proposal_id__dismiss_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "proposal_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Proposal Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Dismiss Store Proposal",
+        "tags": [
+          "store-proposals"
+        ]
+      }
+    },
+    "/api/v1/store-proposals/{proposal_id}/match": {
+      "post": {
+        "description": "It is a store the household has: its receipts go there, and nothing is added.",
+        "operationId": "match_store_proposal_api_v1_store_proposals__proposal_id__match_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "proposal_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Proposal Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StoreProposalMatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreProposalDecided"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Match Store Proposal",
+        "tags": [
+          "store-proposals"
         ]
       }
     },

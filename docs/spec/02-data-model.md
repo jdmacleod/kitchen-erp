@@ -306,7 +306,16 @@ receipt_document(
   image_path, mime, bytes,
   captured_at?, capture_geo GEOGRAPHY(Point,4326)?,
   client_ocr_text?,                          -- supplied by a capture client, never edited
+  store_proposal_id FK store_proposal?,      -- 6D; the new store a phone reported
   uploaded_by FK app_user
+)
+
+store_proposal(                              -- 6D; a store the household doesn't have yet
+  id, user_id FK app_user, client_id,        -- the phone's id for it; UNIQUE (user_id, client_id)
+  name?, lat?, lon?, accuracy_m?,            -- a check keeps the position only while open
+  status CHECK IN (waiting, ready, accepted, matched, dismissed),
+  proposed jsonb, receipts_read,             -- {field: {value, source}}; no pin once decided
+  vendor_location_id FK?, decided_by FK app_user?, decided_at?
 )
 
 ingest_job(

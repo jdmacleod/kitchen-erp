@@ -75,6 +75,7 @@ from app.models.recipes import (
     RecipeNameIgnore,
     RecipePin,
 )
+from app.models.store_proposals import StoreProposal
 from app.models.units import UnitRow
 
 # Geography models (Phase 1D) register with Base on import.
@@ -152,6 +153,7 @@ __all__ = [
     "ShoppingList",
     "ShoppingListItem",
     "ShoppingListItemQty",
+    "StoreProposal",
     "TravelLeg",
     "TripPlan",
     "TripPlanStop",

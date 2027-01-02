@@ -1,7 +1,7 @@
 # 19 — Phase 6: Receipt Capture on iPhone
 
 **Status: approved 2026-12-27; 6A built 2027-01-01 (#631), 6B under way (#637),
-6C under way (#641), 6D not started.**
+6C under way (#641), 6D under way (#668).**
 The rulings are folded into the text and listed at the end. R1 waits for nightly
 backups (#551) to be running; they were merged on 2026-12-31, and 6A was built at
 the owner's word, since no paper depends on it until the phone syncs (6C).
@@ -314,7 +314,9 @@ several. Unnamed, it reads `2026-12-27-new-store`.
 **Sync.** `POST /receipts` takes `new_store_id`, `new_store_name`, `lat`, `lon`
 and `accuracy_m` in place of `store_id`; sending both is refused. The position is
 kept on the proposal, not on the receipt, so it cannot score as nearness to the
-shop next door.
+shop next door. The first position and the first name sent are the ones kept; a
+later receipt fills in only what is missing. A file the server already has makes no
+proposal.
 
 **The proposal.** Once the header has been read, the server fills in a proposed
 store. Each value shows where it came from:
@@ -330,7 +332,8 @@ store. Each value shows where it came from:
 | Kitchen | The nearest | — |
 
 The map extract is local and needs no network. Overpass is asked only when the
-household has turned it on, as today. Apple's place search is not used: it would
+household has turned it on, as today, and is given the position rounded to about
+110 m rather than where the phone stood. Apple's place search is not used: it would
 send the position to Apple, and its terms for keeping results are unclear.
 Printed text is untrusted, like all receipt text: it is checked as the edit form
 checks it.
@@ -338,7 +341,9 @@ checks it.
 **Known after all.** Before proposing, the server looks for what it already has:
 
 - The printed store number, or a phone only one branch has, belongs to a known
-  location: the receipt is filed there and nothing is proposed.
+  location: the receipt is filed there and nothing is proposed. A store number
+  counts only when the printed name is like that vendor's, or none was read, since
+  chains number their stores alike. A like name never files a receipt by itself.
 - The name matches a known vendor: the proposal is a new location of that vendor,
   not a second vendor.
 - A location of a like name lies within 150 m: the proposal leads with "This is

@@ -1,0 +1,57 @@
+# Synthetic receipt. Vendor and items are invented (SECURITY.md).
+name: repeated_item_row
+notes: |
+  Two of one item rung up one by one print two identical rows, and the recorded
+  model answer has one of them. Each item's row prints what was paid, with a club
+  saving beneath it for information. With a copy missing, the lines match the
+  balance neither way, so every saving would be taken off; with the copy back in
+  its place, they match it with the savings already in the prices, and each
+  saving sits under its own item.
+ocr_text: |
+  JUNIPER MARKET
+  04/11/26 10:05
+  LANTERN OATS 4.25 F
+  MOSSGLEN RICE 3.60 F
+  Club Savings 0.90
+  MOSSGLEN RICE 3.60 F
+  Club Savings 0.90
+  HARBOUR BEANS 1.15 F
+  TAX 0.00
+  BALANCE 12.60
+  VISA 12.60
+expected_header:
+  merchant_name: JUNIPER MARKET
+  store_identifier: null
+  purchased_at_local: "2026-04-11 10:05"
+  purchased_at: "2026-04-11T17:05:00+00:00"
+  subtotal: null
+  tax: "0.00"
+  total: "12.60"
+expected_lines:
+  - {seq: 1, raw_text: "LANTERN OATS 4.25 F", line_kind: item, qty: "1", unit: each, unit_price: null, line_total: "4.25", parent_seq: null}
+  - {seq: 2, raw_text: "MOSSGLEN RICE 3.60 F", line_kind: item, qty: "1", unit: each, unit_price: null, line_total: "3.60", parent_seq: null}
+  - {seq: 3, raw_text: "Club Savings 0.90", line_kind: discount, qty: null, unit: null, unit_price: null, line_total: "0", parent_seq: 2}
+  - {seq: 4, raw_text: "MOSSGLEN RICE 3.60 F", line_kind: item, qty: "1", unit: each, unit_price: null, line_total: "3.60", parent_seq: null}
+  - {seq: 5, raw_text: "Club Savings 0.90", line_kind: discount, qty: null, unit: null, unit_price: null, line_total: "0", parent_seq: 4}
+  - {seq: 6, raw_text: "HARBOUR BEANS 1.15 F", line_kind: item, qty: "1", unit: each, unit_price: null, line_total: "1.15", parent_seq: null}
+  - {seq: 7, raw_text: "TAX 0.00", line_kind: tax, qty: null, unit: null, unit_price: null, line_total: "0.00", parent_seq: null}
+expected_reconciliation:
+  mismatch: false
+llm_responses:
+  header:
+    merchant_name: "JUNIPER MARKET"
+    store_identifier: null
+    address_text: null
+    phone_text: null
+    purchased_at_local: "2026-04-11 10:05"
+    subtotal: null
+    tax: "0.00"
+    total: "12.60"
+  lines:
+    lines:
+      - {raw_text: "LANTERN OATS 4.25 F", line_kind: item, qty: null, unit: null, unit_price: null, line_total: "4.25", parent_index: null}
+      - {raw_text: "Club Savings 0.90", line_kind: discount, qty: null, unit: null, unit_price: null, line_total: "0.90", parent_index: null}
+      - {raw_text: "MOSSGLEN RICE 3.60 F", line_kind: item, qty: null, unit: null, unit_price: null, line_total: "3.60", parent_index: null}
+      - {raw_text: "Club Savings 0.90", line_kind: discount, qty: null, unit: null, unit_price: null, line_total: "0.90", parent_index: null}
+      - {raw_text: "HARBOUR BEANS 1.15 F", line_kind: item, qty: null, unit: null, unit_price: null, line_total: "1.15", parent_index: null}
+      - {raw_text: "TAX 0.00", line_kind: tax, qty: null, unit: null, unit_price: null, line_total: "0.00", parent_index: null}
