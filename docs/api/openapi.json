@@ -398,11 +398,12 @@
                 "vendors:suggest",
                 "products:read",
                 "products:suggest",
-                "receipts:capture"
+                "receipts:capture",
+                "kitchen:read"
               ],
               "type": "string"
             },
-            "maxItems": 6,
+            "maxItems": 7,
             "minItems": 1,
             "title": "Scopes",
             "type": "array"
@@ -14396,6 +14397,404 @@
           "password"
         ],
         "title": "PasswordSet",
+        "type": "object"
+      },
+      "PhoneIngredient": {
+        "additionalProperties": false,
+        "properties": {
+          "category_key": {
+            "anyOf": [
+              {
+                "enum": [
+                  "produce",
+                  "dairy",
+                  "meat",
+                  "seafood",
+                  "bakery",
+                  "pantry",
+                  "spices",
+                  "beverages",
+                  "frozen"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Key"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Id"
+          },
+          "spellings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Spellings",
+            "type": "array"
+          },
+          "staple": {
+            "anyOf": [
+              {
+                "const": "assumed",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Staple"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "spellings",
+          "category_key",
+          "parent_id",
+          "staple"
+        ],
+        "title": "PhoneIngredient",
+        "type": "object"
+      },
+      "PhoneIngredientList": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PhoneIngredient"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "PhoneIngredientList",
+        "type": "object"
+      },
+      "PhoneRecipe": {
+        "additionalProperties": false,
+        "properties": {
+          "body": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/BodySection"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Body"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/PhoneRecipeLine"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "makes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Makes"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "servings": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Servings"
+          },
+          "servings_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Servings Text"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Url"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tags",
+            "type": "array"
+          },
+          "time": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "path",
+          "tags",
+          "servings",
+          "servings_text",
+          "makes",
+          "time",
+          "source",
+          "source_url",
+          "lines",
+          "body"
+        ],
+        "title": "PhoneRecipe",
+        "type": "object"
+      },
+      "PhoneRecipeLine": {
+        "additionalProperties": false,
+        "description": "One ingredient line as written, and what it was matched to.",
+        "properties": {
+          "ingredient_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ingredient Id"
+          },
+          "negligible": {
+            "title": "Negligible",
+            "type": "boolean"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "qty": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Qty"
+          },
+          "qty_high": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Qty High"
+          },
+          "qty_kind": {
+            "enum": [
+              "number",
+              "range",
+              "text",
+              "none"
+            ],
+            "title": "Qty Kind",
+            "type": "string"
+          },
+          "qty_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Qty Text"
+          },
+          "raw_name": {
+            "title": "Raw Name",
+            "type": "string"
+          },
+          "ref_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ref Path"
+          },
+          "ref_recipe_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ref Recipe Id"
+          },
+          "resolution": {
+            "enum": [
+              "alias",
+              "manual",
+              "unmatched",
+              "negligible",
+              "ignored",
+              "recipe"
+            ],
+            "title": "Resolution",
+            "type": "string"
+          },
+          "section": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Section"
+          },
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          },
+          "unit_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Text"
+          }
+        },
+        "required": [
+          "seq",
+          "section",
+          "raw_name",
+          "qty_kind",
+          "qty",
+          "qty_high",
+          "qty_text",
+          "unit_text",
+          "note",
+          "negligible",
+          "resolution",
+          "ingredient_id",
+          "ref_path",
+          "ref_recipe_id"
+        ],
+        "title": "PhoneRecipeLine",
+        "type": "object"
+      },
+      "PhoneRecipeList": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PhoneRecipe"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "PhoneRecipeList",
         "type": "object"
       },
       "PhotoSummary": {
@@ -30761,6 +31160,56 @@
         "tags": [
           "geo",
           "osm"
+        ]
+      }
+    },
+    "/api/v1/phone/ingredients": {
+      "get": {
+        "description": "Every ingredient a person can look up, with its spellings and whether it is\nassumed to be a staple.",
+        "operationId": "list_ingredients_api_v1_phone_ingredients_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhoneIngredientList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "304": {
+            "description": "Nothing changed since the ETag in If-None-Match"
+          }
+        },
+        "summary": "List Ingredients",
+        "tags": [
+          "phone"
+        ]
+      }
+    },
+    "/api/v1/phone/recipes": {
+      "get": {
+        "description": "Every recipe that reads without an error, whole, in one answer with an ETag.",
+        "operationId": "list_recipes_api_v1_phone_recipes_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhoneRecipeList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "304": {
+            "description": "Nothing changed since the ETag in If-None-Match"
+          }
+        },
+        "summary": "List Recipes",
+        "tags": [
+          "phone"
         ]
       }
     },

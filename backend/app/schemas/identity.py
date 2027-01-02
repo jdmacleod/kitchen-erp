@@ -72,6 +72,7 @@ TokenScope = Literal[
     "products:read",
     "products:suggest",
     "receipts:capture",
+    "kitchen:read",
 ]
 
 
@@ -88,7 +89,7 @@ class ApiTokenOut(ApiModel):
 class ApiTokenCreate(ApiModel):
     name: str = Field(min_length=1, max_length=200)
     # Full access by default, as every token had before scopes existed.
-    scopes: list[TokenScope] = Field(default_factory=lambda: ["*"], min_length=1, max_length=6)
+    scopes: list[TokenScope] = Field(default_factory=lambda: ["*"], min_length=1, max_length=7)
 
     @model_validator(mode="after")
     def _full_alone(self) -> ApiTokenCreate:

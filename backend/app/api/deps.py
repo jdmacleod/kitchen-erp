@@ -37,6 +37,7 @@ SCOPES = (
     "products:read",
     "products:suggest",
     "receipts:capture",
+    "kitchen:read",
 )
 
 

@@ -19,6 +19,7 @@ from app.api import (
     made_from,
     media,
     naming_words,
+    phone,
     plan,
     price_changes,
     product_captures,
@@ -57,6 +58,7 @@ router.include_router(to_identify.router)
 router.include_router(rereads.router)
 router.include_router(receipts.router)
 router.include_router(capture.router)
+router.include_router(phone.router)
 router.include_router(recipes.router)
 router.include_router(plan.router)
 router.include_router(price_changes.router)
