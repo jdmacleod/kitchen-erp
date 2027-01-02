@@ -72,7 +72,7 @@ export function rowReading(purchase: Purchase, rows: UnreadRow[], row: UnreadRow
 }
 
 export interface RowChoice {
-  kind: "purchase" | "saving";
+  kind: "purchase" | "saving" | "saving_in_price";
   input: LineAddInput;
   /** What the lines would then come to, in words. */
   effect: string;
@@ -91,30 +91,36 @@ function comesTo(purchase: Purchase, change: string): string {
 }
 
 /**
- * The two ways to add a row. A saving comes off the total only while the lines are
- * over it; otherwise it can only be one the prices already have, kept for the record.
+ * The ways to add a row. A saving comes off the total, or is one the prices already
+ * have and is kept for the record. Lines that match can only hold the second, and
+ * lines over the total only need the first; short lines may hide either.
  */
 export function rowChoices(purchase: Purchase, row: UnreadRow): RowChoice[] {
   if (row.amount === null) return [];
   const { gap } = breakdown(purchase);
-  const comesOff = gap === null || cmp(gap, "0.02") > 0;
-  return [
+  const saving: LineAddInput = {
+    raw_text: row.row,
+    line_kind: "discount",
+    line_total: row.amount,
+  };
+  const choices: RowChoice[] = [
     {
       kind: "purchase",
       input: { raw_text: row.row, line_kind: "item", line_total: row.amount },
       effect: `As a purchase, ${comesTo(purchase, row.amount)}.`,
     },
-    {
-      kind: "saving",
-      input: {
-        raw_text: row.row,
-        line_kind: "discount",
-        line_total: row.amount,
-        ...(comesOff ? {} : { in_price: true }),
-      },
-      effect: comesOff
-        ? `As a saving, ${comesTo(purchase, sub("0", row.amount))}.`
-        : "As a saving already in the price, the lines don't change.",
-    },
   ];
+  if (!linesMatch(purchase))
+    choices.push({
+      kind: "saving",
+      input: saving,
+      effect: `As a saving, ${comesTo(purchase, sub("0", row.amount))}.`,
+    });
+  if (gap === null || cmp(gap, "0.02") <= 0)
+    choices.push({
+      kind: "saving_in_price",
+      input: { ...saving, in_price: true },
+      effect: "As a saving already in the price, the lines don't change.",
+    });
+  return choices;
 }

@@ -197,7 +197,7 @@ describe("a receipt whose lines match its total", () => {
     const user = userEvent.setup();
     await screen.findByTestId("review");
     await user.click(screen.getByRole("button", { name: "Add it anyway" }));
-    await user.click(screen.getByRole("button", { name: "Add as a saving $1.35" }));
+    await user.click(screen.getByRole("button", { name: "Add as a saving in the price $1.35" }));
     await waitFor(() => expect(calls.some((c) => c.method === "POST")).toBe(true));
     expect(calls.find((c) => c.method === "POST")?.body).toEqual({
       raw_text: "ECPN MILLSTONE 1.35",
@@ -205,6 +205,13 @@ describe("a receipt whose lines match its total", () => {
       line_total: "1.35",
       in_price: true,
     });
+  });
+
+  it("is ready though part of the reading failed, since nothing is missing", async () => {
+    render({ ...finished, flags: ["lines_partial", "rows_not_read"] });
+    await screen.findByTestId("review");
+    expect(screen.getByText(/Ready to commit/)).toBeInTheDocument();
+    expect(screen.queryByText(/lines are missing/)).not.toBeInTheDocument();
   });
 
   it("is not ready while an item has no product", async () => {

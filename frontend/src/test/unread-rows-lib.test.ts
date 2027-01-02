@@ -36,6 +36,16 @@ describe("rows not read", () => {
     expect(saving.effect).toBe("As a saving, the lines come to $4.10, the receipt's total.");
   });
 
+  it("offers a saving that comes off the total even while the lines are short", () => {
+    const p = bought("7.00");
+    const choices = rowChoices(p, unreadRows(p, p.lines)[0]);
+    expect(choices.map((c) => [c.kind, c.input.in_price ?? false])).toEqual([
+      ["purchase", false],
+      ["saving", false],
+      ["saving_in_price", true],
+    ]);
+  });
+
   it("says nothing when the figures don't", () => {
     expect(read(bought("7.00"))).toBeNull();
     expect(read(bought("4.99", { flags: ["total_missing"] }))).toBeNull();

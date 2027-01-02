@@ -459,8 +459,9 @@ export function ReviewPurchase({ purchase }: { purchase: Purchase }) {
   // What the reader could not find is filled with a stand-in, and a stand-in
   // looks like an answer in the header fields. Saving the header clears these.
   const dateMissing = purchase.flags.includes("purchased_at_missing");
-  // A long receipt is read in parts; one that never answered leaves a gap (#60).
-  const linesPartial = purchase.flags.includes("lines_partial");
+  // A long receipt is read in parts; one that never answered leaves a gap (#60),
+  // unless the lines come to the total all the same.
+  const linesPartial = purchase.flags.includes("lines_partial") && !matched;
   // Rows the scan prints like purchases that no line accounts for (issue 181).
   const rowsNotRead = purchase.flags.includes("rows_not_read") && purchase.status !== "committed";
   // Lines read without their decimal point, when putting it back makes the lines

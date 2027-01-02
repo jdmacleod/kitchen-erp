@@ -39,12 +39,7 @@ export function needsYou(line: PurchaseLine, matched = false): boolean {
 }
 
 /** What a reading flags that the lines alone don't show, each asking for a look. */
-const ASKS_FIRST = [
-  "reconcile_mismatch",
-  "total_mismatch",
-  "lines_partial",
-  "purchased_at_missing",
-];
+const ASKS_FIRST = ["reconcile_mismatch", "total_mismatch", "purchased_at_missing"];
 
 /** A receipt with nothing left to settle but its lines, which the caller checks. */
 export function readyToCommit(purchase: Purchase): boolean {

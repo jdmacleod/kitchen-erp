@@ -28,6 +28,12 @@ interface UnreadRowsProps {
   onSettle: (row: string, notNeeded: boolean) => void;
 }
 
+const ADD: Record<RowChoice["kind"], string> = {
+  purchase: "Add as a purchase",
+  saving: "Add as a saving",
+  saving_in_price: "Add as a saving in the price",
+};
+
 const rowButton = "min-h-11 px-2 text-xs lg:min-h-8";
 
 /**
@@ -123,8 +129,7 @@ function RowItem({ row, reading, choices, busy, onAdd, onSettle }: RowItemProps)
                 disabled={busy}
                 onClick={() => onAdd(choice.input)}
               >
-                {choice.kind === "purchase" ? "Add as a purchase" : "Add as a saving"}{" "}
-                {formatMoney(row.amount)}
+                {ADD[choice.kind]} {formatMoney(row.amount)}
               </Button>
             ))}
             <Button
