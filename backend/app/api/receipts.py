@@ -34,6 +34,7 @@ from app.schemas.receipts import (
     UploadBatchSummaryOut,
 )
 from app.services import capture, ingest, receipt_images, removal, row_boxes, upload_batches
+from app.services.store_proposals import NewStore
 
 router = APIRouter(tags=["receipts"])
 
@@ -45,9 +46,12 @@ def _decimal_or_none(value: str | None, name: str) -> Decimal | None:
     if value is None or value == "":
         return None
     try:
-        return Decimal(value)
+        number = Decimal(value)
     except InvalidOperation:
-        raise ApiError(422, "validation_error", f"{name} must be a decimal string.") from None
+        number = None
+    if number is None or not number.is_finite():
+        raise ApiError(422, "validation_error", f"{name} must be a decimal string.")
+    return number
 
 
 async def _read_upload(image: UploadFile, limit: int) -> bytes:
@@ -77,11 +81,21 @@ async def upload_receipt(
     batch_id: Annotated[uuid.UUID | None, Form()] = None,
     store_id: Annotated[uuid.UUID | None, Form()] = None,
     store_source: Annotated[Literal["nearby", "person"] | None, Form()] = None,
+    new_store_id: Annotated[uuid.UUID | None, Form()] = None,
+    new_store_name: Annotated[str | None, Form()] = None,
+    accuracy_m: Annotated[str | None, Form()] = None,
 ) -> JSONResponse:
     from app.core.config import get_settings
 
     if (store_id is None) != (store_source is None):
         raise ApiError(422, "validation_error", "store_id and store_source must be given together.")
+    if new_store_id is not None and store_id is not None:
+        raise ApiError(422, "validation_error", "Give store_id or new_store_id, not both.")
+    accuracy = _decimal_or_none(accuracy_m, "accuracy_m")
+    if new_store_id is None and (new_store_name or accuracy is not None):
+        raise ApiError(422, "validation_error", "These fields need new_store_id.")
+    if accuracy is not None and (accuracy < 0 or not lat):
+        raise ApiError(422, "validation_error", "accuracy_m goes with a position, from 0 up.")
 
     data = await _read_upload(image, get_settings().receipt_max_bytes)
     # The generic Idempotency dependency hashes request.body(), which the multipart
@@ -94,6 +108,11 @@ async def upload_receipt(
         str(batch_id or ""),
         # Only when sent, so a request without them hashes as it always did.
         *(() if store_id is None else (str(store_id), str(store_source))),
+        *(
+            ()
+            if new_store_id is None
+            else ("new_store", str(new_store_id), new_store_name or "", accuracy_m or "")
+        ),
     )
     request_hash = hashlib.sha256(
         b"POST\n/receipts\n" + hashlib.sha256(data).digest() + "\n".join(parts).encode()
@@ -120,6 +139,9 @@ async def upload_receipt(
         lon=_decimal_or_none(lon, "lon"),
         batch_id=batch_id,
         store=store,
+        new_store=(
+            None if new_store_id is None else NewStore(new_store_id, new_store_name, accuracy)
+        ),
     )
     hint = None
     if store_id is not None:
