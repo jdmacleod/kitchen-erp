@@ -3,12 +3,42 @@ import SwiftUI
 
 /// The app's first screen: what is on this phone, newest first.
 struct ReceiptListView: View {
-  let model: ShelfModel
+  @Bindable var model: ShelfModel
+  @State private var opened: Receipt?
 
   var body: some View {
     NavigationStack {
       content
         .navigationTitle("Receipts")
+        .safeAreaInset(edge: .bottom) {
+          if model.phase == .open { ScanButton(model: model) }
+        }
+    }
+    .sheet(item: $model.justScanned) { ReceiptEditor(model: model, receipt: $0, isNew: true) }
+    .sheet(item: $opened) { ReceiptEditor(model: model, receipt: $0, isNew: false) }
+    .alert(
+      "The scan wasn't saved",
+      isPresented: Binding {
+        model.problem != nil
+      } set: { _ in
+        model.problem = nil
+      },
+      presenting: model.problem
+    ) { problem in
+      if problem.reason != .tooLong {
+        Button("Try again") { Task { await model.keep(problem.scan) } }
+      }
+      Button("Discard scan", role: .destructive) {}
+    } message: {
+      Text(Self.explain($0.reason))
+    }
+  }
+
+  private static func explain(_ reason: SaveError) -> LocalizedStringKey {
+    switch reason {
+    case .diskFull: "This phone is full. Free up some space, then try again."
+    case .tooLong: "It's too long to stay readable as one image. Scan it as two receipts."
+    case .noPages, .failed: "Something went wrong while saving it. Try again."
     }
   }
 
@@ -29,6 +59,7 @@ struct ReceiptListView: View {
         Label("No receipts yet", systemImage: "doc.text.viewfinder")
       } description: {
         Text("Receipts you scan are kept here.")
+        ScanningTip()
       }
     case .open:
       list
@@ -60,10 +91,20 @@ struct ReceiptListView: View {
       }
       if !model.shelf.receipts.isEmpty {
         Section {
-          ForEach(model.shelf.receipts) { ReceiptRow(receipt: $0) }
+          ForEach(model.shelf.receipts) { receipt in
+            Button {
+              opened = receipt
+            } label: {
+              ReceiptRow(receipt: receipt)
+            }
+            .buttonStyle(.plain)
+          }
         } header: {
           Text("^[\(model.shelf.receipts.count) receipt](inflect: true) only on this phone")
             .textCase(nil)
+            .foregroundStyle(.caption)
+        } footer: {
+          ScanningTip().foregroundStyle(.caption)
         }
       }
     }
@@ -79,13 +120,15 @@ private struct ReceiptRow: View {
         .font(.headline)
       Text(receipt.name)
         .font(.subheadline)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(.caption)
       if receipt.pageCount > 1 {
         Text("\(receipt.pageCount) pages")
           .font(.subheadline)
-          .foregroundStyle(.secondary)
+          .foregroundStyle(.caption)
       }
     }
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .contentShape(.rect)
     .accessibilityElement(children: .combine)
   }
 }

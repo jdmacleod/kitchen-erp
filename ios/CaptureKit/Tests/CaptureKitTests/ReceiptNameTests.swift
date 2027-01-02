@@ -39,4 +39,11 @@ import Testing
     #expect(ReceiptName.day(of: moment, in: west) == "2026-12-27")
     #expect(ReceiptName.day(of: moment, in: .gmt) == "2026-12-28")
   }
+
+  @Test func aLabelsDateReadsBack() throws {
+    let west = try #require(TimeZone(identifier: "America/Los_Angeles"))
+    let date = try #require(ReceiptName.date(ofDay: "2026-11-02", in: west))
+    #expect(ReceiptName.day(of: date, in: west) == "2026-11-02")
+    #expect(ReceiptName.date(ofDay: "last week", in: west) == nil)
+  }
 }
