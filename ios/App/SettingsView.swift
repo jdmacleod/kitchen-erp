@@ -6,7 +6,8 @@ import SwiftUI
 struct SettingsView: View {
   let sync: SyncModel
   let storeCount: Int
-  let unsentCount: Int
+  /// Asked for after iOS's question, since sending may go on while that is open.
+  let unsentCount: () -> Int
 
   @State private var isScanning = false
   @State private var isAskingToDisconnect = false
@@ -63,7 +64,7 @@ struct SettingsView: View {
             Task {
               await Badge.ask()
               self.badge = await Badge.permission()
-              await Badge.show(unsentCount)
+              await Badge.show(unsentCount())
             }
           }
         } else {
