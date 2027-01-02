@@ -46,6 +46,8 @@ final class ShelfModel {
 
   private let open: () async throws -> Contents
   private let location = LocationFinder()
+  /// A fix is judged against this, since a long receipt can take minutes to scan.
+  private var scanBegan = Date.distantPast
   private var store: ReceiptStore?
   /// Two attempts at once would each settle the same interrupted saves.
   private var isStarting = false
@@ -82,12 +84,13 @@ final class ShelfModel {
   /// so it isn't asked.
   func scanStarts() {
     nearby = Nearby()
+    scanBegan = .now
     if !stores.isEmpty { location.start() }
   }
 
   /// The scanner closed without a scan.
   func scanEnds() {
-    location.stop()
+    _ = location.finish()
   }
 
   /// Saves a scan at once, before it is named, so that closing the app loses nothing.
@@ -95,13 +98,14 @@ final class ShelfModel {
     guard let store, !isSaving else { return }
     isSaving = true
     defer { isSaving = false }
+    // Before saving, which can take a while. A second try finds what the first worked out.
+    if let fix = location.finish() {
+      nearby = StoreFinder.look(around: fix, at: scanBegan, in: stores)
+    }
     do {
       var receipt = try await store.save(
         pageCount: scan.pageCount, scannedAt: scan.scannedAt, timeZone: .current, store: nil,
         page: { try await scan.page($0) })
-      if !stores.isEmpty, let fix = await location.result() {
-        nearby = StoreFinder.look(around: fix, at: scan.scannedAt, in: stores)
-      }
       if let suggested = nearby.suggested,
         let named = try? await store.refile(
           receipt.id, day: receipt.day, store: suggested.choice(.nearby))
@@ -111,7 +115,6 @@ final class ShelfModel {
       await refresh()
       justScanned = receipt
     } catch {
-      location.stop()
       problem = SaveProblem(reason: error, scan: scan)
     }
   }
