@@ -8,7 +8,6 @@ import {
   useIngredient,
   useProducts,
   useUnits,
-  type IngredientSummary,
   type Product,
   type ProductCreateInput,
   type ProductListItem,
@@ -446,9 +445,7 @@ function AddProductDrawer({
 }) {
   // When arriving from an ingredient page, preselect that ingredient once it loads.
   const preset = useIngredient(presetId);
-  const presetSummary: IngredientSummary | null = preset.data
-    ? ingredientSummary(preset.data)
-    : null;
+  const presetSummary = preset.data ? ingredientSummary(preset.data) : null;
   if (presetId && preset.isPending) {
     return (
       <Drawer
