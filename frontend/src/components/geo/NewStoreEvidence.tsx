@@ -63,7 +63,11 @@ export function NewStoreEvidence({
         onMapClick={(lat, lon) => onPin({ lat, lon })}
         onMapError={setMapError}
       />
-      {mapError ? <Alert tone="error">{mapError}</Alert> : null}
+      {mapError ? (
+        <Alert tone="error" className="wrap-anywhere">
+          {mapError}
+        </Alert>
+      ) : null}
       {unmoved ? <p className={hintClass}>{SOURCES[given.source]}</p> : null}
       <DraftPointControl draft={pin} onPoint={onPin} disabled={disabled} />
     </div>
