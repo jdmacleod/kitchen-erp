@@ -82,7 +82,11 @@ def _lonlat(z: int, x: int, y: int, point: mvt.TilePoint) -> tuple[float, float]
     return lat, lon
 
 
-def _distance_m(a: tuple[float, float], b: tuple[float, float]) -> float:
+# Two labels this close with one name are one place.
+SAME_LABEL_M = 20
+
+
+def distance_m(a: tuple[float, float], b: tuple[float, float]) -> float:
     lat1, lon1, lat2, lon2 = map(math.radians, (*a, *b))
     h = (
         math.sin((lat2 - lat1) / 2) ** 2
@@ -257,7 +261,7 @@ def _search(tiles_path: str, query: str, lat: float | None, lon: float | None) -
             continue
         seen.add(key)
         distance = (
-            _distance_m((lat, lon), (hit.lat, hit.lon))
+            distance_m((lat, lon), (hit.lat, hit.lon))
             if lat is not None and lon is not None
             else None
         )
@@ -272,7 +276,7 @@ def _search(tiles_path: str, query: str, lat: float | None, lon: float | None) -
 
 
 def pois_within(tiles_path: str, lat: float, lon: float, radius_m: float) -> list[PlaceHit]:
-    """Every named point of interest within ``radius_m``, nearest first."""
+    """Every named point of interest within ``radius_m``, nearest first, each once."""
     with _lock:
         extract = _extract(tiles_path)
         z = extract.max_zoom
@@ -281,6 +285,17 @@ def pois_within(tiles_path: str, lat: float, lon: float, radius_m: float) -> lis
             for x, y in _tiles_around(lat, lon, radius_m, z)
             for hit in extract._hits(z, x, y, None, "poi", "pois")
         ]
-    placed = [(_distance_m((lat, lon), (h.lat, h.lon)), h) for h in hits]
+    placed = [(distance_m((lat, lon), (h.lat, h.lon)), h) for h in hits]
     near = sorted((p for p in placed if p[0] <= radius_m), key=lambda p: (p[0], p[1].name))
-    return [PlaceHit(h.name, h.kind, h.detail, h.lat, h.lon, metres) for metres, h in near]
+    out: list[PlaceHit] = []
+    for metres, h in near:
+        # A label near a tile's edge is drawn in both tiles, a hair apart.
+        if any(
+            _fold(o.name) == _fold(h.name)
+            and o.detail == h.detail
+            and distance_m((o.lat, o.lon), (h.lat, h.lon)) <= SAME_LABEL_M
+            for o in out
+        ):
+            continue
+        out.append(PlaceHit(h.name, h.kind, h.detail, h.lat, h.lon, metres))
+    return out

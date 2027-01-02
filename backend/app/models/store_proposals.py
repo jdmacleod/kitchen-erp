@@ -76,7 +76,7 @@ class StoreProposal(UUIDPrimaryKey, Timestamped, Base):
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="waiting")
     # What the server worked out, as {field: {"value", "source"}} (store_filling).
     proposed: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
-    # How many read receipts that came from, so a change in them is noticed.
+    # How many readings of its receipts that came from, so another one is noticed.
     receipts_read: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     # The store it turned out to be, when accepted or matched.
     vendor_location_id: Mapped[uuid.UUID | None] = mapped_column(

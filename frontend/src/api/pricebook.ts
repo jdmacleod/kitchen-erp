@@ -409,7 +409,7 @@ export function formatAge(
   observedAt?: string,
 ): string {
   // Age is a whole number of days for display only, never money; Number() is safe here.
-  let days: number | null =
+  let days =
     ageDays === null || ageDays === undefined || ageDays === ""
       ? null
       : Math.floor(Number(ageDays));

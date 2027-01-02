@@ -1,7 +1,7 @@
 """What the server fills in on a store proposal (19, 6D).
 
 ``proposed`` is the fields with where each came from, ``receipts_read`` how many
-receipts they came from. A check refuses a pin on a decided proposal, as 0080 does
+readings of its receipts they came from. A check refuses a pin on a decided proposal, as 0080 does
 for the phone's position.
 
 Downgrade drops both; they can be worked out again while a proposal is open.

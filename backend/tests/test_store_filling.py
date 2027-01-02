@@ -3,6 +3,7 @@ the synthetic grid; the map extract and OpenStreetMap's answers are made here.""
 
 from __future__ import annotations
 
+import json
 import uuid
 from collections.abc import Iterator
 from decimal import Decimal
@@ -188,6 +189,57 @@ async def test_a_later_receipt_adds_what_the_first_lacked(reader: Reader):
     assert fields["phone"] == ("(555) 555-0188", "receipt")
 
 
+async def test_a_clearer_reading_of_the_same_receipt_counts(
+    reader: Reader, owner_conn: asyncpg.Connection
+):
+    body = await reader.read("blurred", header={"merchant_name": "QUILLFISH", "total": "4.00"})
+    assert await fill() is True
+    assert await fill() is False
+    # "Transcribe again" adds a header result to the same job. An attempt that failed
+    # is kept as well, and neither counts nor hides the reading before it.
+    job = uuid.UUID(body["job"]["id"])
+    add = (
+        "INSERT INTO ingest_stage_result"
+        " (id, job_id, stage, adapter, adapter_version, output, duration_ms)"
+        " VALUES (gen_random_uuid(), $1, 'header', 'test', '1', $2::jsonb, 1)"
+    )
+    await owner_conn.execute(add, job, json.dumps({"ok": False, "error": "model_unavailable"}))
+    assert await fill() is False
+    await owner_conn.execute(add, job, json.dumps(HEADER))
+    await owner_conn.execute(add, job, json.dumps({"ok": False, "error": "model_unavailable"}))
+    assert await fill() is True
+    assert plain(await proposal())["phone"] == ("(555) 555-0188", "receipt")
+    assert await fill() is False
+
+
+async def test_a_receipt_read_while_filling_in_is_not_missed(
+    reader: Reader, admin_client, monkeypatch: pytest.MonkeyPatch
+):
+    """The first receipt names one known store; before the proposal closes as that
+    store, another receipt names a different one."""
+    vendor, _ = await quillfish(admin_client, north(5000), receipt_identifiers=["0588"])
+    await make_location(admin_client, "Dock", north(9000), vendor_id=vendor, phone="555-555-0177")
+    await reader.read("one")
+    printed = store_filling._printed
+
+    async def slow(db: Any, proposal_id: uuid.UUID) -> list:
+        out = await printed(db, proposal_id)
+        monkeypatch.setattr(store_filling, "_printed", printed)
+        await db.commit()
+        await reader.read(
+            "two",
+            header={"merchant_name": "QUILLFISH GROCER", "phone_text": "555-555-0177"},
+            text="QUILLFISH GROCER\n555-555-0177\nKELP 4.00\nTOTAL 4.00",
+        )
+        return out
+
+    monkeypatch.setattr(store_filling, "_printed", slow)
+    assert await fill() is True
+    assert (await proposal()).status == "waiting"
+    assert await fill() is True
+    assert (await proposal()).status == "ready"
+
+
 # --- the map extract --------------------------------------------------------------------------
 
 
@@ -231,6 +283,13 @@ async def test_with_no_name_and_two_food_shops_none_is_guessed(reader: Reader, n
     assert set((await proposal()).proposed) == {"kind"}
 
 
+async def test_one_shop_drawn_in_two_tiles_is_one_shop(reader: Reader, no_map: Path):
+    draw(no_map, (60, "Larkspur Deli", "deli"), (61, "Larkspur Deli", "deli"))
+    await reader.read("edge", header={"total": "4.00"})
+    await fill()
+    assert plain(await proposal())["name"] == ("Larkspur Deli", "map")
+
+
 async def test_a_damaged_extract_costs_only_its_own_fields(reader: Reader, no_map: Path):
     no_map.mkdir()
     (no_map / "basemap.pmtiles").write_bytes(b"not a map")
@@ -265,6 +324,27 @@ async def test_openstreetmap_fills_what_the_receipt_lacks(reader: Reader, overpa
     assert fields["website"] == ("https://quillfish.example", "osm")
     assert fields["opening_hours"][1] == "osm" and fields["kind"] == ("chain", "osm")
     assert fields["address"] == ("Berth 12, Saltmarsh", "receipt")
+
+
+async def test_openstreetmaps_nearest_branch_is_the_one(reader: Reader, overpass):
+    """Both are inside the wider circle it was asked about, and the far one sorts first."""
+    far, near = north(140), north(30)
+    overpass.elements = [
+        osm_node(70, "Quillfish Grocer", *far, address={"phone": "+1 555 555 0170"}),
+        osm_node(71, "Quillfish Grocer", *near, address={"phone": "+1 555 555 0171"}),
+    ]
+    await reader.read("branches", header={**HEADER, "phone_text": None})
+    await fill()
+    assert plain(await proposal())["phone"] == ("+1 555 555 0171", "osm")
+
+
+async def test_openstreetmaps_shop_beyond_reach_is_not_the_one(reader: Reader, overpass):
+    overpass.elements = [
+        osm_node(70, "Quillfish Grocer", *north(200), address={"phone": "+1 555 555 0170"})
+    ]
+    await reader.read("beyond", header={**HEADER, "phone_text": None})
+    await fill()
+    assert "phone" not in (await proposal()).proposed
 
 
 async def test_openstreetmap_is_not_told_where_the_phone_stood(

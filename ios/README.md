@@ -28,6 +28,13 @@ argument `--sample-receipts` (debug builds only; they go in a temporary folder).
 Files added under `App/` join the app by themselves. When Xcode does rewrite the project
 file it drops the `pii-scan` comments on `buildActionMask`; put them back before committing.
 
+## Which build is on the phone
+
+**Settings > This build** in the app shows the version, the commit, whether the files had
+changed since it, and when it was built; "Copy build details" puts that in one line for an
+issue. Every build writes it (`Config/record-build.sh`). Two builds with uncommitted
+changes show the same commit, so compare their times.
+
 ## On your iPhone
 
 1. Copy `Config/Local.xcconfig.example` to `Config/Local.xcconfig` and fill it in.

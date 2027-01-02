@@ -139,7 +139,7 @@ export function list(over: Partial<ShoppingList> = {}): ShoppingList {
   };
 }
 
-export const archivedList: ShoppingList = list({
+export const archivedList = list({
   id: archivedListId,
   status: "archived",
   created_at: "2026-10-01T08:00:00Z",
