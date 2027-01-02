@@ -262,6 +262,20 @@ links reach outside the deployment, and only when switched on.
   docker compose exec api kerp receipts offer-replay
   ```
 
+- **Is it probably at home? (#680).** A test of a guess that later plans rest on;
+  nothing uses it yet. The first command writes about 40 ingredient names to
+  `data/at-home/round-1-sheet.txt`. Mark each `y` or `n` against your kitchen, then
+  run the second, which prints counts only. Leave `round-1-guesses.json` closed until
+  you have answered. Neither command changes the database:
+
+  ```bash
+  docker compose exec api kerp at-home sheet
+  docker compose exec api kerp at-home score
+  ```
+
+  With several kitchens, add `--kitchen "Name"` to the first. Share the counts, not
+  the sheet.
+
 - **OpenStreetMap links**, off unless `ENABLE_OVERPASS=true`. With it on, a
   location's card offers "Link to OpenStreetMap", which lists the places within
   250 m of its pin and fills in the address, hours, phone and website it is
