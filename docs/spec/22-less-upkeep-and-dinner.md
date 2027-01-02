@@ -118,8 +118,8 @@ the system filed, filing stops, the trial starts again from zero, and Home says 
 
 5A (`21`) guesses what is probably at home. 21 first shows that on the phone, under
 Cook (6G). 5B shows it on the web, where the server can always be reached at home, so
-dinner doesn't wait for 6E. 5A therefore moves ahead of 6E, and brings the `staple`
-flag and its one-time confirmation with it.
+dinner doesn't wait for the phone. 5A can start once its accuracy test has passed. The
+staples it needs are assumed by the server and corrected with a tap (21, 6E).
 
 **The page** is Dinner, under Cook, for the kitchen in the switcher.
 
@@ -133,8 +133,7 @@ flag and its one-time confirmation with it.
   the kitchen's list. Today `from-recipe` (`17`, 4A) adds every line, so 5B extends it
   to take the ingredients to leave off. Without that field it works as now. Ingredients
   left off because they are *probably* at home are named, and one tap adds them.
-- **Cooked it** records the day, and asks "Anything used up?" with nothing ticked (`21`,
-  Q3).
+- **Cooked it** records the day in one tap and asks nothing more (`21`, Q3).
 - **Have / out** works from any ingredient on the page, as in 5A.
 
 Price is shown where a recipe has one, and never decides the order: few recipes have
@@ -153,7 +152,7 @@ corrections are kept once, on the server, whichever screen they came from.
 - **5B.3** Picking adds each missing ingredient once. Taking the pick off removes only unticked items that it alone added.
 - **5B.4** Ingredients left off are not on the list, and are named with the reason from 5A. Adding a recipe from its own page still adds every line, as in 4A.
 - **5B.5** Two people picking the same recipe make one pick.
-- **5B.6** "Cooked it" twice on one day records one cooking, and with nothing ticked changes no guess.
+- **5B.6** "Cooked it" twice on one day records one cooking and changes no guess.
 - **5B.7** Changing kitchen changes the guess, the picks and the list together.
 - **5B.8** With no purchases, the page explains what it needs and offers to start from picked ingredients.
 - **5B.9** No cost or plan changes with the guess, and no wording calls food safe or unsafe.

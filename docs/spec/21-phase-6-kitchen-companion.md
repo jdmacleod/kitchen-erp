@@ -1,9 +1,10 @@
 # 21 — Phase 6, later passes: the phone in the kitchen and the shop
 
-**Status: proposed 2027-01-01. Not approved for building.** It proposes what follows
-receipt capture (`19`) and a light first slice of Phase 5. The research behind it is
-in `docs/designs/ios-companion-research.md`. Seven questions were ruled on that day;
-the rulings are folded into the text and listed at the end.
+**Status: 6E approved for building 2027-01-01 (#706), without waiting for spec 19's
+four-week check. The other slices are proposed, each with its own approval to come.**
+It sets out what follows receipt capture (`19`) and a light first slice of Phase 5. The
+research behind it is in `docs/designs/ios-companion-research.md`. Thirteen questions
+were ruled on that day; the rulings are folded into the text and listed at the end.
 
 Spec 19 makes the phone a camera, a filing drawer and a courier. This document asks
 what else a phone can do that the web pages cannot, given that it meets the
@@ -34,23 +35,31 @@ Nobody keeps a stock list by hand.
 
 | Slice | What it adds | Needs | Build only if |
 |---|---|---|---|
-| **6E Carry** | A copy of the recipes on the phone; browse, search, and Shop | 6C | Spec 19's four-week check shows the app is used |
-| **6H In the aisle** | The list offline; price checks; shelf prices | 6E | — |
+| **6E Carry** | A copy of the recipes on the phone; browse, search, Shop, and sharing a recipe. Then dinners from today's shopping | 6C | Approved. The last part waits for a count |
 | **6F At the stove** | Steps, timers, "Cooked it" | 6E | — |
+| **6H In the aisle** | The list offline; price checks; shelf prices | 6E | — |
 | **5A Probably at home** | The server's guess, its reasons, and corrections | — | The accuracy test passes |
 | **6G Cook, and use it up** | What can be made tonight; one weekly suggestion | 5A, 6E | — |
 | **6I Capture more** | Products; then recipe links and pages | 6C | — |
-| **6J Decide together** | A shortlist that people say yes or no to | 6G | More than one person uses the app |
+| **6J Decide together** | A shortlist that people say yes or no to | 6G | On hold: sharing a recipe covers most of it |
 
-**Order (2027-01-01, `22`).** Dinner comes first, so 5A is proposed ahead of 6E, for the web
-page in 5B. It brings the `staple` flag described under 6E with it. The phone slices keep
-their order.
+**Order.** The table is in building order. 6E comes first because the later slices need
+the copy, and because it answers the shrimp question by itself, before any guessing. 6F
+follows because it needs nothing typed in and 265 of the 301 recipes have a timer, while
+6H needs a habit the household does not have yet (Q7, as revised). Until 6H, 6E keeps a
+plain list of what a recipe needs. 5A starts when its accuracy test has passed, whichever
+slice is then under way; `22` uses it on the web first.
 
-Apart from that, the table is in building order. 6E, 6H, 6F, 5A and 6G are the medium term, 6I and 6J
-the longer term. 6E comes first because the later slices need the copy, and because it
-answers the shrimp question by itself, before any guessing. 6H follows it because the
-household's list goes unused mostly for want of working in the shop (Q7). Each slice
-gets its own approval.
+## It gives before it asks
+
+People leave systems like this one because of the upkeep. In this household's own
+history (`22`), some 1,060 product proposals and 1,030 lines were decided by hand, and
+the list and the planner were never used. So each slice must meet these before it ships:
+
+- **G1 — Useful within a minute of connecting,** with nothing to set up, confirm or fill in.
+- **G2 — No backlog.** The phone shows no queue of work and no badge for chores. Spec 19's badge for receipts not yet sent stays.
+- **G3 — Nothing to catch up on.** After a month unused, the app opens as it did, with no list of what was missed.
+- **G4 — One question at a time at most.** Leaving it unanswered costs nothing, and it is not asked again that day.
 
 ## Rules for every slice
 
@@ -73,7 +82,7 @@ Each part is its own endpoint with its own `ETag`, answering `304` when unchange
 | Endpoint | Slice | Holds |
 |---|---|---|
 | `GET /api/v1/phone/recipes` | 6E | Recipes with status `ok`: title, path, tags, servings, time, source, steps, and ingredient lines with the ingredient each resolves to |
-| `GET /api/v1/phone/ingredients` | 6E | Active ingredients: name, spellings, `category_key`, the kind they belong to, and whether they are a staple |
+| `GET /api/v1/phone/ingredients` | 6E | Active ingredients: name, spellings, `category_key`, the kind they belong to, and whether they are a staple, `assumed` or `said` |
 | `GET /api/v1/phone/at-home` | 5A | Per kitchen: the guess for each ingredient, its reason and its dates |
 | `GET /api/v1/phone/list` | 6H | Each kitchen's open list |
 | `GET /api/v1/phone/prices` | 6H | Per product and per ingredient: usual price, best recent price, with unit, store and date; barcodes |
@@ -98,8 +107,11 @@ phone's lock.
 | `kitchen:read` | The endpoints above |
 | `kitchen:record` | `POST /api/v1/phone/events` |
 
-A phone gains them only when a person connects it again and chooses them, so an app
-update never widens what a phone can read.
+A phone gains `kitchen:read` when a person allows it: **Connect a phone** includes it and
+says so, and a phone connected earlier is given it with **Allow recipes** beside its name
+in Settings > API tokens, with no second code to scan. `kitchen:record` is given with it
+once 6E's corrections are built. An app update never widens what a phone can read, and a
+phone without them keeps sending receipts.
 
 ## Events
 
@@ -131,6 +143,9 @@ Choosing one lists the recipes that use it, fewest things to buy first.
   one of its kinds, each saying which kind it calls for.
 - **What else it takes.** Every other ingredient is listed as *staple*, *to buy*, or
   *not matched*. With 5A it can also be *probably at home*.
+- **A line not matched to an ingredient still counts.** Its words are searched too, and
+  the recipe is listed as *matched by name*. So Shop works before anyone has matched
+  anything.
 - **Negligible lines**, such as "to taste", are never counted as things to buy. A
   recipe used inside another brings its own ingredients.
 - **A recipe inside another that can't be followed**, because it is missing, unreadable
@@ -142,15 +157,55 @@ Choosing one lists the recipes that use it, fewest things to buy first.
 - **Taking it further.** "Need these" keeps the missing ingredients as a plain list on
   the phone. From 6H it adds them to the kitchen's list.
 
-**Staples** are ingredients a household always has: salt, oil, flour. An ingredient
-gains a `staple` flag, set by a person. The server proposes the first set from how many
-recipes use each one, and a person confirms it once. Seventeen names appear in 25 or more of the 301 recipes,
-and setting them aside takes the median recipe from 10 ingredients to 6.
+**Staples** are ingredients a household always has: salt, oil, flour. The server assumes
+them, and nobody confirms a list: an ingredient is assumed to be a staple when at least
+one recipe in twelve uses it, at least five do, and it keeps for months (`shelf_stable` or
+`shelf_months`, `15`). Onions and eggs are in many recipes and are still bought, so they
+are never assumed. Setting the 17 most common names aside took the median recipe from 10
+ingredients to 6; the last condition will leave somewhat more.
+
+An assumed staple reads "probably at home", never as a fact. One tap says "we don't keep
+this" or "we always have this". That is an event, holds for every phone and the web, and
+is never overwritten by the assumption.
+
+**Share this recipe.** Every recipe has Share, which opens the iPhone's own share sheet:
+Messages, Mail, AirDrop, Notes, or a printer.
+
+- **Whoever gets it needs nothing.** It holds the whole recipe, never a link to the
+  household's server, which nobody outside can open. Text is the default, laid out to read
+  well in a message: title, servings, ingredients, numbered steps, and who it came from.
+  "As a page" makes a PDF for printing or keeping.
+- **What to buy** can be added with one switch, off at first: "Dinner tonight? We need
+  lemon and parsley." This is most of what "decide together" (6J) is for.
+- **Recipes used inside it come along**, after the main one, so that it can be cooked.
+- **The source is credited**, with its web address when the recipe has one.
+- **Nothing about the household goes with it:** no price, store, kitchen, file path or
+  note kept in Kitchen ERP. A recipe under `private/` says so before the sheet opens.
+- It works with no signal; the message waits like any other.
+
+**Dinners from today's shopping.** A receipt is a chore, so it gives something back. Once
+a receipt sent from this phone has been read, the app shows "From today's shopping: 4
+dinners", with what each still needs.
+
+- It uses what was just bought and the staples. It makes no guess about the rest of the
+  kitchen, and says so: everything else is listed as *to buy*.
+- It counts only lines the system recognised, from a product code or wording a person has
+  confirmed. The receipt need not have been reviewed. Nothing is committed by this, and it
+  does not ask for the other lines to be matched.
+- A recipe counts when it uses at least two things from the receipt that are not staples,
+  and needs at most two more.
+- It is shown once, in the app, for shopping no more than two days old. It is not a
+  notification, and nothing is shown when there is nothing to offer.
+
+**A count comes first.** `kerp dinners-from-shopping` reads past receipts, changes nothing
+and prints counts only: for how many receipts there would have been a dinner, and how many
+each. It is built only if at least half of the grocery receipts with five or more
+recognised lines give one. The numbers above may be adjusted once.
 
 ### Acceptance criteria
 
 - **6E.1** In airplane mode, after a restart, every recipe in the copy can be found, opened and read.
-- **6E.2** Choosing an ingredient lists every recipe with a line that resolves to it, to one of its kinds, or to the kind it belongs to, and no others above "Also".
+- **6E.2** Choosing an ingredient lists every recipe with a line that resolves to it, to one of its kinds, or to the kind it belongs to. Recipes that only match by name follow, and say so. No others appear above "Also".
 - **6E.3** Results are ordered by things to buy, then title. Staples and negligible lines never count as things to buy.
 - **6E.4** A recipe with an unmatched ingredient says so and is never shown as complete.
 - **6E.5** An ingredient used by no recipe says that, and still offers the same category.
@@ -160,6 +215,55 @@ and setting them aside takes the median recipe from 10 ingredients to 6.
 - **6E.9** The age of the copy is shown on Shop and Recipes.
 - **6E.10** Quantities shown on the phone match the web's text for the same recipe.
 - **6E.11** A recipe that uses a missing or unreadable recipe, and two recipes that use each other, are shown as incomplete, naming the part, and never as needing nothing more.
+- **6E.12** With no ingredient matched and no staple confirmed, choosing "shrimp" still finds every recipe whose lines name it.
+- **6E.13** A shared recipe can be cooked from by someone with no app: every ingredient, amount and step, in order, including those of recipes used inside it.
+- **6E.14** A test with every private field filled in finds no price, store, kitchen, server address, file path or kept note in what is shared, as text or as a page.
+- **6E.15** Sharing works in airplane mode, with VoiceOver and with the largest text.
+- **6E.16** Saying an ingredient is or is not a staple offline reaches the server once, holds on every phone, and is not undone when recipes change.
+- **6E.17** Dinners from today's shopping uses only recognised lines, commits nothing, and appears before the receipt is reviewed.
+- **6E.18** It is shown once for a receipt, never for shopping more than two days old, and never empty.
+- **6E.19** Every recipe it names uses two or more things bought that day that are not staples, and lists everything else it needs.
+
+## 6F — At the stove
+
+**Steps.** One step fills the screen, with its ingredients and amounts beside it, and
+the screen stays on. Moving on takes one large tap or a swipe. Leaving and returning
+keeps the place.
+
+**Servings** can be changed. The phone scales the amounts it knows as numbers, and
+shows an amount it cannot scale as written. It does not change numbers in the text of a
+step, and says so when the two may differ.
+
+**Timers.** A timer in a step is a button. 265 of the 301 recipes have at least one.
+Timers use Apple's AlarmKit, in iOS 26 and later: a countdown on the Lock Screen and in
+the Dynamic Island, and an alert that sounds through silent mode and Focus.
+
+- It needs the person's permission, an explanation of why, and a widget extension for
+  the countdown. Without permission, timers run while the screen is open and say that
+  they will not ring otherwise.
+- Apple's pages do not say how many can run at once. This is tested on a real iPhone
+  before the slice is called done.
+- A range such as "8 to 10 minutes" rings at the shorter time and offers the rest.
+- All of the collection's 898 timers are unnamed, so the label is taken from the step
+  and the recipe's title.
+
+**"Cooked it."** The last step offers it. It records the recipe, the day and the
+kitchen in one tap, and asks nothing more. Cooking alone never marks anything as gone:
+using one egg does not finish the box. With 5A, *out* is one tap on the ingredient itself.
+
+On the web, a recipe shows when it was last cooked.
+
+### Acceptance criteria
+
+- **6F.1** With the phone locked and silenced, a timer started in a step rings at its time.
+- **6F.2** Two timers started in different steps both ring, each naming its step.
+- **6F.3** With permission refused, a timer still counts on screen and says it will not ring when the screen is off.
+- **6F.4** The screen does not sleep on a step, and does elsewhere in the app.
+- **6F.5** Force-quitting part way and reopening returns to the same step, with running timers intact.
+- **6F.6** Doubling the servings doubles each numeric amount exactly, in decimal arithmetic; "a pinch" stays as written.
+- **6F.7** "Cooked it" offline appears on the web once after syncing, on the day it was cooked, however many times it is sent.
+- **6F.8** "Cooked it" is one tap, asks no question and changes no guess.
+- **6F.9** Every step, timer and button works with VoiceOver and the largest text.
 
 ## 6H — In the aisle
 
@@ -189,48 +293,6 @@ wait in the inbox (non-negotiable 8).
 - **6H.3** A barcode the copy does not know can still be kept with its price, and reaches the inbox.
 - **6H.4** Every comparison shows the date of the price it compares with.
 - **6H.5** Arithmetic on the phone is decimal and agrees with the server's for the same inputs.
-
-## 6F — At the stove
-
-**Steps.** One step fills the screen, with its ingredients and amounts beside it, and
-the screen stays on. Moving on takes one large tap or a swipe. Leaving and returning
-keeps the place.
-
-**Servings** can be changed. The phone scales the amounts it knows as numbers, and
-shows an amount it cannot scale as written. It does not change numbers in the text of a
-step, and says so when the two may differ.
-
-**Timers.** A timer in a step is a button. 265 of the 301 recipes have at least one.
-Timers use Apple's AlarmKit, in iOS 26 and later: a countdown on the Lock Screen and in
-the Dynamic Island, and an alert that sounds through silent mode and Focus.
-
-- It needs the person's permission, an explanation of why, and a widget extension for
-  the countdown. Without permission, timers run while the screen is open and say that
-  they will not ring otherwise.
-- Apple's pages do not say how many can run at once. This is tested on a real iPhone
-  before the slice is called done.
-- A range such as "8 to 10 minutes" rings at the shorter time and offers the rest.
-- All of the collection's 898 timers are unnamed, so the label is taken from the step
-  and the recipe's title.
-
-**"Cooked it."** The last step offers it. It records the recipe, the day and the
-kitchen. With 5A it also asks "Anything used up?", listing that recipe's
-ingredients with none ticked and easy to skip. Cooking alone never marks anything as gone: using
-one egg does not finish the box.
-
-On the web, a recipe shows when it was last cooked.
-
-### Acceptance criteria
-
-- **6F.1** With the phone locked and silenced, a timer started in a step rings at its time.
-- **6F.2** Two timers started in different steps both ring, each naming its step.
-- **6F.3** With permission refused, a timer still counts on screen and says it will not ring when the screen is off.
-- **6F.4** The screen does not sleep on a step, and does elsewhere in the app.
-- **6F.5** Force-quitting part way and reopening returns to the same step, with running timers intact.
-- **6F.6** Doubling the servings doubles each numeric amount exactly, in decimal arithmetic; "a pinch" stays as written.
-- **6F.7** "Cooked it" offline appears on the web once after syncing, on the day it was cooked, however many times it is sent.
-- **6F.8** "Cooked it" with nothing ticked changes no guess.
-- **6F.9** Every step, timer and button works with VoiceOver and the largest text.
 
 ## 5A — Probably at home
 
@@ -337,6 +399,9 @@ wait for it.
 
 ## 6J — Decide together
 
+**On hold (2027-01-01).** Sharing a recipe (6E) lets someone ask "this one tonight?"
+without the other person having the app. This slice is taken up only if that falls short.
+
 Someone picks three to five recipes for tonight or the week. Others in the household
 say yes or no on their own phones. The app shows where people agree, and someone
 chooses. The chosen recipe can fill the list and is offered first under Cook.
@@ -361,9 +426,10 @@ the phone are worth another look once 6G is in use, and none is needed for it.
 
 ## Is it working?
 
-Four weeks after each slice, as counts only:
+Four weeks after each slice, as counts only. This is a look back, not a gate: a part that
+goes unused is mended or taken out before anything is built on it.
 
-- **6E:** how many Shop searches ended with a recipe opened.
+- **6E:** how many Shop searches ended with a recipe opened, how many recipes were shared, and how many dinners from a receipt were opened. Not which, nor with whom.
 - **6F:** how many dinners were cooked from the phone.
 - **5A:** the share of *probably* answers that someone corrected to *out*.
 - **6G:** how many suggestions were cooked.
@@ -374,9 +440,15 @@ is never sent.
 ## Rulings (2027-01-01)
 
 - **Q1 — How sure is *probably*?** The table in 5A, and at least 8 in 10 right before any code.
-- **Q2 — Staples.** The server suggests them from how many recipes use each one; a person confirms once, for every kitchen together.
-- **Q3 — "Cooked it" and what was used up.** It asks, with nothing ticked, and is easy to skip.
+- **Q2 — Staples.** *Revised the same day.* The server assumes them from how many recipes use each one and how long it keeps; a tap corrects one, for every kitchen together. Nobody confirms a list.
+- **Q3 — "Cooked it" and what was used up.** *Revised the same day.* One tap, and no question.
 - **Q4 — Two phones and one tick.** The latest wins, by when it happened.
 - **Q5 — One app or two.** One app, renamed **Skaf** when 6E ships. The name is short for *skafferi*, Swedish for pantry; the short form is our own, not everyday Swedish. Trademarks have not been checked, and should be before the app is ever published.
 - **Q6 — A captured recipe.** Links and photos are kept in an inbox and converted by hand for now.
-- **Q7 — Why the list goes unused.** Mostly because it does not work in the shop, so 6H follows 6E.
+- **Q7 — Why the list goes unused.** Mostly because it does not work in the shop. *Revised the same day:* 6F comes before 6H, because it asks for nothing.
+- **Q8 — When to build 6E.** Now, without spec 19's four-week check.
+- **Q9 — Upkeep.** Every slice meets G1 to G4.
+- **Q10 — What a receipt gives back.** Dinners from what was just bought, if the count says it is worth having.
+- **Q11 — Deciding together.** By sharing a recipe; 6J is on hold.
+- **Q12 — Sharing.** The whole recipe through the iPhone's share sheet, readable without the app, with nothing about the household.
+- **Q13 — Phones already connected.** Given recipes from Settings, with no second code.
