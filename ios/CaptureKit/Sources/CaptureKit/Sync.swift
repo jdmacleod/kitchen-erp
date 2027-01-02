@@ -45,6 +45,11 @@ public struct Sync: Sendable {
         let list = try await server.stores()
         report.connection = found.learning(from: list)
         report.stores = try? storeList.replace(with: list)
+        // Before sending, so that what waits goes under the store its new one became. The
+        // server knows it by the old id too, so this never holds a receipt back.
+        if let stores = report.stores {
+          try? await receipts.settle(storeList.decisions(), in: stores)
+        }
       } catch ServerTrouble.unwell {
         // Receipts don't wait for the list: the last one still serves.
         report.trouble = .unwell
@@ -71,10 +76,12 @@ public struct Sync: Sendable {
     _ receipt: Receipt, _ image: Data, to server: Server, _ report: inout SyncReport
   ) async throws {
     do {
-      switch try await server.send(receipt, image: image) {
+      let new = try await receipts.newStores().first { $0.id == receipt.store?.newStore }
+      switch try await server.send(receipt, newStore: new, image: image) {
       case .accepted(let document, let storeDropped):
         try await receipts.markSent(
           receipt.id, document: document, storeDropped: storeDropped, at: .now)
+        if let new, !storeDropped { try? await receipts.markSent(newStore: new.id) }
         report.sent += 1
       case .refused(let reason):
         try await receipts.markRefused(receipt.id, reason)

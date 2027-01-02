@@ -8,6 +8,19 @@ public struct Store: Decodable, Equatable, Identifiable, Sendable {
   public let locationName: String
   public let latitude: Double
   public let longitude: Double
+  /// Made on this phone and not yet decided, so `id` is the phone's own.
+  public let isNew: Bool
+
+  /// A new store, so that a second visit finds it. Nil when its place isn't known.
+  public init?(_ new: NewStore) {
+    guard let place = new.place else { return nil }
+    id = new.id
+    vendorName = new.label
+    locationName = new.detail ?? ""
+    latitude = place.latitude
+    longitude = place.longitude
+    isNew = true
+  }
 
   private enum CodingKeys: String, CodingKey {
     case id
@@ -24,6 +37,7 @@ public struct Store: Decodable, Equatable, Identifiable, Sendable {
     locationName = try values.decode(String.self, forKey: .locationName)
     latitude = try Self.degrees(values, .latitude, limit: 90)
     longitude = try Self.degrees(values, .longitude, limit: 180)
+    isNew = false
   }
 
   /// The server writes decimals as text.
@@ -40,7 +54,11 @@ public struct Store: Decodable, Equatable, Identifiable, Sendable {
 
   /// This store as a receipt's. `source` says who chose it.
   public func choice(_ source: StoreSource) -> StoreChoice {
-    StoreChoice(id: id, name: vendorName, location: locationName, source: source)
+    isNew
+      ? StoreChoice(
+        id: nil, newStore: id, name: vendorName,
+        location: locationName.isEmpty ? nil : locationName, source: source)
+      : StoreChoice(id: id, name: vendorName, location: locationName, source: source)
   }
 }
 
@@ -48,6 +66,8 @@ public struct Store: Decodable, Equatable, Identifiable, Sendable {
 public struct StoreList: Sendable {
   private struct Body: Decodable {
     let items: [Store]
+    /// Missing from a server older than this.
+    let decided: [Decision]?
   }
 
   private let file: URL
@@ -70,6 +90,12 @@ public struct StoreList: Sendable {
     } catch CocoaError.fileReadNoSuchFile {
       return []
     }
+  }
+
+  /// What became of this phone's new stores, as the kept list says.
+  public func decisions() -> [Decision] {
+    guard let data = try? Data(contentsOf: file) else { return [] }
+    return (try? JSONDecoder().decode(Body.self, from: data))?.decided ?? []
   }
 
   /// Keeps a new list. One that can't be understood is refused, and the last one stays.

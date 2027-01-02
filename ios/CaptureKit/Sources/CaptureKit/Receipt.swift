@@ -9,9 +9,11 @@ public enum StoreSource: String, Codable, Sendable {
 }
 
 /// The store a receipt is filed under. `id` is the server's, and nil for a name typed by
-/// hand, which only labels the receipt on this phone.
+/// hand, which only labels the receipt on this phone, and for a new store.
 public struct StoreChoice: Codable, Equatable, Sendable {
   public var id: UUID?
+  /// The phone's own id for a store the server doesn't have yet (`NewStore`).
+  public var newStore: UUID?
   public var name: String
   /// Which of a vendor's locations, when the server's list says.
   public var location: String?
@@ -20,11 +22,15 @@ public struct StoreChoice: Codable, Equatable, Sendable {
   /// The same place, whoever chose it. A typed name has no id, so its label decides.
   public func isSamePlace(as other: StoreChoice) -> Bool {
     if id != nil || other.id != nil { return id == other.id }
+    if newStore != nil || other.newStore != nil { return newStore == other.newStore }
     return ReceiptName.slug(name) == ReceiptName.slug(other.name)
   }
 
-  public init(id: UUID?, name: String, location: String? = nil, source: StoreSource) {
+  public init(
+    id: UUID?, newStore: UUID? = nil, name: String, location: String? = nil, source: StoreSource
+  ) {
     self.id = id
+    self.newStore = newStore
     self.name = name
     self.location = location
     self.source = source

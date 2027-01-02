@@ -60,7 +60,7 @@ async def test_a_new_store_makes_a_proposal_and_nothing_else(
     client_id = str(uuid.uuid4())
     form = new(client_id, new_store_name="  Quillfish\nGrocer ", accuracy_m="12.5")
     body = await sent(phone, "first", lat=HOME_A[0], lon=HOME_A[1], form=form)
-    assert body["store_hint"] is None and body["document"]["has_capture_geo"] is False
+    assert body["store_hint"] == "kept" and body["document"]["has_capture_geo"] is False
     (made,) = await proposals(owner_conn)
     assert str(made["client_id"]) == client_id
     assert (made["status"], made["name"]) == ("waiting", "Quillfish Grocer")

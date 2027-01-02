@@ -316,3 +316,41 @@ async def test_it_closes_when_its_only_receipt_is_removed(
     await owner_conn.execute("UPDATE ingest_job SET status = 'discarded'")
     assert await settle() is True
     assert (await proposal()).status == "dismissed"
+
+
+# --- back to the phone ------------------------------------------------------------------------
+
+
+async def test_the_phone_learns_what_became_of_its_new_stores(
+    admin_client, phone, waiting, owner_conn: asyncpg.Connection
+):
+    url = "/api/v1/capture/stores"
+    before = await phone.get(url)
+    assert before.json()["decided"] == []
+    made = (await admin_client.post(f"{URL}/{waiting['id']}/accept", json=FORM)).json()
+    after = await phone.get(url, headers={"If-None-Match": before.headers["ETag"]})
+    assert after.status_code == 200
+    assert after.json()["decided"] == [
+        {
+            "new_store_id": str((await proposal()).client_id),
+            "outcome": "accepted",
+            "vendor_location_id": made["location_id"],
+        }
+    ]
+    assert made["location_id"] in [s["id"] for s in after.json()["items"]]
+    same = await phone.get(url, headers={"If-None-Match": after.headers["ETag"]})
+    assert same.status_code == 304
+
+
+async def test_a_dismissed_store_names_no_location_and_is_told_to_its_own_user_only(
+    admin_client, phone, waiting, owner_conn: asyncpg.Connection
+):
+    await admin_client.post(f"{URL}/{waiting['id']}/dismiss")
+    (told,) = (await phone.get("/api/v1/capture/stores")).json()["decided"]
+    assert (told["outcome"], told["vendor_location_id"]) == ("dismissed", None)
+    other = await owner_conn.fetchval(
+        "INSERT INTO app_user (id, email, display_name, password_hash, role)"
+        " VALUES (gen_random_uuid(), 'other@example.com', 'Other', 'x', 'member') RETURNING id"
+    )
+    await owner_conn.execute("UPDATE store_proposal SET user_id = $1", other)
+    assert (await phone.get("/api/v1/capture/stores")).json()["decided"] == []

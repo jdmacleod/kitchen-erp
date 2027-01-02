@@ -11,6 +11,7 @@ from fastapi.responses import Response
 from app.api.deps import CurrentUser, DbSession, scoped_user
 from app.models import AppUser
 from app.schemas.capture import (
+    CaptureDecidedStore,
     CaptureHelloIn,
     CaptureHelloOut,
     CapturePhoneIn,
@@ -19,7 +20,7 @@ from app.schemas.capture import (
     CaptureStoreOut,
 )
 from app.schemas.identity import ApiTokenOut
-from app.services import capture
+from app.services import capture, store_proposals
 
 router = APIRouter(prefix="/capture", tags=["capture"])
 
@@ -31,13 +32,14 @@ router = APIRouter(prefix="/capture", tags=["capture"])
 )
 async def list_stores(
     request: Request,
-    _: Annotated[AppUser, Depends(scoped_user("receipts:capture"))],
+    user: Annotated[AppUser, Depends(scoped_user("receipts:capture"))],
     db: DbSession,
 ) -> Response:
     """Every store a receipt can be filed under, in one answer, with an ETag.
 
     It also says where else this server can be found, which a phone keeps for the day
-    the router gives the server another address.
+    the router gives the server another address, and what became of the new stores
+    this user's phones reported.
     """
     body = (
         CaptureStoreList(
@@ -51,6 +53,14 @@ async def list_stores(
                     parent_location_id=s.parent_location_id,
                 )
                 for s in await capture.stores(db)
+            ],
+            decided=[
+                CaptureDecidedStore(
+                    new_store_id=p.client_id,
+                    outcome=p.status,
+                    vendor_location_id=p.vendor_location_id,
+                )
+                for p in await store_proposals.decided(db, user)
             ],
             addresses=capture.known_addresses(),
         )

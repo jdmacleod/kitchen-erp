@@ -1,7 +1,7 @@
 import CoreLocation
 
-/// Where the phone was when a receipt was scanned. Used on the phone and then forgotten:
-/// it is never saved or sent (docs/spec/19, Decisions).
+/// Where the phone was when a receipt was scanned. Used on the phone and then forgotten,
+/// unless the person says the store is a new one (docs/spec/19, Decisions).
 public struct Fix: Equatable, Sendable {
   public let latitude: Double
   public let longitude: Double
@@ -46,10 +46,17 @@ public enum StoreFinder {
   /// An older fix may be from the last stop.
   static let freshness: TimeInterval = 120
   static let offered = 5
+  /// A pin put by a rougher fix would be a guess, so the person places it instead.
+  static let pinAccuracy = 200.0
 
   /// Sure enough of the place to suggest a store by it.
   public static func isGood(_ fix: Fix) -> Bool {
     (0...goodAccuracy).contains(fix.accuracy)
+  }
+
+  /// Good enough to say where a new store is.
+  static func canPlace(_ fix: Fix, at moment: Date) -> Bool {
+    (0...pinAccuracy).contains(fix.accuracy) && moment.timeIntervalSince(fix.takenAt) <= freshness
   }
 
   /// Looks around `fix`, for a scan begun at `moment`.
