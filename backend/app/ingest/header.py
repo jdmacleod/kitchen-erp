@@ -75,8 +75,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.ingest.schemas import ReceiptHeader
-from app.models import ReceiptDocument
+from app.models import ReceiptDocument, StoreProposal
 from app.models.geo import Place, Vendor, VendorLocation
+from app.models.store_proposals import PROPOSAL_OPEN
 from app.services import phone as phones
 
 HEADER_TASK = (
@@ -339,11 +340,16 @@ class Candidate:
 @dataclass
 class LocationMatch:
     candidates: list[Candidate] = field(default_factory=list)
+    # The person said this is a store the household doesn't have (19, 6D).
+    new_store: bool = False
+    merchant: str = ""
 
     @property
     def confident(self) -> Candidate | None:
         if not self.candidates:
             return None
+        if self.new_store:
+            return self._known_after_all()
         chosen = self.chosen_by_person
         if chosen is not None:
             return None if self.contradicts(chosen) else chosen
@@ -353,6 +359,18 @@ class LocationMatch:
         if len(self.candidates) > 1 and top.score - self.candidates[1].score < CONFIDENT_GAP:
             return None
         return top
+
+    def _known_after_all(self) -> Candidate | None:
+        """The one store whose own number this receipt prints. A like name is not
+        enough: a new branch prints the name of the one the household knows. Nor is a
+        store number beside another store's name, since chains number alike."""
+        known = [
+            c
+            for c in self.candidates
+            if c.phone is not None
+            or (c.identifier is not None and (not self.merchant or c.name_similarity is not None))
+        ]
+        return known[0] if len(known) == 1 else None
 
     @property
     def chosen_by_person(self) -> Candidate | None:
@@ -573,7 +591,16 @@ async def match_location(  # noqa: C901
         candidates.values(),
         key=lambda c: (person and c.hint != "person" and not c.printed, -c.score, c.location_name),
     )
-    return LocationMatch(candidates=[c for c in ranked if c.score > 0])
+    new_store = await db.scalar(
+        select(StoreProposal.id)
+        .join(ReceiptDocument, ReceiptDocument.store_proposal_id == StoreProposal.id)
+        .where(ReceiptDocument.id == document_id, StoreProposal.status.in_(PROPOSAL_OPEN))
+    )
+    return LocationMatch(
+        candidates=[c for c in ranked if c.score > 0],
+        new_store=new_store is not None,
+        merchant=merchant,
+    )
 
 
 # A total line as a till prints it: the label, anything (stars, a colon), then the

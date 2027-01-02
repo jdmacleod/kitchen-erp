@@ -314,6 +314,7 @@ store_proposal(                              -- 6D; a store the household doesn'
   id, user_id FK app_user, client_id,        -- the phone's id for it; UNIQUE (user_id, client_id)
   name?, lat?, lon?, accuracy_m?,            -- a check keeps the position only while open
   status CHECK IN (waiting, ready, accepted, matched, dismissed),
+  proposed jsonb, receipts_read,             -- {field: {value, source}}; no pin once decided
   vendor_location_id FK?, decided_by FK app_user?, decided_at?
 )
 
