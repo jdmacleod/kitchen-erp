@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { flushSync } from "react-dom";
 import { Link, useParams } from "react-router";
 import { errorMessage, isApiError } from "../../api/client";
 import {
@@ -503,6 +504,26 @@ function AddLocationForm({
 const SOURCE_FIELDS: LinkedField[] = ["name", "address", "opening_hours", "phone"];
 const smallAction = "min-h-11 lg:min-h-8 px-2 text-xs";
 
+/** Says that no kitchen is set, and leads to the field that sets one (issue 660). */
+function NoKitchen({ locationName, onSet }: { locationName: string; onSet: () => void }) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-1 text-xs text-neutral-600 dark:text-neutral-400">
+      <span>No kitchen set</span>
+      <span aria-hidden="true">·</span>
+      <Button
+        variant="ghost"
+        className={smallAction}
+        onClick={onSet}
+        aria-label={`Set kitchen for ${locationName}`}
+      >
+        Set kitchen
+      </Button>
+    </div>
+  );
+}
+
+const kitchenFieldId = (locationId: string) => `loc-${locationId}-home`;
+
 function LocationCard({
   location,
   homeBases,
@@ -521,6 +542,11 @@ function LocationCard({
   const linked = location.osm_id !== null;
   const sourced = SOURCE_FIELDS.filter((f) => location.sources[f]);
   const osmError = refresh.error ?? unlink.error;
+  const setKitchen = () => {
+    // The form must be on the page before its field can take the focus.
+    flushSync(() => setEditing(true));
+    document.getElementById(kitchenFieldId(location.id))?.focus();
+  };
   return (
     <div className="rounded-md border border-neutral-200 p-3 text-sm dark:border-neutral-800">
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -551,6 +577,9 @@ function LocationCard({
             <p className="break-all text-xs text-neutral-600 dark:text-neutral-400">
               Store codes on receipts: {location.receipt_identifiers.join(", ")}
             </p>
+          ) : null}
+          {location.home_base_id === null && homeBases.length > 0 ? (
+            <NoKitchen locationName={location.name} onSet={setKitchen} />
           ) : null}
           <div className="flex flex-wrap items-center gap-x-1 text-xs text-neutral-600 dark:text-neutral-400">
             {linked ? (
@@ -871,11 +900,11 @@ function EditLocationForm({
           hint={phoneError(form.phone) ?? sourceHint("phone")}
         />
         <SelectField
-          id={`${prefix}-home`}
+          id={kitchenFieldId(location.id)}
           label="Kitchen"
           value={form.home_base_id}
           onChange={(e) => set("home_base_id", e.target.value)}
-          hint="Cleared means no default base."
+          hint="Cleared means no default kitchen."
         >
           <option value="">None</option>
           {homeBases.map((h) => (

@@ -1,6 +1,9 @@
 services:
   db:
-    image: postgis/postgis:16-3.5
+    # PostgreSQL 16 with PostGIS, built here because the published PostGIS image is for
+    # Intel processors only (docker/db/Dockerfile).
+    image: kitchen-erp-db
+    build: ./docker/db
     environment:
       POSTGRES_USER: kerp_owner
       POSTGRES_PASSWORD: ${DB_OWNER_PASSWORD}
@@ -135,7 +138,9 @@ services:
     # database, and the internal disk the live one is on has no room for one.
     # `make backup-drill` starts it, runs the drill, then stops it and deletes
     # the directory, so a crashed drill leaves nothing behind.
-    image: postgis/postgis:16-3.5
+    # The live server's own image, so a drill restores onto the same PostgreSQL.
+    image: kitchen-erp-db
+    pull_policy: never
     profiles: ["backup"]
     environment:
       POSTGRES_USER: kerp_owner

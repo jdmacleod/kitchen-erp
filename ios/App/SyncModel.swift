@@ -138,7 +138,9 @@ final class SyncModel {
   private func prove(_ new: Connection) async throws(Joining.Problem) -> Connection {
     // Also waits while iOS asks about the local network.
     let absence = await Self.absence(of: new)
-    if absence == .notAllowed || absence == .noWiFi { throw .absent(absence ?? .noAnswer) }
+    if let absence, absence == .notAllowed || absence == .noWiFi, new.isOnlyOnLocalNetwork {
+      throw .absent(absence)
+    }
     do {
       let found = try await Server.find(new)
       return found.learning(from: try await Server(found).stores())
@@ -257,16 +259,18 @@ final class SyncModel {
     repeat {
       wantsAnother = false
       // As it is now, with any address the last round learned.
+      let asked = self.connection ?? connection
       let round = Sync(
-        self.connection ?? connection, receipts: files.receipts, storeList: files.stores)
+        asked, receipts: files.receipts, storeList: files.stores)
       let report = await round.run(
         claim: { [weak self] id in await self?.claim(id, for: connection) ?? false },
         progress: { [weak self] in await self?.step() })
       // Disconnected meanwhile: what this round met no longer matters.
-      guard self.connection?.tokenID == connection.tokenID, !Task.isCancelled else { break }
+      guard let kept = self.connection, kept.tokenID == connection.tokenID, !Task.isCancelled
+      else { break }
       if let found = report.connection {
         hasAnswered = true
-        remember(found)
+        remember(kept.after(found, from: asked))
       }
       trouble = report.trouble
       absence = await whyAbsent(connection)

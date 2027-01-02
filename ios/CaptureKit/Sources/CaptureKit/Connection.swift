@@ -68,10 +68,11 @@ public struct Connection: Codable, Equatable, Sendable {
     return address
   }
 
-  /// The same connection with `address` first and the rest behind it.
+  /// The same connection with `address` first and the rest behind it, the oldest dropped.
   func at(_ address: URL) -> Connection {
     var moved = self
-    moved.others = addresses.filter { $0 != address }
+    let rest = addresses.filter { $0 != address }.prefix(Self.mostAddresses - 1)
+    moved.others = rest.isEmpty ? nil : Array(rest)
     moved.address = address
     return moved
   }
@@ -83,6 +84,15 @@ public struct Connection: Codable, Equatable, Sendable {
     var taught = self
     taught.add((try? JSONDecoder().decode(Known.self, from: list))?.addresses ?? [])
     return taught
+  }
+
+  /// What a round that began with `old` and ended with `found` leaves, when this is what is
+  /// kept now. An address changed meanwhile stays first: it is newer than what was found.
+  public func after(_ found: Connection, from old: Connection) -> Connection {
+    guard self != old else { return found }
+    var merged = self
+    merged.add(found.addresses.map(\.absoluteString))
+    return merged
   }
 
   /// With an address the person typed, which needs no "http://" in front.
@@ -101,6 +111,9 @@ public struct Connection: Codable, Equatable, Sendable {
 
   /// Whether reaching it needs iOS's Local Network permission.
   public var isOnLocalNetwork: Bool { Self.isHome(address.host() ?? "") }
+
+  /// Nowhere else to look, so without that permission or Wi-Fi there is no use in trying.
+  public var isOnlyOnLocalNetwork: Bool { addresses.allSatisfy { Self.isHome($0.host() ?? "") } }
 
   static func isThisDevice(_ host: String) -> Bool {
     let host = host.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "[]"))

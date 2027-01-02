@@ -15352,6 +15352,20 @@
             ],
             "title": "Payment"
           },
+          "repeats_read": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Repeats Read"
+          },
           "savings_total": {
             "anyOf": [
               {
