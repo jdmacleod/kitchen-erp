@@ -54,6 +54,7 @@ kitchen-erp/
       fixtures/receipts/     synthetic OCR text and images
   frontend/
     src/
+  ios/                       the iPhone app: CaptureKit/ logic and tests, App/ screens
   examples/                  tracked public example data (recipes)
   data/                      gitignored: receipts/, media/, plugins/, tiles/, usda/, recipes/
   reference/                 gitignored: cloned open-source projects
@@ -74,6 +75,7 @@ docker compose exec api pytest
 docker compose exec api pytest -m llm   opt-in, needs a live model
 make fmt lint                         format, then lint backend, tools, frontend and e2e
 make types                            ty over the backend (advisory, never fails)
+make ios-test                         lint, test and build the iPhone app (needs Xcode)
 make size                             file size limits; make size-report lists the biggest
 make backup-now                       one nightly backup pass now (needs the backup drive)
 make backup-drill                     restore the newest backup into a throwaway database

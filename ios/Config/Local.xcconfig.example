@@ -1,0 +1,8 @@
+// Copy to Local.xcconfig, which stays untracked. Needed only to run on a real iPhone.
+
+// Xcode > Settings > Apple Accounts shows your team; its id is ten letters and digits.
+DEVELOPMENT_TEAM =
+
+// Any name that is yours alone, such as com.yourname.kitchencapture. Keep it once the app
+// is on a phone: a new one installs a second, empty app.
+PRODUCT_BUNDLE_IDENTIFIER =

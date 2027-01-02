@@ -1,0 +1,6 @@
+// Build settings for the app. Yours go in Local.xcconfig beside this file, which is not
+// tracked: copy Local.xcconfig.example and fill it in.
+PRODUCT_BUNDLE_IDENTIFIER = org.example.kitchencapture
+DEVELOPMENT_TEAM =
+
+#include? "Local.xcconfig"

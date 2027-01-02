@@ -126,6 +126,13 @@ node_modules/
 *.tsbuildinfo
 frontend/dist/
 
+# The iPhone app: Xcode's build output and per-person state, and signing details.
+.build/
+.swiftpm/
+DerivedData/
+xcuserdata/
+/ios/Config/Local.xcconfig
+
 .DS_Store
 .idea/
 .vscode/

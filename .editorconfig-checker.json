@@ -1,5 +1,5 @@
 {
-  "Exclude": ["\\.lock$", "pnpm-lock\\.yaml$", "eslint-suppressions\\.json$", "\\.svg$"],
+  "Exclude": ["\\.lock$", "pnpm-lock\\.yaml$", "eslint-suppressions\\.json$", "\\.svg$", "\\.xcodeproj/"],
   "Disable": {
     "IndentSize": true,
     "MaxLineLength": true

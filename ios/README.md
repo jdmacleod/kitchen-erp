@@ -1,0 +1,34 @@
+# Receipts, the iPhone app
+
+Scans paper receipts, names them by date and store, and keeps them until they reach
+the household's server. The specification is `docs/spec/19-phase-6-ios-capture.md`.
+
+It is being built in steps (#637): so far it keeps and lists receipts, and cannot scan.
+
+| Folder | What it holds |
+|---|---|
+| `CaptureKit/` | Everything the app decides, as plain Swift with tests and no screens |
+| `App/` | The screens |
+| `Config/` | Build settings; yours go in an untracked `Local.xcconfig` |
+
+It needs Xcode 27 and runs on iOS 26 and later.
+
+## Working on it
+
+`make ios-test` lints, runs the tests on the Mac and builds the app. `make ios-fmt`
+formats it. CI runs the first on a Mac when `ios/` changes.
+
+To look at the screens with invented receipts, run the app in a simulator with the
+argument `--sample-receipts` (debug builds only; they go in a temporary folder).
+
+Files added under `App/` join the app by themselves. When Xcode does rewrite the project
+file it drops the `pii-scan` comments on `buildActionMask`; put them back before committing.
+
+## On your iPhone
+
+1. Copy `Config/Local.xcconfig.example` to `Config/Local.xcconfig` and fill it in.
+2. Connect the phone with a cable and tap **Trust**.
+3. On the phone, turn on **Settings > Privacy & Security > Developer Mode**. It restarts.
+4. Open `KitchenCapture.xcodeproj`, choose the phone at the top, and press Run.
+
+Never commit a scanned receipt or a screenshot of one: see `SECURITY.md`.
