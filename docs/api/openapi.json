@@ -796,6 +796,18 @@
             "title": "Outcome",
             "type": "string"
           },
+          "purchased_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Purchased At"
+          },
           "store": {
             "anyOf": [
               {
