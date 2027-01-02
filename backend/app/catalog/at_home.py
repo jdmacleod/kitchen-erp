@@ -71,8 +71,12 @@ def guess(bought: list[Bought], today: date, values: Values = VALUES) -> Guess:
         return Guess("unknown", "No purchase for this kitchen")
     last = max(b.day for b in past)
     age = (today - last).days
-    # Of several bought that day, the one that keeps longest is the last to go.
-    newest = max((b for b in past if b.day == last), key=lambda b: b.best_by or date.min)
+    # Of several bought that day, the one that keeps longest is the last to go; on equal
+    # dates, the one outside the fridge.
+    newest = max(
+        (b for b in past if b.day == last),
+        key=lambda b: (b.best_by or date.min, not b.in_fridge),
+    )
 
     since = today - timedelta(days=values.window_days)
     days = sorted({b.day for b in past if b.day >= since})

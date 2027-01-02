@@ -18,6 +18,7 @@ from typer.testing import CliRunner
 from app.catalog.at_home import STATES, Bought, Guess, guess
 from app.cli import cli
 from app.core.db import dispose_engine, get_sessionmaker
+from app.models.geo import HomeBase
 from app.services import at_home_trial as trial
 from tests.catalog_helpers import make_ingredient, make_product
 from tests.pricebook_helpers import make_location
@@ -83,6 +84,12 @@ def test_past_its_best_by_in_the_fridge_is_at_most_maybe():
     assert guess(bought(True), date(2027, 4, 5)).state == "probably"
 
 
+def test_equal_dates_on_one_day_go_by_what_keeps_outside_the_fridge():
+    last = [Bought(date(2027, 3, 29), date(2027, 4, 5), fridge) for fridge in (True, False)]
+    for order in (last, last[::-1]):
+        assert guess([*MARCH[:2], *order], TODAY).state == "probably"
+
+
 def test_a_purchase_after_today_says_nothing():
     assert guess([Bought(TODAY + timedelta(days=1))], TODAY).state == "unknown"
 
@@ -90,8 +97,8 @@ def test_a_purchase_after_today_says_nothing():
 purchases = st.lists(
     st.builds(
         Bought,
-        st.dates(date(2026, 1, 1), date(2027, 4, 10)),
-        st.none() | st.dates(date(2026, 1, 1), date(2029, 1, 1)),
+        st.dates(date(2026, 1, 1), date(2027, 4, 10)) | st.sampled_from([b.day for b in MARCH]),
+        st.none() | st.dates(date(2026, 1, 1), date(2029, 1, 1)) | st.just(date(2027, 4, 5)),
         st.booleans(),
     ),
     min_size=1,
@@ -223,7 +230,7 @@ async def test_the_command_writes_a_sheet(admin_client, admin, owner_conn, tmp_p
     result = await run(*args)
     assert result.exit_code == 0, result.output
     assert "Wrote 1 ingredient(s)" in result.output and "1 from a store with no" in result.output
-    assert "_ plum jam" in (tmp_path / "round-1-sheet.txt").read_text()
+    assert "_ plum jam" in (tmp_path / "main" / "round-1-sheet.txt").read_text()
 
 
 async def test_several_kitchens_need_a_name(admin_client, owner_conn):
@@ -279,15 +286,28 @@ def mark(sheet: Path, answer) -> None:
     sheet.write_text("\n".join(lines) + "\n")
 
 
+def test_each_kitchen_has_its_own_rounds(tmp_path: Path):
+    guesses = many(probably=5)
+    for name in ("Main", "The Cabin"):
+        mine = trial.kitchen_folder(tmp_path, HomeBase(id=uuid.uuid4(), name=name))
+        sheet, count = trial.write_round(mine, guesses, TODAY, seeded(1))
+        assert (sheet.name, count) == ("round-1-sheet.txt", 5)
+    args = ["at-home", "score", "--folder", str(tmp_path)]
+    result = CliRunner().invoke(cli, args)
+    assert result.exit_code == 1 and "--kitchen" in result.output
+    assert "Round 1:" in CliRunner().invoke(cli, [*args, "--kitchen", "The Cabin"]).output
+    assert CliRunner().invoke(cli, [*args, "--kitchen", "Loft"]).exit_code == 1
+
+
 def test_a_round_from_sheet_to_score(tmp_path: Path):
     guesses = many(probably=40, maybe=10, unlikely=10, unknown=10)
-    folder = tmp_path / "at-home"
+    folder = tmp_path / "main"
     sheet, count = trial.write_round(folder, guesses, TODAY, seeded(2))
     assert count == 40
     # Nothing on the sheet gives the guess away.
     assert "why" not in sheet.read_text()
     runner = CliRunner()
-    args = ["at-home", "score", "--folder", str(folder)]
+    args = ["at-home", "score", "--folder", str(tmp_path)]
     assert "Too few to judge" in runner.invoke(cli, args).output
 
     missing = sorted(n for n in trial._guesses(folder, 1) if n.startswith("probably"))[:4]
