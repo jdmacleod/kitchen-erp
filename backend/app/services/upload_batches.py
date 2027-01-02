@@ -102,6 +102,7 @@ class BatchReceipt:
     # Only until it is read, when the receipt itself says both (19, 6A).
     hinted_store: str | None = None
     captured_at: datetime | None = None
+    purchased_at: datetime | None = None
     total: Decimal | None = None
     item_lines: int | None = None
     lines_total: Decimal | None = None
@@ -155,6 +156,9 @@ def _receipt(r, job: IngestJob) -> BatchReceipt:
         unscanned=r["unscanned"],
     )
     item.store = r["store"]
+    # A draft whose date couldn't be read carries the upload's instead: no date to show.
+    if r["purchase_status"] == "committed" or "purchased_at_unparsed" not in (r["flags"] or []):
+        item.purchased_at = r["purchased_at"]
     item.total = r["total"]
     item.item_lines = r["item_lines"]
     item.lines_total = check.lines_total

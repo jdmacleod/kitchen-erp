@@ -449,6 +449,17 @@ async def test_a_waiting_receipt_shows_its_store_and_scan_time(
     read = await row()
     assert read["store"] == "Larkspur Market"
     assert read["hinted_store"] is None and read["captured_at"] is None
+    # When it was bought, once it is read and not before (#715).
+    bought = await owner_conn.fetchval(
+        "SELECT purchased_at FROM purchase WHERE id = $1", uuid.UUID(draft)
+    )
+    assert waiting["purchased_at"] is None
+    assert datetime.fromisoformat(read["purchased_at"]) == bought
+    # A date that couldn't be read is not shown as if it had been.
+    await owner_conn.execute(
+        "UPDATE purchase SET flags = '{purchased_at_unparsed}' WHERE id = $1", uuid.UUID(draft)
+    )
+    assert (await row())["purchased_at"] is None
 
 
 async def test_migration_0078_goes_down_and_up(owner_conn: asyncpg.Connection):

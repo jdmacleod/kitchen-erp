@@ -126,10 +126,6 @@ describe("Home", () => {
         }),
     });
     renderApp("/");
-    const header =
-      (await screen.findByRole("heading", { level: 1 })).closest("header") ?? mainRegion();
-    const capture = within(header).getByRole("button", { name: "Capture" });
-    expect(capture.className).not.toMatch(/bg-blue-600/);
     // Needs you rows size the badge column to the badges shown, with no fixed slot (UI-6.1).
     const list = await screen.findByRole("list", { name: "Needs you" });
     expect(list.className).toContain("sm:grid-cols-[max-content_1fr_auto]");

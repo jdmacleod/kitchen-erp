@@ -170,7 +170,9 @@ describe("home page, set up", () => {
       await within(await screen.findByRole("main")).findByText("2 things need you"),
     ).toBeInTheDocument();
     expect(screen.queryByText(CHECKLIST_STEP)).not.toBeInTheDocument();
-    expect(within(mainRegion()).getByRole("button", { name: "Capture" })).toBeInTheDocument();
+    // The sidebar or the tab bar always has Capture, so the page doesn't repeat it (issue 719).
+    expect(within(mainRegion()).queryByRole("button", { name: "Capture" })).not.toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Capture" }).length).toBeGreaterThan(0);
   });
 
   it("lists inbox rows with a kind badge, the title, and an action that opens the fix", async () => {

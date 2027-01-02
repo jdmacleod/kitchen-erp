@@ -2,14 +2,13 @@ import { errorMessage } from "../api/client";
 import { useLocations } from "../api/geo";
 import { useInbox } from "../api/inbox";
 import { useRecentCommittedPurchases } from "../api/purchases";
-import { useChrome } from "../components/chrome";
 import { FirstRunChecklist } from "../components/landing/FirstRunChecklist";
 import { HomeSummary } from "../components/landing/HomeSummary";
 import { InboxList, ReadingLine } from "../components/landing/InboxList";
 import { OffersCard } from "../components/landing/OffersCard";
 import { RecentPurchases } from "../components/landing/RecentPurchases";
 import { ShoppingListPanel } from "../components/landing/ShoppingListPanel";
-import { Alert, Button, PageHeader, sectionHeading } from "../components/ui";
+import { Alert, PageHeader, sectionHeading } from "../components/ui";
 import { usePlanBuilt } from "../lib/kitchen";
 import { usePageTitle } from "../lib/usePageTitle";
 
@@ -45,7 +44,6 @@ export function HomePage() {
   const locations = useLocations({});
   const recent = useRecentCommittedPurchases();
   const inbox = useInbox();
-  const { openCapture } = useChrome();
   const plan = usePlanBuilt();
 
   const pending = locations.isPending || recent.isPending;
@@ -97,12 +95,8 @@ export function HomePage() {
 
   return (
     <>
-      <PageHeader title={greeting()} description={<HomeSummary />}>
-        {/* Secondary: the sidebar's (and the phone tab bar's) Capture is the primary one (issue 247). */}
-        <Button variant="secondary" onClick={openCapture}>
-          Capture
-        </Button>
-      </PageHeader>
+      {/* No Capture here: the sidebar's, or the phone tab bar's, is always on screen (issue 719). */}
+      <PageHeader title={greeting()} description={<HomeSummary />} />
 
       <div className="grid gap-8 lg:grid-cols-[1.65fr_1fr]">
         <section aria-labelledby="needs-you">

@@ -111,7 +111,8 @@ describe("the list page: groups and rows (UI-8.2, UI-8.3, UI-8.5)", () => {
     expect(
       await screen.findByRole("heading", { level: 1, name: /^Harbour flat list/ }),
     ).toBeInTheDocument();
-    expect(screen.getByTestId("kitchen-tag")).toHaveTextContent("Harbour flat");
+    // The title names the kitchen, so no tag repeats it (issue 719).
+    expect(screen.queryByTestId("kitchen-tag")).not.toBeInTheDocument();
     expect(
       screen.getByText("What this kitchen needs next. Anyone can add, claim and check."),
     ).toBeInTheDocument();
@@ -193,6 +194,35 @@ describe("the list page: groups and rows (UI-8.2, UI-8.3, UI-8.5)", () => {
     expect(await notice()).toHaveTextContent("Added all-purpose flour.");
     await waitFor(() =>
       expect(within(form).getByRole("combobox", { name: "What do you need?" })).toHaveFocus(),
+    );
+  });
+
+  it("asks for a name alone, then the amount, with the rest under More options (issue 716)", async () => {
+    const user = userEvent.setup();
+    const calls = mount({ "POST /plan/list/items": () => jsonResponse(201, chickpeas) });
+    await toGet();
+    const form = screen.getByRole("form", { name: "Add an item" });
+    expect(within(form).queryByLabelText("Amount")).not.toBeInTheDocument();
+    expect(within(form).queryByLabelText("Note")).not.toBeInTheDocument();
+    const more = within(form).getByRole("button", { name: "More options" });
+    expect(more).toHaveAttribute("aria-expanded", "false");
+
+    await user.type(within(form).getByRole("combobox", { name: "What do you need?" }), "flour");
+    await user.click(await within(form).findByRole("option", { name: /all-purpose flour/ }));
+    expect(within(form).getByLabelText("Amount")).toBeInTheDocument();
+    expect(within(form).queryByLabelText("Note")).not.toBeInTheDocument();
+
+    await user.click(within(form).getByRole("button", { name: "More options" }));
+    const note = within(form).getByLabelText("Note");
+    // Add comes after every field, so a phone reads them in order.
+    const add = within(form).getByRole("button", { name: "Add" });
+    expect(note.compareDocumentPosition(add) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await user.type(note, "ripe");
+    // With something filled in, the options can't be folded away unseen.
+    expect(within(form).getByRole("button", { name: "Fewer options" })).toBeDisabled();
+    await user.click(add);
+    await waitFor(() =>
+      expect(calls.find((c) => c.method === "POST")?.body).toMatchObject({ note: "ripe" }),
     );
   });
 

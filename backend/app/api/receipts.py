@@ -199,6 +199,7 @@ def _summary(summary: upload_batches.BatchSummary) -> UploadBatchSummaryOut:
                 store=r.store,
                 hinted_store=r.hinted_store,
                 captured_at=r.captured_at,
+                purchased_at=r.purchased_at,
                 total=r.total,
                 item_lines=r.item_lines,
                 lines_total=r.lines_total,

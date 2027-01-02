@@ -202,12 +202,10 @@ test("Plan appears with the feature, the switcher lists the kitchens, and switch
   });
   await switchTo(page, project, first);
   await expect(page.getByRole("heading", { level: 1 })).toContainText(`${first} list`);
-  await expect(page.getByTestId("kitchen-tag")).toContainText(first);
   await expect.poll(() => puts.some((body) => body.includes(firstId))).toBe(true);
 
   await switchTo(page, project, second);
   await expect(page.getByRole("heading", { level: 1 })).toContainText(`${second} list`);
-  await expect(page.getByTestId("kitchen-tag")).toContainText(second);
   await expect.poll(() => puts.some((body) => body.includes(secondId))).toBe(true);
 
   // UI-2.5: the setting is what a reload reads back.

@@ -318,7 +318,6 @@ test(
     const panel = page.getByTestId("shopping-list-panel");
     await expect(panel).toBeVisible();
     await expect(panel).toContainText(`${world.kitchenName} list · 4 to get`);
-    await expect(panel.getByTestId("kitchen-tag")).toContainText(world.kitchenName);
   },
 );
 
@@ -339,7 +338,7 @@ test("the kitchen tag is on the list and Home only, never on a household-wide pa
   page,
 }) => {
   const { world } = await setUp(page);
-  await page.goto("/plan/list");
+  await page.goto("/plan/trips");
   await expect(page.getByTestId("kitchen-tag").first()).toContainText(world.kitchenName);
   // Each page once it has stopped loading, so a tag drawn from its data would be there.
   for (const path of [

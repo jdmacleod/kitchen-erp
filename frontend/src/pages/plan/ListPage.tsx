@@ -17,7 +17,6 @@ import { useNotice } from "../../components/Notice";
 import { AddFromRecipeDrawer } from "../../components/plan/AddFromRecipeDrawer";
 import { AddItemRow } from "../../components/plan/AddItemRow";
 import { fromRecipeSentence, unmappedLines } from "../../components/plan/fromRecipe";
-import { KitchenTag } from "../../components/plan/KitchenTag";
 import { ListItemRow } from "../../components/plan/ListItemRow";
 import {
   Alert,
@@ -162,12 +161,7 @@ function ListView({
       <div className="max-lg:sticky max-lg:top-0 max-lg:z-10 max-lg:-mx-4 max-lg:bg-neutral-50 max-lg:px-4 max-lg:pt-2 dark:max-lg:bg-neutral-950">
         <PageHeader
           title={title}
-          tag={
-            <span className="flex flex-wrap items-center gap-2">
-              <KitchenTag name={name} />
-              {archived ? <Badge>Archived</Badge> : null}
-            </span>
-          }
+          tag={archived ? <Badge>Archived</Badge> : null}
           description={DESCRIPTION}
         >
           {archived ? (

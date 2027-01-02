@@ -74,6 +74,8 @@ export interface BatchReceipt {
   /** Until it is read: the store the phone filed it under, and the scan time (19, 6A). */
   hinted_store?: string | null;
   captured_at?: string | null;
+  /** Once read: when the purchase was made. */
+  purchased_at?: string | null;
   total: string | null;
   item_lines: number | null;
   lines_total: string | null;
