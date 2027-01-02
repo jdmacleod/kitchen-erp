@@ -3,6 +3,7 @@ import { api } from "../../api/client";
 import { proposalKeys, type MakerPage } from "../../api/proposals";
 import { formatDate } from "../../lib/format";
 import { showPrice } from "../../pages/catalog/reviewValues";
+import { LoadFailed } from "../LoadFailed";
 import { Card, focusRing, sectionHeading } from "../ui";
 
 type SavedMakerPage = MakerPage & { last_captured_at: string };
@@ -16,6 +17,7 @@ export function MakerPagesCard({ productId }: { productId: string }) {
       api<{ items: SavedMakerPage[] }>(`/products/${encodeURIComponent(productId)}/maker-pages`),
     select: (data) => data.items,
   });
+  if (pages.isError) return <LoadFailed query={pages} what="the maker's page" />;
   if (!pages.data || pages.data.length === 0) return null;
   return (
     <Card>

@@ -155,6 +155,18 @@ describe("a maker's page in the app", () => {
     expect(screen.queryByText("Record this posted price")).not.toBeInTheDocument();
   });
 
+  it("says when the maker's page could not be loaded", async () => {
+    mockApi({
+      ...signedIn,
+      "GET /units": () => jsonResponse(200, { items: units }),
+      [`GET /products/${flourProductId}`]: () => jsonResponse(200, flourProduct),
+      [`GET /products/${flourProductId}/maker-pages`]: () =>
+        errorResponse(400, "http_error", "Not now."),
+    });
+    renderApp(`/catalog/products/${flourProductId}`);
+    expect(await screen.findByText(/load the maker's page\. Not now/)).toBeInTheDocument();
+  });
+
   it("lists the maker's page on the product", async () => {
     mockApi({
       ...signedIn,

@@ -14,7 +14,7 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.catalog import proposals as merging
@@ -85,6 +85,15 @@ async def of_proposal(db: AsyncSession, proposal: ProductProposal) -> dict[str, 
         return None
     price = merging.price_basis(merging.value(proposal.fields, "price"))
     return {"name": name, "url": url, "price": price}
+
+
+async def one_at_a_time(db: AsyncSession, canonical: str) -> None:
+    """Holds the page until the transaction ends. Unlike a store's page or a barcode it
+    has no unique key, so of two clips at once, the second waits and replaces the first."""
+    await db.execute(
+        text("SELECT pg_advisory_xact_lock(hashtextextended(:page, 0))"),
+        {"page": f"maker-page {canonical}"},
+    )
 
 
 async def supersede_older(db: AsyncSession, proposal: ProductProposal) -> None:

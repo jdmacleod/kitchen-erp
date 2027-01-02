@@ -134,6 +134,7 @@ describe("a card that didn't load", () => {
       "GET /health": () => jsonResponse(200, { status: "ok" }),
       "GET /units": () => jsonResponse(200, { items: units }),
       [`GET /products/${flourProductId}`]: () => jsonResponse(200, flourProduct),
+      [`GET /products/${flourProductId}/maker-pages`]: () => jsonResponse(200, { items: [] }),
       [`GET /products/${flourProductId}/clip-matches`]: () =>
         ++tries === 1
           ? errorResponse(400, "http_error", "Not now.")

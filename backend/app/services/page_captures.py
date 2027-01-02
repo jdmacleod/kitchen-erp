@@ -247,6 +247,7 @@ async def capture_page(  # noqa: C901
     vendor, maker = await _whose(db, data)
     evidence = page_evidence(data, vendor, maker)
     if maker is not None:
+        await maker_pages.one_at_a_time(db, canonical)
         evidence.candidates = maker_pages.as_maker(evidence.candidates, maker, canonical)
     fields = merging.merge(evidence.candidates)
     listing = None
