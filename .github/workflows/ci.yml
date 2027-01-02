@@ -65,17 +65,6 @@ jobs:
     # Postgres 16 service, and ubuntu-26.04's newer client writes dumps 16 can't restore.
     # Move with the server's major version, never with ubuntu-latest.
     runs-on: ubuntu-24.04
-    services:
-      db:
-        image: postgis/postgis:16-3.5
-        env:
-          POSTGRES_USER: kerp_owner
-          POSTGRES_PASSWORD: ci-owner-pw
-          POSTGRES_DB: kerp
-        ports: ["5433:5432"]
-        options: >-
-          --health-cmd "pg_isready -U kerp_owner -d kerp"
-          --health-interval 5s --health-timeout 3s --health-retries 20
     env:
       DATABASE_URL: postgresql+asyncpg://kerp_app:ci-app-pw@127.0.0.1:5433/kerp
       MIGRATION_DATABASE_URL: postgresql+asyncpg://kerp_owner:ci-owner-pw@127.0.0.1:5433/kerp
@@ -87,6 +76,12 @@ jobs:
         with:
           python-version: "3.12"
           enable-cache: true
+      # The deployment's own image and runtime role (docker/db), not a stand-in.
+      - name: Start the database
+        env:
+          DB_OWNER_PASSWORD: ci-owner-pw
+          DB_APP_PASSWORD: ci-app-pw
+        run: docker compose up -d --build --wait db
       # pg_dump and pg_restore must match the server's major version (16), as in
       # backend/Dockerfile: a newer pg_dump writes `SET transaction_timeout`,
       # which PostgreSQL 16 rejects, and the backup round trip fails. The
@@ -102,11 +97,6 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends postgresql-client-16
           echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
-      - name: Create the runtime role
-        run: |
-          PGPASSWORD=ci-owner-pw psql -h 127.0.0.1 -p 5433 -U kerp_owner -d kerp \
-            -c "CREATE ROLE kerp_app LOGIN PASSWORD 'ci-app-pw'" \
-            -c "REVOKE CREATE ON SCHEMA public FROM PUBLIC"
       - name: Test
         working-directory: backend
         env:
