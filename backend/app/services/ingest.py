@@ -170,13 +170,7 @@ async def upload_receipt(  # noqa: PLR0915
         # the voided purchase stays as the record of the prices it voided, and
         # the earlier stage results stay (append-only) with the new ones after.
         moved_from = _restore(existing, data, mime, digest, upload_digest)
-        if store is not None or new_store is not None:
-            filed = await _file_under(db, user, store, new_store, lat, lon)
-            existing.capture_location_id = filed.location_id
-            existing.capture_location_source = filed.source
-            existing.store_proposal_id = filed.proposal_id
-            if new_store is not None:
-                existing.capture_geo = None
+        await _file_under(db, existing, user, store, new_store, lat, lon)
         job.purchase_id = None
         job.status = "pending"
         job.stage = "captured"
@@ -199,8 +193,6 @@ async def upload_receipt(  # noqa: PLR0915
     rel = relative_path(digest, mime)
     _store(Path(settings.receipts_path) / rel, data)
 
-    filed = await _file_under(db, user, store, new_store, lat, lon)
-    here = point_expr(lat, lon) if lat is not None and lon is not None else None
     document = ReceiptDocument(
         id=new_id(),
         sha256=digest,
@@ -209,10 +201,7 @@ async def upload_receipt(  # noqa: PLR0915
         mime=mime,
         bytes=len(data),
         captured_at=captured_at,
-        capture_geo=here if new_store is None else None,
-        capture_location_id=filed.location_id,
-        capture_location_source=filed.source,
-        store_proposal_id=filed.proposal_id,
+        capture_geo=point_expr(lat, lon) if lat is not None and lon is not None else None,
         client_ocr_text=ocr_text if ocr_text and ocr_text.strip() else None,
         uploaded_by=user.id,
     )
@@ -223,6 +212,7 @@ async def upload_receipt(  # noqa: PLR0915
         status="pending",
         attempts=0,
     )
+    await _file_under(db, document, user, store, new_store, lat, lon)
     db.add(document)
     await db.flush()  # the job's FK needs the document row first
     db.add(job)
@@ -235,29 +225,30 @@ async def upload_receipt(  # noqa: PLR0915
     return UploadResult(document, job, created=True, batch_id=batch_id)
 
 
-@dataclass(frozen=True)
-class _Filed:
-    """Where a phone says a receipt belongs: a store, a new store, or neither."""
-
-    location_id: uuid.UUID | None = None
-    source: str | None = None
-    proposal_id: uuid.UUID | None = None
-
-
 async def _file_under(
     db: AsyncSession,
+    document: ReceiptDocument,
     user: AppUser,
     store: StoreHint | None,
     new_store: store_proposals.NewStore | None,
     lat: Decimal | None,
     lon: Decimal | None,
-) -> _Filed:
-    if new_store is None:
-        return _Filed() if store is None else _Filed(store.location_id, store.source)
-    proposal = await store_proposals.receive(db, user=user, new=new_store, lat=lat, lon=lon)
-    # A person already said which store this is, so a late receipt goes there.
-    known = await store_proposals.decided_store(db, proposal)
-    return _Filed(known, None if known is None else "person", proposal.id)
+) -> None:
+    """Put the store or the new store a phone named on its receipt; with neither, a
+    receipt uploaded again keeps what it had."""
+    if new_store is not None:
+        proposal = await store_proposals.receive(db, user=user, new=new_store, lat=lat, lon=lon)
+        # A person already said which store this is, so a late receipt goes there.
+        known = await store_proposals.decided_store(db, proposal)
+        document.store_proposal_id = proposal.id
+        document.capture_geo = None
+        store = None if known is None else StoreHint(known, "person")
+    elif store is None:
+        return
+    else:
+        document.store_proposal_id = None
+    document.capture_location_id = None if store is None else store.location_id
+    document.capture_location_source = None if store is None else store.source
 
 
 async def _same_file(db: AsyncSession, digest: str, upload_digest: str) -> ReceiptDocument | None:
