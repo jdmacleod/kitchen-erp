@@ -30,6 +30,12 @@ import Testing
     #expect(await Reach.absence(at: address, patience: .seconds(2)) == .noAnswer)
   }
 
+  @Test(arguments: ["no-such-kitchen.local", "no-such-kitchen.invalid"])
+  func anUnknownNameIsSaidToBe(name: String) async throws {
+    let address = try #require(URL(string: "http://\(name):8080"))
+    #expect(await Reach.absence(at: address, patience: .seconds(1)) == .nameNotFound)
+  }
+
   /// Time spent on iOS's own question doesn't use up the patience.
   @Test func itWaitsWhileTheSystemIsAsking() async throws {
     let asked = Counter()

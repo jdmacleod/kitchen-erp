@@ -113,7 +113,11 @@ struct SettingsView: View {
       case .trying:
         LabeledContent("Connecting") { ProgressView() }.accessibilityElement(children: .combine)
       case .failed(let problem):
-        Label(problem.advice, systemImage: "exclamationmark.triangle")
+        Label {
+          Text(problem.advice)
+        } icon: {
+          Image(systemName: "exclamationmark.triangle").foregroundStyle(.caption)
+        }
         if problem == .absent(.notAllowed) { settingsButton }
         if problem != .server(.refusedToken) { Button("Try again") { sync.tryJoining() } }
       }

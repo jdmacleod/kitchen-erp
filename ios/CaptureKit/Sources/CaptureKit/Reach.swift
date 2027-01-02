@@ -1,5 +1,6 @@
 import Foundation
 import Network
+import os
 
 /// Why nothing answers at the server's address.
 public enum Absence: Error, Equatable, Sendable {
@@ -22,15 +23,16 @@ public enum Reach {
     at address: URL, patience: Duration = .seconds(5),
     isAsking: @Sendable () async -> Bool = { false }
   ) async -> Absence? {
-    guard let name = address.host(percentEncoded: false),
+    guard let written = address.host(percentEncoded: false),
       let port = NWEndpoint.Port(
         rawValue: UInt16(clamping: address.port ?? (address.scheme == "https" ? 443 : 80)))
     else { return .nameNotFound }
-    let host = name.trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
+    let host = written.trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
     let connection = NWConnection(host: NWEndpoint.Host(host), port: port, using: .tcp)
     connection.start(queue: .global(qos: .userInitiated))
     defer { connection.cancel() }
 
+    let name = Lookup(host)
     let step = Duration.milliseconds(100)
     var waited = Duration.zero
     var found = Absence.noAnswer
@@ -46,7 +48,29 @@ public enum Reach {
       try? await Task.sleep(for: step)
       if await !isAsking() { waited += step }
     }
-    return found
+    return found == .noAnswer && !name.isKnown ? .nameNotFound : found
+  }
+
+  /// Looks a name up beside the connection. Nobody replies "no such name" for a `.local`
+  /// one, so a lookup that hasn't finished in time is the only sign of it.
+  private final class Lookup: Sendable {
+    private let found: OSAllocatedUnfairLock<Bool>
+
+    var isKnown: Bool { found.withLock { $0 } }
+
+    init(_ host: String) {
+      let isNumber = IPv4Address(host) != nil || IPv6Address(host) != nil
+      let found = OSAllocatedUnfairLock(initialState: isNumber)
+      self.found = found
+      guard !isNumber else { return }
+      // Blocks its thread until it has an answer, so it has one of its own.
+      Thread.detachNewThread {
+        var list: UnsafeMutablePointer<addrinfo>?
+        guard getaddrinfo(host, nil, nil, &list) == 0 else { return }
+        freeaddrinfo(list)
+        found.withLock { $0 = true }
+      }
+    }
   }
 
   private static func reason(for error: NWError, on path: NWPath?) -> Absence {
