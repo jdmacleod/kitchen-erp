@@ -122,7 +122,7 @@ describe("the Plan section (UI-8.1)", () => {
       within(nav)
         .getAllByRole("link")
         .map((l) => l.textContent)
-        .filter((t) => ["Home", "Cook", "Plan", "Shop"].includes(t ?? ""));
+        .filter((t) => ["Home", "Cook", "Plan", "Shop"].includes(t));
     await waitFor(() => expect(labels()).toEqual(["Home", "Cook", "Plan", "Shop"]));
     expect(within(nav).getByRole("link", { name: "Shopping list" })).toHaveAttribute(
       "href",
@@ -631,7 +631,7 @@ describe("the cost table's kitchen control (UI-8.8)", () => {
         "GET /recipes/r-barley": () => jsonResponse(200, stewRecipe),
         // The server's per-kitchen view echoes the kitchen; the snapshot carries null.
         "GET /recipes/r-barley/cost": (call) =>
-          jsonResponse(200, stewCost({ home_base_id: call.query.get("home_base_id") ?? null })),
+          jsonResponse(200, stewCost({ home_base_id: call.query.get("home_base_id") })),
         "GET /recipes/r-barley/cost/history": () => jsonResponse(200, emptyHistory),
         ...routes,
       },

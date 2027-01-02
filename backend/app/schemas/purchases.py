@@ -276,6 +276,8 @@ class PrintedChecks(ApiModel):
     payment: DecimalStr | None = None
     # Rows printed like purchases that no line accounts for, as the scan reads them.
     unread_rows: list[str] | None = None
+    # For an unread row that repeats one that was read: how many lines already have its text.
+    repeats_read: dict[str, int] | None = None
 
 
 class PurchaseOut(ApiModel):
