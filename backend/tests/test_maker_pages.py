@@ -9,6 +9,7 @@ import pytest
 from sqlalchemy import func, select
 
 from app.models import MakerSite, PriceObservation, Product, ProductImage
+from app.services import maker_pages
 from tests import geo_helpers as gh
 from tests import test_page_captures as captures
 from tests.test_clip_for_lines import OATS, _groups, _setup
@@ -119,6 +120,14 @@ async def test_the_site_is_remembered_and_can_be_changed(admin_client, db_sessio
     assert plain.json()["maker"] is None
     assert (await _address(admin_client))["maker"] is None
     assert (await db_session.scalars(select(MakerSite))).all() == []
+    await db_session.rollback()
+
+
+async def test_two_first_answers_for_a_site_leave_one(admin_client, db_session, no_network):
+    """The second saves over the first, which it may not have seen when it began."""
+    for name in (MAKER, "Larkspur Mill"):
+        await maker_pages.settle_site(db_session, URL, maker=name, not_maker=False)
+    assert (await db_session.scalars(select(MakerSite.name))).all() == ["Larkspur Mill"]
     await db_session.rollback()
 
 
