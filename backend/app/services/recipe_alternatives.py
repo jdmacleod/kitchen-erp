@@ -38,6 +38,7 @@ from app.services.recipe_cost_lines import (
     cost_line,
     qualifying_prices,
 )
+from app.services.run_cache import once
 
 Prices = Mapping[uuid.UUID, list[QualifyingPrice]]
 
@@ -59,7 +60,7 @@ async def _matched(db: AsyncSession, notes: Collection[str]) -> dict[str, dict[u
     # Imported here: the lookup imports the catalog, which imports the costing.
     from app.services.recipe_lookup import load_context, lookup
 
-    ctx = await load_context(db)
+    ctx = await once(db, "lookup", lambda: load_context(db))
     out: dict[str, dict[uuid.UUID, str]] = {}
     for note in notes:
         found: dict[uuid.UUID, str] = {}
