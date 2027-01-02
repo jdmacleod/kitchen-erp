@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ipaddress
 import uuid
 from urllib.parse import urlsplit
 
@@ -40,6 +41,15 @@ class CaptureHelloOut(ApiModel):
     proof: str
 
 
+def _only_this_computer(host: str) -> bool:
+    """Whether a phone told this address would look for the server on itself."""
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return host == "localhost" or host.endswith(".localhost")
+    return ip.is_loopback or ip.is_unspecified
+
+
 class CapturePhoneIn(ApiModel):
     name: str = Field(min_length=1, max_length=200)
     # Where the phone finds this server: a scheme, a host and perhaps a port.
@@ -58,6 +68,8 @@ class CapturePhoneIn(ApiModel):
             raise ValueError("The address starts with http:// or https://.")
         if port == 0 or text != f"{parts.scheme}://{parts.netloc}" or "@" in parts.netloc:
             raise ValueError("The address is only the server's name and port.")
+        if _only_this_computer(parts.hostname):
+            raise ValueError("A phone can't reach this address. Use the one on your home network.")
         return text
 
 
