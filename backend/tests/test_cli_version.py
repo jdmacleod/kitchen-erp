@@ -14,6 +14,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+from app.core.build_identity import build_identity
+from app.core.config import DEV_VERSION, UNKNOWN_COMMIT
+
 BACKEND_ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -34,7 +37,9 @@ def _run(**extra: str) -> subprocess.CompletedProcess[str]:
 def test_version_works_with_no_database_configured():
     result = _run()
     assert result.returncode == 0, result.stderr
-    assert result.stdout.strip() == "kitchen-erp dev (unknown)"
+    # Inside an image built from a clone, the commit that image recorded stands in.
+    build = build_identity(DEV_VERSION, UNKNOWN_COMMIT)
+    assert result.stdout.strip() == f"kitchen-erp {build.version} ({build.commit})"
 
 
 def test_version_reports_the_baked_in_identity():

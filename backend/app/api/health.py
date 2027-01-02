@@ -3,6 +3,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Response
 
 from app.api.deps import DbSession, OptionalUser
+from app.core.build_identity import build_identity
 from app.core.config import get_settings, is_dev_build
 from app.schemas.health import HealthOut
 from app.services import health as health_service
@@ -18,14 +19,16 @@ async def health(db: DbSession, user: OptionalUser, response: Response) -> Healt
     if user is None:
         return HealthOut(status=result.status)
     settings = get_settings()
+    build = build_identity(settings.build_version, settings.build_commit)
     migrations = (result.checks or {}).get("migrations")
     current = (migrations.detail or {}).get("current") if migrations else None
     # Sent even with a 503: the navigation needs it most when something is wrong.
     return result.model_copy(
         update={
-            "version": settings.build_version,
-            "commit": settings.build_commit,
-            "is_dev": is_dev_build(settings.build_version, settings.build_commit),
+            "version": build.version,
+            "commit": build.commit,
+            "is_dev": is_dev_build(build.version, build.commit),
+            "built_at": build.built_at,
             "features": health_service.features(current),
         }
     )

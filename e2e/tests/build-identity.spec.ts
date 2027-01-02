@@ -10,8 +10,8 @@ import { login } from "./helpers";
  * cut.
  *
  * Run it after `make up` (or the CI step that exports the same two variables).
- * A bare `docker compose up -d --build` leaves the sentinels in place, and this
- * spec is what says so out loud rather than letting "dev" quietly become normal.
+ * A bare `docker compose up -d --build` reports the commit as "-unverified"; CI
+ * checks that path on its own, before it starts the stack.
  */
 test("the sidebar names the build this stack was made from", async ({ page }) => {
   await login(page);
@@ -40,6 +40,7 @@ test("the sidebar names the build this stack was made from", async ({ page }) =>
   // reached the image, which is the exact failure this spec exists to catch.
   expect(commit, "the commit is the Dockerfile default").toMatch(/^[0-9a-f]{7,40}$/);
   expect(version, "the version is the Dockerfile default").not.toBe("dev");
+  expect(version, "the build arguments never arrived").not.toContain("-unverified");
 
   // Nothing narrower than this. `git describe --tags --always --dirty` emits a
   // tag name, which need not start with `v` (`is_dev_build` treats `0.2.0` as a
