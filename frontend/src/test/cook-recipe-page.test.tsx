@@ -59,12 +59,20 @@ describe("the recipe page (UI-7.7, UI-7.9)", () => {
     expect(main).toHaveTextContent("soups/barley_moon_stew.cook");
     expect(main).toHaveTextContent("Serves 4");
     expect(within(main).getByRole("button", { name: "Rescan recipes" })).toBeInTheDocument();
-    expect(within(main).getByRole("link", { name: "Jump to recipe" })).toHaveAttribute(
-      "href",
-      "#recipe",
-    );
 
     const recipe = within(main).getByRole("region", { name: "Recipe" });
+    // On a phone: one line of cost, the recipe, then the cost section it leads to (issue 710).
+    const summary = within(main).getByTestId("cost-summary");
+    await waitFor(() => expect(summary).toHaveTextContent(/per serving·\d+ of \d+ lines priced/));
+    const cost = within(main).getByRole("heading", { name: "Cost" });
+    expect(within(summary).getByRole("link", { name: "See the cost" })).toHaveAttribute(
+      "href",
+      `#${cost.id}`,
+    );
+    const follows = Node.DOCUMENT_POSITION_FOLLOWING;
+    expect(summary.compareDocumentPosition(recipe) & follows).toBeTruthy();
+    expect(recipe.compareDocumentPosition(cost) & follows).toBeTruthy();
+
     // Front matter as a meta block, the section as a heading, and the lines as written.
     const meta = recipe.querySelector("dl")!;
     // Servings is in the header ("Serves 4"), so the meta block doesn't repeat it.
@@ -83,10 +91,9 @@ describe("the recipe page (UI-7.7, UI-7.9)", () => {
     );
     expect(within(recipe).queryByRole("textbox")).not.toBeInTheDocument();
 
-    // The cost table sits in the wider column (1 : 1.4) and the recipe is second in reading order at lg.
+    // The cost table sits in the wider column (1 : 1.4) and the recipe is first in reading order.
     const grid = recipe.parentElement!.parentElement!;
     expect(grid.className).toContain("lg:grid-cols-[1fr_1.4fr]");
-    expect(recipe.parentElement!.className).toContain("lg:order-1");
   });
 
   it("shows each line's words, marks and figures, never by colour alone", async () => {

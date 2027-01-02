@@ -13,8 +13,14 @@ import { login } from "./helpers";
  * reads as a repository with no commits: every file is "Uncommitted".
  */
 
-/** One example, by its front-matter title; its path is what the list shows beneath. */
-const RISOTTO = { title: "Risotto alla Milanese", path: "mains/risotto.cook" };
+/** One example, by its front-matter title. */
+const RISOTTO = { title: "Risotto alla Milanese" };
+
+/** Below lg the filters fold behind one button (10, Phone; issue 711). */
+async function openFilters(page: Page): Promise<void> {
+  const button = page.getByRole("button", { name: /^Filters/ });
+  if (await button.isVisible()) await button.click();
+}
 const EXAMPLES = 17;
 
 async function indexExamples(page: Page): Promise<void> {
@@ -27,7 +33,7 @@ async function indexExamples(page: Page): Promise<void> {
   expect(body.counts.ok).toBeGreaterThanOrEqual(EXAMPLES);
 }
 
-test("the list shows every example with its title, path and badge, and filters live in the URL", async ({
+test("the list shows every example with its title and badge, and filters live in the URL", async ({
   page,
 }) => {
   await login(page);
@@ -39,7 +45,6 @@ test("the list shows every example with its title, path and badge, and filters l
   await expect(rows).toHaveCount(EXAMPLES);
   const risotto = rows.filter({ hasText: RISOTTO.title });
   await expect(risotto.getByRole("link", { name: RISOTTO.title })).toBeVisible();
-  await expect(risotto).toContainText(RISOTTO.path);
   // Badges are words (UI-7.4): a mount without .git is uncommitted work.
   await expect(risotto).toContainText("Uncommitted");
 
@@ -49,6 +54,7 @@ test("the list shows every example with its title, path and badge, and filters l
   await expect(rows).toHaveCount(1);
 
   // The status control writes ?status=; no example is missing, so the list says what it filtered.
+  await openFilters(page);
   await page
     .getByRole("group", { name: "Status" })
     .getByRole("button", { name: /^Missing/ })
@@ -61,6 +67,8 @@ test("the list shows every example with its title, path and badge, and filters l
 
   // A filter arriving by URL is honoured: ?completeness=incomplete selects that segment.
   await page.goto("/cook/recipes?completeness=incomplete");
+  await expect(page.getByRole("heading", { level: 1, name: "Recipes" })).toBeVisible();
+  await openFilters(page);
   await expect(
     page.getByRole("group", { name: "Completeness" }).getByRole("button", { name: "Incomplete" }),
   ).toHaveAttribute("aria-pressed", "true");
@@ -73,13 +81,14 @@ test("folder and tags narrow the list, and survive a reload and Back", async ({ 
   const rows = page.getByTestId("recipe-row");
   await expect(rows).toHaveCount(EXAMPLES);
 
+  await openFilters(page);
   await page
     .getByRole("group", { name: "Folder" })
     .getByRole("button", { name: /^sides/ })
     .click();
   await expect(page).toHaveURL(/[?&]folder=sides/);
   await expect(rows).not.toHaveCount(EXAMPLES);
-  await expect(rows.first()).toContainText("sides/");
+  await expect(rows.filter({ hasText: RISOTTO.title })).toHaveCount(0);
   await page.getByRole("button", { name: "All folders" }).click();
   await expect(rows).toHaveCount(EXAMPLES);
 
@@ -88,7 +97,7 @@ test("folder and tags narrow the list, and survive a reload and Back", async ({ 
   await tags.getByRole("button", { name: /^quick/ }).click();
   await tags.getByRole("button", { name: /^vegetarian/ }).click();
   await expect(rows).toHaveCount(1);
-  await expect(rows).toContainText("sides/caprese.cook");
+  await expect(rows).toContainText("Caprese salad");
 
   await page.reload();
   await expect(rows).toHaveCount(1);
@@ -96,6 +105,7 @@ test("folder and tags narrow the list, and survive a reload and Back", async ({ 
   await expect(page).toHaveURL(/\/cook\/recipes\/[0-9a-f-]{36}/);
   await page.goBack();
   await expect(rows).toHaveCount(1);
+  await openFilters(page);
   await expect(tags.getByRole("button", { name: /^quick/ })).toHaveAttribute(
     "aria-pressed",
     "true",

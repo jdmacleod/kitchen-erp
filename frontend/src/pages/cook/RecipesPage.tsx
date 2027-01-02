@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { errorMessage } from "../../api/client";
 import { useInbox } from "../../api/inbox";
@@ -18,10 +18,10 @@ import { RescanButton, useRescanWithNotice } from "../../components/cook/RescanB
 import { SegmentedControl } from "../../components/SegmentedControl";
 import { Alert, Button, EmptyState, PageHeader, focusRing, tapTarget } from "../../components/ui";
 import { formatMoney } from "../../lib/decimal";
-import { formatRelative } from "../../lib/format";
 import {
   FILTER_KEYS,
   filteredEmptyTitle,
+  filtersOn,
   isFiltered,
   readFilters,
   type CompletenessFilter,
@@ -32,10 +32,14 @@ import { useSearchText } from "../../lib/useSearchText";
 
 const muted = "text-neutral-600 dark:text-neutral-400";
 
+/** Rows shown at first, and added by each Load more (issue 711). */
+const PAGE = 50;
+
 /**
  * The recipes list (10, Cook: recipes; UI-7.3–7.6): what each dish costs and how
  * much of that figure is known. Search, status, completeness, tags and folder live
- * in the URL and run on the server; rows are ordered by title.
+ * in the URL and run on the server; rows are ordered by title. How many rows are
+ * shown is in the URL too, so Back returns to the same place in a long list.
  */
 export function RecipesPage() {
   usePageTitle("Recipes");
@@ -48,6 +52,8 @@ export function RecipesPage() {
         const next = new URLSearchParams(prev);
         next.delete(key);
         for (const v of [value ?? []].flat()) if (v) next.append(key, v);
+        // Another search or filter is another list, read from its top.
+        if (key !== "shown") next.delete("shown");
         return next;
       },
       { replace: true },
@@ -65,6 +71,9 @@ export function RecipesPage() {
   });
   const repo = useRecipesStatus();
   const filtered = isFiltered(filters);
+  const on = filtersOn(filters);
+  // Below lg the filters fold behind one button, so recipes show on the first screen.
+  const [filtersOpen, setFiltersOpen] = useState(false);
 
   // The palette's "Rescan recipes" lands here with ?rescan=1 (UI-7.17): run it once
   // and drop the parameter so Back does not rescan again.
@@ -85,7 +94,7 @@ export function RecipesPage() {
     setParams(
       (prev) => {
         const next = new URLSearchParams(prev);
-        for (const key of FILTER_KEYS) next.delete(key);
+        for (const key of [...FILTER_KEYS, "shown"]) next.delete(key);
         return next;
       },
       { replace: true },
@@ -96,6 +105,7 @@ export function RecipesPage() {
   const withCount = (label: string, n: number | undefined) =>
     n === undefined ? label : `${label} (${n})`;
   const items = list.data?.items ?? [];
+  const shown = Math.max(PAGE, Number.parseInt(params.get("shown") ?? "", 10) || 0);
   const onPosted = items.filter((r) => r.cost?.lines_posted).length;
 
   return (
@@ -139,35 +149,48 @@ export function RecipesPage() {
           placeholder="Search by title or path"
           className={`min-h-12 w-full rounded-lg border border-neutral-300 bg-white px-4 text-base dark:border-neutral-700 dark:bg-neutral-900 ${focusRing}`}
         />
-        {/* Below lg the controls scroll sideways as chips (10, Phone). */}
-        <div className="-mx-4 flex gap-3 overflow-x-auto px-4 pb-1 lg:mx-0 lg:flex-wrap lg:overflow-visible lg:px-0">
-          <SegmentedControl<StatusFilter>
-            label="Status"
-            options={[
-              { value: "all", label: withCount("All", repo.data?.total) },
-              { value: "parse_error", label: withCount("Can't read", counts?.parse_error) },
-              { value: "missing", label: withCount("Missing", counts?.missing) },
-            ]}
-            value={status}
-            onChange={(v) => setParam("status", v === "all" ? null : v)}
-          />
-          <SegmentedControl<CompletenessFilter>
-            label="Completeness"
-            options={[
-              { value: "all", label: "All" },
-              { value: "complete", label: "Complete" },
-              { value: "incomplete", label: "Incomplete" },
-            ]}
-            value={completeness}
-            onChange={(v) => setParam("completeness", v === "all" ? null : v)}
+        <Button
+          variant="secondary"
+          className="self-start lg:hidden"
+          aria-expanded={filtersOpen}
+          aria-controls="recipe-filters"
+          onClick={() => setFiltersOpen((v) => !v)}
+        >
+          {on > 0 ? `Filters (${on} on)` : "Filters"}
+        </Button>
+        <div
+          id="recipe-filters"
+          className={`${filtersOpen ? "flex" : "hidden"} flex-col gap-3 lg:flex`}
+        >
+          <div className="flex flex-wrap gap-3">
+            <SegmentedControl<StatusFilter>
+              label="Status"
+              options={[
+                { value: "all", label: withCount("All", repo.data?.total) },
+                { value: "parse_error", label: withCount("Can't read", counts?.parse_error) },
+                { value: "missing", label: withCount("Missing", counts?.missing) },
+              ]}
+              value={status}
+              onChange={(v) => setParam("status", v === "all" ? null : v)}
+            />
+            <SegmentedControl<CompletenessFilter>
+              label="Completeness"
+              options={[
+                { value: "all", label: "All" },
+                { value: "complete", label: "Complete" },
+                { value: "incomplete", label: "Incomplete" },
+              ]}
+              value={completeness}
+              onChange={(v) => setParam("completeness", v === "all" ? null : v)}
+            />
+          </div>
+          <RecipeFacetFilters
+            tags={tags}
+            folder={folder}
+            onTags={(v) => setParam("tag", v)}
+            onFolder={(v) => setParam("folder", v)}
           />
         </div>
-        <RecipeFacetFilters
-          tags={tags}
-          folder={folder}
-          onTags={(v) => setParam("tag", v)}
-          onFolder={(v) => setParam("folder", v)}
-        />
       </div>
 
       {list.isPending ? (
@@ -202,15 +225,35 @@ export function RecipesPage() {
           </EmptyState>
         )
       ) : (
-        <div className="rounded-lg border border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-900">
-          <RecipeRows items={items} />
-        </div>
+        <>
+          <div className="rounded-lg border border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-900">
+            <RecipeRows items={items.slice(0, shown)} sameTitle={repeatedTitles(items)} />
+          </div>
+          {items.length > shown ? (
+            <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
+              <Button variant="secondary" onClick={() => setParam("shown", String(shown + PAGE))}>
+                Load more
+              </Button>
+              <span className={muted}>
+                Showing {shown} of {items.length}
+              </span>
+            </div>
+          ) : null}
+        </>
       )}
     </>
   );
 }
 
-/** How many of the recipes shown use a posted price, and where to see which to record (issue 612). */
+/** Titles more than one recipe has: only those rows need their path to tell them apart. */
+function repeatedTitles(items: RecipeListItem[]): Set<string> {
+  const seen = new Set<string>();
+  const again = new Set<string>();
+  for (const { title } of items) (seen.has(title) ? again : seen).add(title);
+  return again;
+}
+
+/** How many of the recipes listed use a posted price, and where to see which to record (issue 612). */
 function PostedPricesLine({ recipes }: { recipes: number }) {
   if (recipes === 0) return null;
   return (
@@ -227,16 +270,16 @@ function PostedPricesLine({ recipes }: { recipes: number }) {
 }
 
 const headCell = `px-3 py-2 text-left text-xs font-semibold ${muted}`;
-// Recipe, Servings, Cost, Basket, Known, Indexed.
+// Recipe, Servings, Cost, Basket, Known.
 const columns =
-  "lg:grid-cols-[minmax(0,2.4fr)_minmax(0,0.7fr)_minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1.3fr)_minmax(0,1.1fr)]";
+  "lg:grid-cols-[minmax(0,2.4fr)_minmax(0,0.7fr)_minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1.3fr)]";
 
 /**
  * The rows: a grid table at lg and wider; below it each row stacks as a block
- * (title and badges, the path, then cost and known on one line), so a phone
+ * (title and badges, then cost and known), so a phone
  * never scrolls sideways (UI-7.18).
  */
-function RecipeRows({ items }: { items: RecipeListItem[] }) {
+function RecipeRows({ items, sameTitle }: { items: RecipeListItem[]; sameTitle: Set<string> }) {
   return (
     <div role="table" aria-label="Recipes" className="text-sm">
       <div role="rowgroup" className="hidden lg:block">
@@ -259,14 +302,11 @@ function RecipeRows({ items }: { items: RecipeListItem[] }) {
           <div role="columnheader" className={headCell}>
             Known
           </div>
-          <div role="columnheader" className={headCell}>
-            Indexed
-          </div>
         </div>
       </div>
       <div role="rowgroup" className="divide-y divide-neutral-200 dark:divide-neutral-800">
         {items.map((r) => (
-          <RecipeRow key={r.id} recipe={r} />
+          <RecipeRow key={r.id} recipe={r} showPath={sameTitle.has(r.title)} />
         ))}
       </div>
     </div>
@@ -316,7 +356,7 @@ function ListCost({ cost, partial }: { cost: RecipeCostSummary; partial: boolean
   );
 }
 
-function RecipeRow({ recipe }: { recipe: RecipeListItem }) {
+function RecipeRow({ recipe, showPath }: { recipe: RecipeListItem; showPath: boolean }) {
   const cost = recipe.cost;
   const servings = servingsText(recipe);
   const count = cost ? known(cost) : null;
@@ -337,7 +377,9 @@ function RecipeRow({ recipe }: { recipe: RecipeListItem }) {
           </Link>
           <RecipeBadges recipe={recipe} />
         </span>
-        <span className={`block truncate font-mono text-xs ${muted}`}>{recipe.path}</span>
+        {showPath ? (
+          <span className={`block truncate font-mono text-xs ${muted}`}>{recipe.path}</span>
+        ) : null}
       </div>
       <div
         role="cell"
@@ -385,10 +427,6 @@ function RecipeRow({ recipe }: { recipe: RecipeListItem }) {
         className={cost ? (partial ? "text-amber-900 dark:text-amber-200" : "") : "hidden lg:block"}
       >
         {count ? pricedSentence(count.priced, count.counted) : <span className={muted}>—</span>}
-      </div>
-      <div role="cell" className={`text-xs lg:text-sm ${muted}`}>
-        <span className="lg:hidden">Indexed </span>
-        <time dateTime={recipe.last_indexed_at}>{formatRelative(recipe.last_indexed_at)}</time>
       </div>
     </div>
   );

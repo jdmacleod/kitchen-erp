@@ -91,11 +91,11 @@ test(
     await expect(recipe.getByRole("textbox")).toHaveCount(0);
     await expect(recipe).toContainText("Edit this recipe in its file");
 
-    // Below lg the columns stack: the table above, the recipe beneath, each full width.
+    // Below lg the columns stack: the recipe first, the table beneath, each full width (#710).
     await page.setViewportSize({ width: 1000, height: 900 });
     const r2 = (await recipe.boundingBox())!;
     const t2 = (await table.boundingBox())!;
-    expect(r2.y, "the recipe follows the table").toBeGreaterThanOrEqual(t2.y + t2.height);
+    expect(t2.y, "the table follows the recipe").toBeGreaterThanOrEqual(r2.y + r2.height);
     expect(Math.abs(r2.width - t2.width)).toBeLessThanOrEqual(2);
   },
 );
