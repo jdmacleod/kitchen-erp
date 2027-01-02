@@ -430,7 +430,8 @@ function Review({ proposal }: { proposal: Proposal }) {
       (e.metaKey || e.ctrlKey) &&
       !blocker &&
       !readOnly &&
-      !accept.isPending
+      !accept.isPending &&
+      !brandOutcome.checking
     ) {
       e.preventDefault();
       void doAccept();
@@ -927,7 +928,7 @@ function Review({ proposal }: { proposal: Proposal }) {
               </Button>
               <Button
                 className="min-h-14 flex-1 lg:min-h-10 lg:flex-none"
-                disabled={Boolean(blocker) || accept.isPending}
+                disabled={Boolean(blocker) || accept.isPending || brandOutcome.checking}
                 onClick={() => void doAccept()}
               >
                 {accept.isPending ? "Accepting…" : "Accept"}
