@@ -226,6 +226,13 @@ phone is locked, so it is not used (ruling of 2027-01-01). A background refresh
 on a locked phone sends nothing and asks for another. Failing to reach the server is normal
 away from home and shows as "Waiting for home", not as an error.
 
+`hello` doesn't say that a phone's access was removed. But an answer of the right
+form that doesn't verify comes from a Kitchen ERP server that doesn't know this
+phone, so the app asks for a new code; any other answer is another device. When
+the server answers `store_hint: dropped`, the app says so beside the receipt.
+Disconnecting stops a round at once, and what it hadn't sent waits for the next
+server.
+
 | Answer | What the phone does |
 |---|---|
 | `200` or `201` with a document id | Marks it "On the server" |
@@ -253,10 +260,6 @@ at any known address, a Kitchen ERP server, this phone's access and the store
 list. It stops at the first that fails and says what to do (#647). It sends no
 receipt. "Copy report" gives the steps, error codes and build, and never the
 key, the addresses, a store or anything from a receipt.
-
-`hello` doesn't say that a phone's access was removed. But an answer of the right
-form that doesn't verify comes from a Kitchen ERP server that doesn't know this
-phone, so the app asks for a new code; any other answer is another device.
 
 **Store list.** The last good list is used however old it is, and its age is
 shown in Settings. When a store has left the list, waiting receipts keep their
