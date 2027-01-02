@@ -24,7 +24,7 @@ import pytest
 
 from app.core.config import get_settings
 from app.core.db import get_sessionmaker
-from app.services import reread
+from app.services import reread, reread_transcribed
 from tests import ingest_helpers as ih
 from tests.conftest import ADMIN, BACKEND_ROOT
 from tests.geo_helpers import HOME_A, make_location
@@ -173,7 +173,7 @@ def test_the_header_fills_only_what_is_missing():
         },
     }
     missing = _purchase_like(flags=["total_missing", "purchased_at_missing"])
-    assert reread.header_fill(missing, header) == {
+    assert reread_transcribed.header_fill(missing, header) == {
         "vendor_location_id": location,
         "location_name": "Rosalind's, Corner",
         "purchased_at": "2026-03-22T23:05:00+00:00",
@@ -182,9 +182,9 @@ def test_the_header_fills_only_what_is_missing():
     }
     alone = {**header["location"]["candidates"][0], "location_name": "Rosalind's"}
     named_once = {**header, "location": {**header["location"], "candidates": [alone]}}
-    assert reread.header_fill(missing, named_once)["location_name"] == "Rosalind's"
+    assert reread_transcribed.header_fill(missing, named_once)["location_name"] == "Rosalind's"
     complete = _purchase_like(vendor_location_id=uuid.uuid4(), tax="1.00")
-    assert reread.header_fill(complete, header) == {}
+    assert reread_transcribed.header_fill(complete, header) == {}
 
 
 async def test_kerp_receipts_retranscribe_queues_one(

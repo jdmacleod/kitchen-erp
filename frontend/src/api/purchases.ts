@@ -262,6 +262,8 @@ export interface PrintedChecks {
   payment?: string | null;
   /** Rows printed like purchases that no line accounts for, as the scan reads them. */
   unread_rows?: string[] | null;
+  /** For an unread row that repeats one that was read: how many lines already have its text. */
+  repeats_read?: Record<string, number> | null;
 }
 
 export interface RereadState {
