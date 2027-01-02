@@ -160,8 +160,8 @@ Choosing one lists the recipes that use it, fewest things to buy first.
 **Staples** are ingredients a household always has: salt, oil, flour. The server assumes
 them, and nobody confirms a list: an ingredient is assumed to be a staple when at least
 one recipe in twelve uses it, at least five do, and it keeps for months (`shelf_stable` or
-`shelf_months`, `15`). Onions and eggs are in many recipes and are still bought, so they
-are never assumed. Setting the 17 most common names aside took the median recipe from 10
+`shelf_months`, `15`). Produce, meat, seafood and dairy are never assumed, however long
+they keep: onions and eggs are in many recipes and are still bought. Setting the 17 most common names aside took the median recipe from 10
 ingredients to 6; the last condition will leave somewhat more.
 
 An assumed staple reads "probably at home", never as a fact. One tap says "we don't keep

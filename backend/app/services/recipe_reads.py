@@ -117,7 +117,7 @@ async def recipe_out(db: AsyncSession, row: Recipe) -> RecipeOut:
         if name not in ("relink", "ingredients", "pins", "makes", "used_in", "used_lines")
     }
     used, used_lines = await recipe_source_views.used_in(db, row.id)
-    columns["body"] = _linked_body(row.body, {line.seq: line.ref_recipe_id for line in lines})
+    columns["body"] = linked_body(row.body, {line.seq: line.ref_recipe_id for line in lines})
     return RecipeOut(
         **columns,
         relink=relink,
@@ -134,7 +134,7 @@ async def recipe_out(db: AsyncSession, row: Recipe) -> RecipeOut:
     )
 
 
-def _linked_body(
+def linked_body(
     body: list[dict[str, Any]] | None, links: dict[int, uuid.UUID | None]
 ) -> list[dict[str, Any]] | None:
     """The stored body with each recipe reference's ``recipe_id`` filled in (#526)."""

@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, Request, status
 from fastapi.responses import Response
 
 from app.api.deps import CurrentUser, DbSession, scoped_user
+from app.api.etag import NOT_MODIFIED, kept_answer
 from app.models import AppUser
 from app.schemas.capture import (
     CaptureHelloIn,
@@ -24,11 +25,7 @@ from app.services import capture
 router = APIRouter(prefix="/capture", tags=["capture"])
 
 
-@router.get(
-    "/stores",
-    response_model=CaptureStoreList,
-    responses={304: {"description": "Nothing changed since the ETag in If-None-Match"}},
-)
+@router.get("/stores", response_model=CaptureStoreList, responses=NOT_MODIFIED)
 async def list_stores(
     request: Request,
     _: Annotated[AppUser, Depends(scoped_user("receipts:capture"))],
@@ -39,29 +36,18 @@ async def list_stores(
     It also says where else this server can be found, which a phone keeps for the day
     the router gives the server another address.
     """
-    body = (
-        CaptureStoreList(
-            items=[
-                CaptureStoreOut(
-                    id=s.id,
-                    vendor_name=s.vendor.name,
-                    location_name=s.name,
-                    lat=s.place.lat,
-                    lon=s.place.lon,
-                    parent_location_id=s.parent_location_id,
-                )
-                for s in await capture.stores(db)
-            ],
-            addresses=capture.known_addresses(),
+    items = [
+        CaptureStoreOut(
+            id=s.id,
+            vendor_name=s.vendor.name,
+            location_name=s.name,
+            lat=s.place.lat,
+            lon=s.place.lon,
+            parent_location_id=s.parent_location_id,
         )
-        .model_dump_json()
-        .encode()
-    )
-    etag = capture.etag_for(body)
-    headers = {"ETag": etag, "Cache-Control": "private, no-cache"}
-    if capture.etag_matches(request.headers.get("If-None-Match"), etag):
-        return Response(status_code=304, headers=headers)
-    return Response(body, media_type="application/json", headers=headers)
+        for s in await capture.stores(db)
+    ]
+    return kept_answer(request, CaptureStoreList(items=items, addresses=capture.known_addresses()))
 
 
 @router.post("/hello", response_model=CaptureHelloOut)

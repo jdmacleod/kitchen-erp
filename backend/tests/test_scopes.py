@@ -38,6 +38,9 @@ DECLARED = {
     # The receipt capture app (19, 6A): send a receipt, and know the stores.
     ("POST", "/api/v1/receipts"): "receipts:capture",
     ("GET", "/api/v1/capture/stores"): "receipts:capture",
+    # The copy the phone carries (21, 6E).
+    ("GET", "/api/v1/phone/recipes"): "kitchen:read",
+    ("GET", "/api/v1/phone/ingredients"): "kitchen:read",
 }
 SCOPED = (
     "vendors:read",
@@ -45,6 +48,7 @@ SCOPED = (
     "products:read",
     "products:suggest",
     "receipts:capture",
+    "kitchen:read",
 )
 # Walking these with a session would end the session the rest of the walk uses.
 SKIP_FOR_SESSION = {("POST", "/api/v1/auth/logout")}
