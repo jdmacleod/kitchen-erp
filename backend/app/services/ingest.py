@@ -35,7 +35,7 @@ from app.models import (
     ReceiptDocument,
 )
 from app.models.geo import point_expr
-from app.services import image_metadata, upload_batches
+from app.services import image_metadata, store_proposals, upload_batches
 
 log = get_logger(__name__)
 
@@ -106,11 +106,15 @@ async def upload_receipt(  # noqa: PLR0915
     lon: Decimal | None,
     batch_id: uuid.UUID | None = None,
     store: StoreHint | None = None,
+    new_store: store_proposals.NewStore | None = None,
 ) -> UploadResult:
     """Store and queue one receipt, counting it in its upload batch.
 
     Without ``batch_id`` the file is a batch of one. With one, the batch must
     exist; it was opened by the browser with the number of files chosen.
+
+    With ``new_store`` the position goes on its proposal and not on the receipt, where
+    it would count as nearness to the shop next door (19, 6D).
     """
     settings = get_settings()
     if len(data) > settings.receipt_max_bytes:
@@ -166,9 +170,7 @@ async def upload_receipt(  # noqa: PLR0915
         # the voided purchase stays as the record of the prices it voided, and
         # the earlier stage results stay (append-only) with the new ones after.
         moved_from = _restore(existing, data, mime, digest, upload_digest)
-        if store is not None:
-            existing.capture_location_id = store.location_id
-            existing.capture_location_source = store.source
+        await _file_under(db, existing, user, store, new_store, lat, lon)
         job.purchase_id = None
         job.status = "pending"
         job.stage = "captured"
@@ -200,8 +202,6 @@ async def upload_receipt(  # noqa: PLR0915
         bytes=len(data),
         captured_at=captured_at,
         capture_geo=point_expr(lat, lon) if lat is not None and lon is not None else None,
-        capture_location_id=None if store is None else store.location_id,
-        capture_location_source=None if store is None else store.source,
         client_ocr_text=ocr_text if ocr_text and ocr_text.strip() else None,
         uploaded_by=user.id,
     )
@@ -212,6 +212,7 @@ async def upload_receipt(  # noqa: PLR0915
         status="pending",
         attempts=0,
     )
+    await _file_under(db, document, user, store, new_store, lat, lon)
     db.add(document)
     await db.flush()  # the job's FK needs the document row first
     db.add(job)
@@ -222,6 +223,32 @@ async def upload_receipt(  # noqa: PLR0915
     await db.refresh(job)
     log.info("receipt uploaded", extra={"document_id": str(document.id), "job_id": str(job.id)})
     return UploadResult(document, job, created=True, batch_id=batch_id)
+
+
+async def _file_under(
+    db: AsyncSession,
+    document: ReceiptDocument,
+    user: AppUser,
+    store: StoreHint | None,
+    new_store: store_proposals.NewStore | None,
+    lat: Decimal | None,
+    lon: Decimal | None,
+) -> None:
+    """Put the store or the new store a phone named on its receipt; with neither, a
+    receipt uploaded again keeps what it had."""
+    if new_store is not None:
+        proposal = await store_proposals.receive(db, user=user, new=new_store, lat=lat, lon=lon)
+        # A person already said which store this is, so a late receipt goes there.
+        known = await store_proposals.decided_store(db, proposal)
+        document.store_proposal_id = proposal.id
+        document.capture_geo = None
+        store = None if known is None else StoreHint(known, "person")
+    elif store is None:
+        return
+    else:
+        document.store_proposal_id = None
+    document.capture_location_id = None if store is None else store.location_id
+    document.capture_location_source = None if store is None else store.source
 
 
 async def _same_file(db: AsyncSession, digest: str, upload_digest: str) -> ReceiptDocument | None:
