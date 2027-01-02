@@ -357,6 +357,7 @@ const stageText: Record<string, string> = {
   header: "finding the store and date",
   lines: "reading the lines",
   resolve: "matching products",
+  file: "checking the reading",
 };
 
 /**

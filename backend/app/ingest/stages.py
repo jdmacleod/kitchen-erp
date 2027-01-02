@@ -32,7 +32,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.core.logging import get_logger, job_id_var
-from app.ingest import assess, draft, parsers, readers
+from app.ingest import assess, draft, filing_bar, parsers, readers
 from app.ingest import header as header_stage
 from app.ingest import lines as lines_stage
 from app.ingest.errors import IngestError, RetryableError
@@ -41,13 +41,14 @@ from app.ingest.ocr import OcrAdapter, run_ocr, second_transcript
 from app.ingest.paths import document_path
 from app.ingest.schemas import ReceiptLines
 from app.models import IngestJob, IngestStageResult, ReceiptDocument
-from app.services import resolution, saving_habits
+from app.models.purchases import INGEST_STAGES
+from app.services import filing_trial, resolution, saving_habits
 
 log = get_logger(__name__)
 
 PIPELINE_VERSION = "1"
-STAGE_ORDER = ("captured", "ocr", "header", "lines", "resolve", "review", "committed")
-RUNNABLE_STAGES = ("captured", "ocr", "header", "lines", "resolve")
+STAGE_ORDER = INGEST_STAGES
+RUNNABLE_STAGES = ("captured", "ocr", "header", "lines", "resolve", "file")
 
 
 def next_stage(stage: str) -> str:
@@ -473,6 +474,29 @@ async def stage_resolve(ctx: StageContext) -> StageOutcome:
         adapter="resolution",
         adapter_version=resolution.RESOLVE_VERSION,
         output={"purchase_id": str(ctx.job.purchase_id), **output},
+        next_stage="file",
+    )
+
+
+async def stage_file(ctx: StageContext) -> StageOutcome:
+    """Record what the bar for filing would decide (22, 2Z), then hand over to review.
+
+    The trial only watches: a fault in it is recorded and logged, and the receipt
+    goes to review all the same.
+    """
+    output: dict[str, Any]
+    try:
+        async with ctx.db.begin_nested():
+            output = await filing_trial.judge(
+                ctx.db, ctx.job, ctx.latest_output("header") or {}, ctx.receipt_text()
+            )
+    except Exception as exc:
+        log.warning("filing trial failed", extra={"exc_type": type(exc).__name__})
+        output = {"ok": False, "error": "unexpected_error"}
+    return StageOutcome(
+        adapter="filing_bar",
+        adapter_version=str(filing_bar.BAR_VERSION),
+        output=output,
         next_stage="review",
         next_status="needs_review",
     )
@@ -484,6 +508,7 @@ STAGE_FUNCTIONS = {
     "header": stage_header,
     "lines": stage_lines,
     "resolve": stage_resolve,
+    "file": stage_file,
 }
 
 

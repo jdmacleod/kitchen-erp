@@ -4,6 +4,7 @@ import { useChangePassword, useHealth, useLogoutEverywhere } from "../../api/que
 import { Badge, type BadgeTone } from "../../components/catalog/fields";
 import { buildIdentity, HealthStatus } from "../../components/HealthStatus";
 import { useNotice } from "../../components/Notice";
+import { FilingTrialCard } from "../../components/settings/FilingTrialCard";
 import { Alert, Button, Card, Field, PageHeader, sectionHeading } from "../../components/ui";
 import { usePageTitle } from "../../lib/usePageTitle";
 
@@ -180,6 +181,7 @@ export function SystemPage() {
           <NetworkAddress />
           <Checks />
         </Card>
+        <FilingTrialCard />
         <ChangePassword />
         <Card>
           <h2 className={`${sectionHeading} mb-1`}>Sessions</h2>

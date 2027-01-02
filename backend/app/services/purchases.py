@@ -26,7 +26,7 @@ from app.models import (
 )
 from app.models.geo import Vendor, VendorLocation
 from app.schemas.purchases import LineIn, ManualPurchaseIn
-from app.services import best_by, pricebook, recipe_cost_triggers
+from app.services import best_by, filing_record, pricebook, recipe_cost_triggers
 from app.services.pagination import decode_keyset, encode_keyset
 
 _CTX = Context(prec=28, rounding=ROUND_HALF_EVEN)
@@ -619,6 +619,7 @@ async def update_manual(
     for line in to_emit:
         await _emit(db, purchase, line, user)
     await best_by.refresh(db, purchase, repointed=repointed)
+    await filing_record.note_commit(db, purchase)  # a receipt retyped by hand
     await recipe_cost_triggers.after_purchase_changed(db, purchase.id)
     await db.commit()
     return await get_purchase(db, purchase_id)

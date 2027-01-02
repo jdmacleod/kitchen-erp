@@ -5121,6 +5121,107 @@
         "title": "FileSource",
         "type": "object"
       },
+      "FilingTrialOut": {
+        "properties": {
+          "amounts_changed": {
+            "title": "Amounts Changed",
+            "type": "integer"
+          },
+          "checked": {
+            "title": "Checked",
+            "type": "integer"
+          },
+          "in_a_row": {
+            "title": "In A Row",
+            "type": "integer"
+          },
+          "met": {
+            "title": "Met",
+            "type": "integer"
+          },
+          "missed": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "enum": [
+                "store",
+                "date",
+                "total",
+                "flags",
+                "twin"
+              ]
+            },
+            "title": "Missed",
+            "type": "object"
+          },
+          "phone_only": {
+            "title": "Phone Only",
+            "type": "integer"
+          },
+          "target": {
+            "title": "Target",
+            "type": "integer"
+          },
+          "waiting": {
+            "title": "Waiting",
+            "type": "integer"
+          },
+          "wrong": {
+            "items": {
+              "$ref": "#/components/schemas/FilingTrialWrong"
+            },
+            "title": "Wrong",
+            "type": "array"
+          }
+        },
+        "required": [
+          "target",
+          "in_a_row",
+          "checked",
+          "met",
+          "waiting",
+          "amounts_changed",
+          "phone_only",
+          "wrong",
+          "missed"
+        ],
+        "title": "FilingTrialOut",
+        "type": "object"
+      },
+      "FilingTrialWrong": {
+        "properties": {
+          "decided_at": {
+            "format": "date-time",
+            "title": "Decided At",
+            "type": "string"
+          },
+          "differed": {
+            "items": {
+              "enum": [
+                "store",
+                "date",
+                "total"
+              ],
+              "type": "string"
+            },
+            "title": "Differed",
+            "type": "array"
+          },
+          "purchase_id": {
+            "format": "uuid",
+            "title": "Purchase Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "purchase_id",
+          "differed",
+          "decided_at"
+        ],
+        "title": "FilingTrialWrong",
+        "type": "object"
+      },
       "FlyerReported": {
         "additionalProperties": false,
         "properties": {
@@ -35721,6 +35822,27 @@
         "summary": "Store Code Offer",
         "tags": [
           "purchases"
+        ]
+      }
+    },
+    "/api/v1/receipt-filing/trial": {
+      "get": {
+        "operationId": "get_trial_api_v1_receipt_filing_trial_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FilingTrialOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Trial",
+        "tags": [
+          "receipts"
         ]
       }
     },

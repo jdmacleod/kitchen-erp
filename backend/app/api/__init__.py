@@ -8,6 +8,7 @@ from app.api import (
     capture,
     catalog,
     catalog_cleanup,
+    filing_trial,
     flyer_offers,
     flyer_sources,
     geo,
@@ -53,6 +54,7 @@ router.include_router(brands.router)
 router.include_router(naming_words.router)  # before purchases: a fixed path
 router.include_router(purchases.router)
 router.include_router(same_receipt.router)
+router.include_router(filing_trial.router)
 router.include_router(to_identify.router)
 router.include_router(rereads.router)
 router.include_router(receipts.router)

@@ -146,6 +146,7 @@ describe("changing your own password", () => {
     return {
       "GET /auth/me": () => jsonResponse(200, memberUser),
       "GET /health": () => jsonResponse(200, { status: "ok" }),
+      "GET /receipt-filing/trial": () => jsonResponse(200, { checked: 0, wrong: [], missed: {} }),
       "POST /auth/password": reply,
     };
   }

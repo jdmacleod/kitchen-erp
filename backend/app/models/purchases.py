@@ -32,7 +32,16 @@ from app.models.base import Base, Timestamped, UUIDPrimaryKey
 from app.models.catalog import Product
 from app.models.geo import GeographyPoint, VendorLocation
 
-INGEST_STAGES = ("captured", "ocr", "header", "lines", "resolve", "review", "committed")
+INGEST_STAGES = (
+    "captured",
+    "ocr",
+    "header",
+    "lines",
+    "resolve",
+    "file",
+    "review",
+    "committed",
+)
 INGEST_STATUSES = ("pending", "running", "needs_review", "done", "failed", "discarded")
 PURCHASE_STATUSES = ("draft", "reviewed", "committed", "voided")
 PURCHASE_SOURCES = ("receipt", "manual", "import")
