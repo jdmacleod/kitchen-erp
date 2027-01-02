@@ -333,7 +333,7 @@ function Review({ proposal }: { proposal: Proposal }) {
     return out;
   };
 
-  const goNext = async (notice: { message: string; productId?: string }) => {
+  const goNext = async (notice: { message: string; productId?: string; undoMatch?: string }) => {
     const refreshed = await pending.refetch();
     const next = refreshed.data?.items.find((p) => p.id !== proposal.id);
     const action = notice.productId
@@ -343,12 +343,14 @@ function Review({ proposal }: { proposal: Proposal }) {
       navigateWithNotice(`/catalog/products/review/${next.id}`, {
         tone: "success",
         message: notice.message,
+        undoMatch: notice.undoMatch,
         action,
       });
     else if (notice.productId)
       navigateWithNotice(`/catalog/products/${notice.productId}`, {
         tone: "success",
         message: notice.message,
+        undoMatch: notice.undoMatch,
       });
     else navigateWithNotice("/", { tone: "success", message: notice.message });
   };
@@ -385,6 +387,7 @@ function Review({ proposal }: { proposal: Proposal }) {
         void goNext({
           message: `${input.action === "new" ? "Added" : "Updated"} ${name}.${identifiedNote(done, matched)}`,
           productId: done.result?.product_id,
+          undoMatch: done.result?.identified_lines ? proposal.id : undefined,
         });
       },
       onError: (e) => setTaken(takenBy(e)),

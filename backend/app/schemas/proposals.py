@@ -156,6 +156,25 @@ class ProposalOut(ApiModel):
     for_lines: ProposalForLines | None = None
 
 
+class MatchUndone(ApiModel):
+    """How many receipt lines went back to To identify."""
+
+    lines: int
+
+
+class ClipMatch(ApiModel):
+    """Receipt lines that are a product because a page was clipped for them (#684)."""
+
+    proposal_id: uuid.UUID
+    vendor_name: str
+    raw_text_norm: str
+    lines: int
+
+
+class ClipMatchList(ApiModel):
+    items: list[ClipMatch]
+
+
 class ProposalSummary(ApiModel):
     id: uuid.UUID
     kind: ProposalKind

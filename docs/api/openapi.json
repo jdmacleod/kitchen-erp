@@ -2980,6 +2980,54 @@
         "title": "CleanupSuggestionOut",
         "type": "object"
       },
+      "ClipMatch": {
+        "additionalProperties": false,
+        "description": "Receipt lines that are a product because a page was clipped for them (#684).",
+        "properties": {
+          "lines": {
+            "title": "Lines",
+            "type": "integer"
+          },
+          "proposal_id": {
+            "format": "uuid",
+            "title": "Proposal Id",
+            "type": "string"
+          },
+          "raw_text_norm": {
+            "title": "Raw Text Norm",
+            "type": "string"
+          },
+          "vendor_name": {
+            "title": "Vendor Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "proposal_id",
+          "vendor_name",
+          "raw_text_norm",
+          "lines"
+        ],
+        "title": "ClipMatch",
+        "type": "object"
+      },
+      "ClipMatchList": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ClipMatch"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "ClipMatchList",
+        "type": "object"
+      },
       "CodeOffer": {
         "additionalProperties": false,
         "properties": {
@@ -11719,6 +11767,21 @@
           "only_there"
         ],
         "title": "MatchCandidateOut",
+        "type": "object"
+      },
+      "MatchUndone": {
+        "additionalProperties": false,
+        "description": "How many receipt lines went back to To identify.",
+        "properties": {
+          "lines": {
+            "title": "Lines",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "lines"
+        ],
+        "title": "MatchUndone",
         "type": "object"
       },
       "MeasureCreate": {
@@ -33275,6 +33338,50 @@
         ]
       }
     },
+    "/api/v1/product-proposals/{proposal_id}/undo-match": {
+      "post": {
+        "description": "Return the lines its clip identified to To identify, void their prices and forget\nthe wording; the product stays (#684).",
+        "operationId": "undo_match_api_v1_product_proposals__proposal_id__undo_match_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "proposal_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Proposal Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MatchUndone"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Undo Match",
+        "tags": [
+          "product proposals"
+        ]
+      }
+    },
     "/api/v1/products": {
       "get": {
         "operationId": "list_products_api_v1_products_get",
@@ -33853,6 +33960,50 @@
         "summary": "Activate Product",
         "tags": [
           "catalog"
+        ]
+      }
+    },
+    "/api/v1/products/{product_id}/clip-matches": {
+      "get": {
+        "description": "The product's matches from clipped pages that can still be undone.",
+        "operationId": "clip_matches_api_v1_products__product_id__clip_matches_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "product_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Product Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClipMatchList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Clip Matches",
+        "tags": [
+          "product proposals"
         ]
       }
     },

@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.catalog import proposals as merging
 from app.catalog import receipt_codes
 from app.ingest.lines import LEFT_WAITING, ZERO_ROW_FLAGS
-from app.models import AppUser, Product, ProductProposal, Purchase, PurchaseLine
+from app.models import AppUser, Product, ProductProposal, Purchase, PurchaseLine, ReceiptAlias
 from app.models.geo import Vendor, VendorLocation
 from app.services import line_words
 from app.services.resolution import decide_line
@@ -221,6 +221,20 @@ async def identify_for_proposal(db: AsyncSession, user: AppUser, proposal: Produ
         return 0
     if not proposal.for_raw_text_norm:
         return 0
+    # What Undo needs (``clip_undo``): the lines, and what the wording meant before.
+    lines = await queued_line_ids(db, proposal.for_vendor_id, proposal.for_raw_text_norm)
+    alias = await db.scalar(
+        select(ReceiptAlias).where(
+            ReceiptAlias.vendor_id == proposal.for_vendor_id,
+            ReceiptAlias.raw_text_norm == proposal.for_raw_text_norm,
+        )
+    )
+    before = alias and {
+        "disposition": alias.disposition,
+        "product_id": str(alias.product_id) if alias.product_id else None,
+        "supply_category": alias.supply_category,
+        "confirmed_count": alias.confirmed_count,
+    }
     applied = await apply_to_identify(
         db,
         user,
@@ -228,8 +242,13 @@ async def identify_for_proposal(db: AsyncSession, user: AppUser, proposal: Produ
         raw_text_norm=proposal.for_raw_text_norm,
         product_id=proposal.product_id,
         ignore=False,
-        line_ids=None,
+        line_ids=lines,
     )
-    proposal.result = {**(proposal.result or {}), "identified_lines": applied}
+    proposal.result = {
+        **(proposal.result or {}),
+        "identified_lines": applied,
+        "identified_line_ids": [str(i) for i in lines],
+        "wording_before": before,
+    }
     await db.commit()
     return applied

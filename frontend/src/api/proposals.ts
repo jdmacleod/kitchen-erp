@@ -159,6 +159,8 @@ export interface Proposal {
     superseded_by?: string;
     closed?: string;
     identified_lines?: number;
+    /** The match was taken back: its lines wait again (issue 684). */
+    match_undone?: { at: string; lines: number };
   } | null;
   created_at: string;
   /** The title as a short name, no brand in front or pack size (issue 347); null when already short. */

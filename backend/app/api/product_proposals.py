@@ -16,6 +16,8 @@ from app.schemas.product_photos import ProductPhotoOut
 from app.schemas.proposals import (
     AcceptIn,
     CaptureOut,
+    ClipMatchList,
+    MatchUndone,
     ProductJobOut,
     ProposalEditIn,
     ProposalList,
@@ -24,6 +26,7 @@ from app.schemas.proposals import (
 )
 from app.services import (
     brands,
+    clip_undo,
     identify_queue,
     lookups,
     product_short_names,
@@ -141,6 +144,19 @@ async def accept_proposal(
             await identify_queue.identify_for_proposal(db, user, accepted)
         accepted = await proposals.get_proposal(db, proposal_id)
     return await proposal_out(db, accepted)
+
+
+@router.post("/product-proposals/{proposal_id}/undo-match", response_model=MatchUndone)
+async def undo_match(proposal_id: uuid.UUID, user: CurrentUser, db: DbSession) -> MatchUndone:
+    """Return the lines its clip identified to To identify, void their prices and forget
+    the wording; the product stays (#684)."""
+    return MatchUndone(lines=await clip_undo.undo(db, user, proposal_id))
+
+
+@router.get("/products/{product_id}/clip-matches", response_model=ClipMatchList)
+async def clip_matches(product_id: uuid.UUID, _: CurrentUser, db: DbSession) -> ClipMatchList:
+    """The product's matches from clipped pages that can still be undone."""
+    return ClipMatchList(items=await clip_undo.matches_of(db, product_id))  # type: ignore[arg-type]
 
 
 @router.post("/product-proposals/{proposal_id}/reject", response_model=ProposalOut)

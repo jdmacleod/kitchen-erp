@@ -11,7 +11,7 @@ export function identifiedNote(
   proposal: Pick<Proposal, "result" | "for_lines">,
   product: string,
 ): string {
-  const n = proposal.result?.identified_lines ?? 0;
+  const n = proposal.result?.match_undone ? 0 : (proposal.result?.identified_lines ?? 0);
   const reading = proposal.for_lines ? ` reading ${proposal.for_lines.raw_text_norm}` : "";
   if (n > 0) return ` Matched ${n} ${lineWord(n)}${reading} to ${product}.`;
   const left = proposal.for_lines?.waiting ?? 0;
