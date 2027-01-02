@@ -51,7 +51,7 @@ const proposal = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-function open(start: Record<string, unknown>, answer: () => Response) {
+function open(start: Record<string, unknown>, answer: () => Response | Promise<Response>) {
   const calls = mockApi({
     "GET /auth/me": () => jsonResponse(200, adminUser),
     "GET /health": () => jsonResponse(200, { status: "ok" }),
@@ -110,6 +110,29 @@ describe("a maker's page with several sizes", () => {
     expect(sent(calls)).toEqual([{ size: "33", count: 3 }]);
     expect(screen.getByLabelText("How many are in it?")).toHaveValue("3");
     expect(screen.queryByText("Choose which size you buy")).not.toBeInTheDocument();
+  });
+
+  it("accepts nothing while a size is being saved", async () => {
+    let finish: (r: Response) => void = () => undefined;
+    const waiting = new Promise<Response>((resolve) => (finish = resolve));
+    open({ chosen_size: "11", fields: { title, pack: pack("12") } }, () => waiting);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("radio", { name: /None of these/ }));
+    expect(screen.getByText("Choose which size you buy")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Accept" })).toBeDisabled();
+    finish(jsonResponse(200, proposal({ chosen_size: "other" })));
+    await waitFor(() =>
+      expect(screen.queryByText("Choose which size you buy")).not.toBeInTheDocument(),
+    );
+  });
+
+  it("remembers a bundle's count when what each holds is unknown", async () => {
+    const unknown = [sizes[0], { ...sizes[1], pack: null }];
+    const three = { ...pack("3"), value: { qty: "3", unit: "each" } };
+    open({ sizes: unknown, chosen_size: "33", fields: { title, pack: three } }, () =>
+      jsonResponse(200, proposal()),
+    );
+    expect(await screen.findByLabelText("How many are in it?")).toHaveValue("3");
   });
 
   it("goes back to the size before when the choice can't be saved", async () => {

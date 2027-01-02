@@ -23,7 +23,11 @@ function details(size: PageSize): string {
 function heldBefore(proposal: Proposal, size: PageSize): number | null {
   if (proposal.chosen_size !== size.key) return null;
   const pieces = proposal.fields.pieces?.value as { count?: string } | undefined;
-  return pieces?.count ? Number(pieces.count) : null;
+  if (pieces?.count) return Number(pieces.count);
+  // Without pieces, the whole pack is how many there are of what each one holds.
+  const held = proposal.fields.pack?.value as { qty?: string } | undefined;
+  const count = Math.round(Number(held?.qty) / Number(size.pack?.qty ?? 1));
+  return count > 0 ? count : null;
 }
 
 /** What Accept waits for: a size, when the page lists several. */
@@ -75,7 +79,7 @@ export function SizePicker({
 }: {
   proposal: Proposal;
   readOnly: boolean;
-  /** A bundle is picked but not yet taken, so the details shown are not its own. */
+  /** A size is picked but not yet taken, so the details shown are not its own. */
   onOpen: (open: boolean) => void;
   headingClass: string;
 }) {
@@ -87,7 +91,8 @@ export function SizePicker({
   if (sizes.length === 0) return null;
   const current = sizes.find((s) => s.key === picked);
   // A choice that didn't take leaves the one before it.
-  const take = (input: { size: string; count?: number }) =>
+  const take = (input: { size: string; count?: number }) => {
+    onOpen(true); // nothing is accepted against the size before it
     choose.mutate(input, {
       onSuccess: () => onOpen(false),
       onError: () => {
@@ -95,10 +100,11 @@ export function SizePicker({
         setPicked(chosen);
       },
     });
+  };
   const pick = (key: string, bundle: boolean) => {
     setPicked(key);
-    onOpen(bundle && key !== chosen);
-    if (!bundle) take({ size: key });
+    if (bundle) onOpen(key !== chosen);
+    else take({ size: key });
   };
   const rows = [
     ...sizes.map((s) => ({ key: s.key, name: s.name, note: details(s), bundle: s.bundle })),
