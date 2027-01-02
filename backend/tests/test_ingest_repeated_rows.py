@@ -194,6 +194,7 @@ async def test_a_wording_is_known_after_three_committed_receipts_agree(admin_cli
     await _receipt(admin, store)
     await _receipt(admin, store, status="draft")
     await _receipt(admin, store, flags=["reconcile_mismatch"])
+    await _receipt(admin, store, flags=["total_missing"])
     assert await _known(store) == frozenset()
     await _receipt(admin, store)
     assert await _known(store) == KNOWN

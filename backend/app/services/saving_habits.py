@@ -19,9 +19,12 @@ from app.models.geo import VendorLocation
 
 # How many committed receipts must agree before a wording's meaning is taken as known.
 MIN_RECEIPTS = 3
+# Receipts whose lines match no printed total. One with no total read takes the sum
+# of its lines as its total, so it agrees with itself and proves nothing.
+UNPROVEN = ("reconcile_mismatch", "total_mismatch", "total_missing")
 
 # Every receipt must agree: one on which the wording came off the price leaves it
-# unknown. Only receipts that add up count towards the minimum.
+# unknown. Only receipts that add up to a total they print count towards the minimum.
 _SQL = text(
     """
     SELECT l.raw_text_norm
@@ -34,7 +37,7 @@ _SQL = text(
     GROUP BY l.raw_text_norm
     HAVING bool_and(l.line_total = 0)
        AND count(DISTINCT p.id) FILTER (
-               WHERE NOT p.flags && ARRAY['reconcile_mismatch', 'total_mismatch']::varchar[]
+               WHERE NOT p.flags && CAST(:unproven AS varchar[])
            ) >= :least
     """
 )
@@ -44,7 +47,9 @@ async def in_price_wordings(db: AsyncSession, vendor_id: uuid.UUID | None) -> fr
     """The normalized savings wordings that always meant "already in the price" there."""
     if vendor_id is None:
         return frozenset()
-    found = await db.execute(_SQL, {"vendor": vendor_id, "least": MIN_RECEIPTS})
+    found = await db.execute(
+        _SQL, {"vendor": vendor_id, "least": MIN_RECEIPTS, "unproven": list(UNPROVEN)}
+    )
     return frozenset(found.scalars())
 
 
