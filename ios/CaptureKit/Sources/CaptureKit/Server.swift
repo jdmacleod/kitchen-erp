@@ -1,0 +1,176 @@
+import Foundation
+
+/// Why the server can't be used just now. Nothing is lost by any of these.
+public enum ServerTrouble: Error, Equatable, Sendable {
+  /// No answer. Normal away from home.
+  case unreachable
+  /// Something answered that isn't the household's server.
+  case stranger
+  /// The token was revoked, or may not do this.
+  case refusedToken
+  /// It answered, but not usefully.
+  case unwell
+}
+
+/// What the server made of one receipt.
+public enum SendOutcome: Equatable, Sendable {
+  case accepted(document: UUID)
+  /// It won't ever take this one as it is.
+  case refused(RefusalReason)
+}
+
+public enum RefusalReason: String, Codable, Equatable, Sendable {
+  case tooLarge
+  case notAnImage
+  case invalid
+}
+
+/// The three things the phone asks of the server (docs/spec/19, 6A).
+public struct Server: Sendable {
+  public typealias Exchange =
+    @Sendable (_ request: URLRequest, _ body: Data?) async throws -> (Data, HTTPURLResponse)
+
+  private let connection: Connection
+  private let exchange: Exchange
+
+  public init(_ connection: Connection, exchange: @escaping Exchange = Self.overTheNetwork) {
+    self.connection = connection
+    self.exchange = exchange
+  }
+
+  /// Makes sure this is the server that made the token, before the token is sent.
+  public func prove() async throws(ServerTrouble) {
+    struct Hello: Encodable {
+      let tokenId: String
+      let nonce: String
+    }
+    struct Answer: Decodable { let proof: String }
+    var generator = SystemRandomNumberGenerator()
+    let nonce = (0..<32).map { _ in UInt8.random(in: 0...255, using: &generator) }.hex
+    let hello = Hello(tokenId: connection.tokenID.uuidString.lowercased(), nonce: nonce)
+    var request = self.request("capture/hello", method: "POST", isSigned: false)
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    let encoder = JSONEncoder()
+    encoder.keyEncodingStrategy = .convertToSnakeCase
+    guard let body = try? encoder.encode(hello) else { throw .unwell }
+    let (data, response) = try await ask(request, body)
+    if response.statusCode >= 500 || response.statusCode == 429 { throw .unwell }
+    guard response.statusCode == 200,
+      let answer = try? JSONDecoder().decode(Answer.self, from: data),
+      connection.isProof(answer.proof, of: nonce)
+    else { throw .stranger }
+  }
+
+  /// The store list as the server wrote it. Call `prove` first.
+  public func stores() async throws(ServerTrouble) -> Data {
+    let (data, response) = try await ask(request("capture/stores", method: "GET"), nil)
+    switch response.statusCode {
+    case 200: return data
+    case 401, 403: throw .refusedToken
+    default: throw .unwell
+    }
+  }
+
+  /// Sends one receipt. Every try sends the same bytes. Call `prove` first.
+  public func send(_ receipt: Receipt, image: Data) async throws(ServerTrouble) -> SendOutcome {
+    struct Answer: Decodable {
+      struct Document: Decodable { let id: UUID }
+      let document: Document
+    }
+    let form = ReceiptForm(receipt: receipt, image: image)
+    var request = self.request("receipts", method: "POST")
+    request.timeoutInterval = 180
+    request.setValue(form.contentType, forHTTPHeaderField: "Content-Type")
+    request.setValue(form.retryKey, forHTTPHeaderField: "Idempotency-Key")
+    let (data, response) = try await ask(request, form.body)
+    switch response.statusCode {
+    case 200, 201:
+      // Without a document id nothing says it was kept, so it is tried again.
+      guard let answer = try? JSONDecoder().decode(Answer.self, from: data) else { throw .unwell }
+      return .accepted(document: answer.document.id)
+    case 401, 403: throw .refusedToken
+    case 413: return .refused(.tooLarge)
+    case 415: return .refused(.notAnImage)
+    case 422: return .refused(.invalid)
+    default: throw .unwell
+    }
+  }
+
+  private func request(_ path: String, method: String, isSigned: Bool = true) -> URLRequest {
+    var request = URLRequest(url: connection.address.appending(path: "api/v1/\(path)"))
+    request.httpMethod = method
+    request.timeoutInterval = 15
+    if isSigned {
+      request.setValue("Bearer \(connection.token)", forHTTPHeaderField: "Authorization")
+    }
+    return request
+  }
+
+  private func ask(
+    _ request: URLRequest, _ body: Data?
+  ) async throws(ServerTrouble) -> (Data, HTTPURLResponse) {
+    do { return try await exchange(request, body) } catch { throw .unreachable }
+  }
+
+  /// Keeps no cookies, cache or credentials, and follows no redirect: one would carry the
+  /// token to an address that has proved nothing.
+  public static let overTheNetwork: Exchange = { request, body in
+    let (data, response) =
+      if let body {
+        try await session.upload(for: request, from: body)
+      } else {
+        try await session.data(for: request)
+      }
+    guard let response = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+    return (data, response)
+  }
+
+  private static let session = URLSession(
+    configuration: .ephemeral, delegate: NoRedirects(), delegateQueue: nil)
+}
+
+private final class NoRedirects: NSObject, URLSessionTaskDelegate {
+  func urlSession(
+    _ session: URLSession, task: URLSessionTask,
+    willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest
+  ) async -> URLRequest? { nil }
+}
+
+/// A receipt as `POST /receipts` takes it. Its name is never sent: it is only a label.
+struct ReceiptForm {
+  let contentType: String
+  let retryKey: String
+  let body: Data
+
+  init(receipt: Receipt, image: Data) {
+    let id = receipt.id.uuidString.lowercased()
+    let boundary = "receipt-\(id)"
+    var fields = [("captured_at", receipt.scannedAt.formatted(.iso8601))]
+    var key = id
+    // A typed store has no id, and only names the receipt on this phone.
+    if let store = receipt.store, let storeID = store.id?.uuidString.lowercased() {
+      fields += [("store_id", storeID), ("store_source", store.source.rawValue)]
+      // The server refuses a key it has seen with other fields, and a store can be changed
+      // between two tries.
+      key += "/\(storeID)/\(store.source.rawValue)"
+    }
+    var body = Data()
+    for (name, value) in fields {
+      body += Data(
+        "--\(boundary)\r\nContent-Disposition: form-data; name=\"\(name)\"\r\n\r\n\(value)\r\n".utf8
+      )
+    }
+    body += Data(
+      """
+      --\(boundary)\r
+      Content-Disposition: form-data; name="image"; filename="receipt.jpg"\r
+      Content-Type: image/jpeg\r
+      \r\n
+      """.utf8)
+    body += image
+    body += Data("\r\n--\(boundary)--\r\n".utf8)
+    contentType = "multipart/form-data; boundary=\(boundary)"
+    retryKey = key
+    self.body = body
+  }
+}

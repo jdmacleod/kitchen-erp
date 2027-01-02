@@ -43,4 +43,21 @@ public struct Receipt: Codable, Equatable, Identifiable, Sendable {
   /// Of the image exactly as saved: its bytes never change, so a late retry is safe.
   public let sha256: String
   public let byteCount: Int
+  /// The server's id for it, once the server has it.
+  public internal(set) var document: UUID?
+  public internal(set) var sentAt: Date?
+  public internal(set) var refusal: RefusalReason?
+
+  /// Where a receipt has got to. Sending is the app's to show: it doesn't outlast a launch.
+  public enum State: Equatable, Sendable {
+    case waiting
+    case onServer
+    case needsAttention(RefusalReason)
+  }
+
+  public var state: State {
+    if document != nil { return .onServer }
+    if let refusal { return .needsAttention(refusal) }
+    return .waiting
+  }
 }

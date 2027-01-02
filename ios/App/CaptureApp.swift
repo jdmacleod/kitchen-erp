@@ -4,11 +4,22 @@ import SwiftUI
 @main
 struct CaptureApp: App {
   @State private var model = ShelfModel(open: Self.openStore)
+  @Environment(\.scenePhase) private var phase
 
   var body: some Scene {
     WindowGroup {
       ReceiptListView(model: model)
-        .task { await model.start() }
+        .task {
+          await model.start()
+          await model.sync.sync()
+        }
+        .onChange(of: phase) { _, phase in
+          switch phase {
+          case .active: Task { await model.sync.sync() }
+          case .background: model.sync.appLeft()
+          default: break
+          }
+        }
     }
   }
 
@@ -19,8 +30,6 @@ struct CaptureApp: App {
       }
     #endif
     let root = URL.applicationSupportDirectory
-    // Stores only help to name a receipt, so a list that can't be read never stops the app.
-    let stores = (try? StoreList(root: root).read()) ?? []
-    return .init(receipts: try ReceiptStore(root: root), stores: stores)
+    return .init(receipts: try ReceiptStore(root: root), stores: StoreList(root: root))
   }
 }

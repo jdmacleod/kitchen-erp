@@ -1,7 +1,7 @@
 # 19 — Phase 6: Receipt Capture on iPhone
 
 **Status: approved 2026-12-27; 6A built 2027-01-01 (#631), 6B under way (#637),
-6C and 6D not started.**
+6C under way (#641), 6D not started.**
 The rulings are folded into the text and listed at the end. R1 waits for nightly
 backups (#551) to be running; they were merged on 2026-12-31, and 6A was built at
 the owner's word, since no paper depends on it until the phone syncs (6C).

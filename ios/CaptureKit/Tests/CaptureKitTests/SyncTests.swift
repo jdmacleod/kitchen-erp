@@ -1,0 +1,221 @@
+import CryptoKit
+import Foundation
+import Testing
+
+@testable import CaptureKit
+
+/// A stand-in for the household's server. It matches receipts by their bytes, as the real
+/// one does, and can be told to misbehave.
+private actor FakeServer {
+  enum Mishap { case answerLost, unwell, tooLarge, revoked }
+
+  private(set) var paths: [String] = []
+  private(set) var documents: [Data: UUID] = [:]
+  private(set) var forms: [String] = []
+  private(set) var keys: [String] = []
+  private(set) var wasGivenToken = false
+  private var mishaps: [Mishap] = []
+  var isStranger = false
+  var isAway = false
+
+  func plan(_ next: Mishap...) { mishaps = next }
+  func set(stranger: Bool = false, away: Bool = false) { (isStranger, isAway) = (stranger, away) }
+
+  func answer(_ request: URLRequest, _ body: Data?) throws -> (Data, HTTPURLResponse) {
+    if isAway { throw URLError(.cannotConnectToHost) }
+    let url = try #require(request.url)
+    paths.append(url.lastPathComponent)
+    if request.value(forHTTPHeaderField: "Authorization") == "Bearer kerp_invented" {
+      wasGivenToken = true
+    }
+    func reply(_ status: Int, _ text: String) throws -> (Data, HTTPURLResponse) {
+      let response = HTTPURLResponse(
+        url: url, statusCode: status, httpVersion: nil, headerFields: nil)
+      return (Data(text.utf8), try #require(response))
+    }
+    switch url.path() {
+    case "/api/v1/capture/hello":
+      let sent = try #require(body)
+      let hello = try #require(JSONSerialization.jsonObject(with: sent) as? [String: String])
+      let nonce = try #require(hello["nonce"])
+      let key = SHA256.hash(data: Data((isStranger ? "another" : "kerp_invented").utf8)).hex
+      let proof = HMAC<SHA256>.authenticationCode(
+        for: Data(nonce.utf8), using: SymmetricKey(data: Data(key.utf8)))
+      return try reply(200, #"{"proof":"\#(proof.hex)"}"#)
+    case "/api/v1/capture/stores":
+      return try reply(200, #"{"items":[]}"#)
+    case "/api/v1/receipts":
+      return try receive(request, try #require(body), reply)
+    default: return try reply(404, "{}")
+    }
+  }
+
+  private func receive(
+    _ request: URLRequest, _ body: Data, _ reply: (Int, String) throws -> (Data, HTTPURLResponse)
+  ) throws -> (Data, HTTPURLResponse) {
+    let mishap = mishaps.isEmpty ? nil : mishaps.removeFirst()
+    switch mishap {
+    case .unwell: return try reply(503, "{}")
+    case .tooLarge: return try reply(413, "{}")
+    case .revoked: return try reply(401, "{}")
+    case .answerLost, nil: break
+    }
+    let parts = body.split(separator: Data("Content-Type: image/jpeg\r\n\r\n".utf8))
+    forms.append(String(decoding: parts[0], as: UTF8.self))
+    keys.append(try #require(request.value(forHTTPHeaderField: "Idempotency-Key")))
+    let isNew = documents[parts[1]] == nil
+    let id = documents[parts[1]] ?? UUID()
+    documents[parts[1]] = id
+    if mishap == .answerLost { throw URLError(.networkConnectionLost) }
+    return try reply(isNew ? 201 : 200, #"{"document":{"id":"\#(id.uuidString.lowercased())"}}"#)
+  }
+}
+
+@Suite final class SyncTests {
+  private let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+  private let server = FakeServer()
+  private let receipts: ReceiptStore
+
+  init() throws {
+    receipts = try ReceiptStore(root: root, files: DiskFiles(), join: { $0[0] })
+  }
+
+  deinit { try? FileManager.default.removeItem(at: root) }
+
+  @discardableResult
+  private func scan(_ number: Int, store: StoreChoice? = nil) async throws -> Receipt {
+    try await receipts.save(
+      pages: [Data("receipt \(number)".utf8)],
+      scannedAt: Date(timeIntervalSince1970: 1_798_000_000 + Double(number) * 60),
+      timeZone: .gmt, store: store)
+  }
+
+  @discardableResult
+  private func sync(
+    holding held: UUID? = nil, progress: @escaping @Sendable () async -> Void = {}
+  ) async throws -> SyncReport {
+    let connection = try Connection(code: code("http://kitchen.local:8080"))
+    let server = Server(connection) { [server] in try await server.answer($0, $1) }
+    return await Sync(server: server, receipts: receipts, storeList: StoreList(root: root))
+      .run(claim: { $0 != held }, progress: progress)
+  }
+
+  private func states() async throws -> [Receipt.State] {
+    try await receipts.contents().receipts.reversed().map(\.state)
+  }
+
+  /// 6C.1
+  @Test func tenReceiptsArriveOnceEachOldestFirst() async throws {
+    let store = StoreChoice(id: UUID(), name: "Larkspur Market", source: .nearby)
+    for number in 1...10 { try await scan(number, store: store) }
+    let report = try await sync()
+    #expect(report.sent == 10 && report.trouble == nil && report.stores == [])
+    #expect(try await sync().sent == 0)
+    let forms = await server.forms
+    #expect(await server.documents.count == 10 && forms.count == 10)
+    #expect(forms == forms.sorted { Self.time(in: $0) < Self.time(in: $1) })
+    #expect(forms[0].contains("name=\"captured_at\"\r\n\r\n2026-12-23T"))
+    let id = try #require(store.id?.uuidString.lowercased())
+    #expect(forms[0].contains("name=\"store_id\"\r\n\r\n\(id)\r\n"))
+    #expect(forms[0].contains("name=\"store_source\"\r\n\r\nnearby\r\n"))
+    // The label stays on the phone.
+    #expect(!forms.joined().contains("larkspur"))
+    #expect(try await states().allSatisfy { $0 == .onServer })
+  }
+
+  private static func time(in form: String) -> Substring {
+    form.split(separator: "\r\n\r\n")[1].prefix(20)
+  }
+
+  /// 6C.2, and a store changed between the two tries.
+  @Test func aLostAnswerMakesNoSecondDocument() async throws {
+    let receipt = try await scan(1)
+    await server.plan(.answerLost)
+    #expect(try await sync().trouble == .unreachable)
+    #expect(try await states() == [.waiting])
+    let store = StoreChoice(id: UUID(), name: "Larkspur Market", source: .person)
+    _ = try await receipts.refile(receipt.id, day: receipt.day, store: store)
+    #expect(try await sync().sent == 1)
+    #expect(await server.documents.count == 1)
+    // The server refuses a key used again with other fields.
+    #expect(Set(await server.keys).count == 2)
+  }
+
+  @Test func anUnchangedRetryUsesTheSameKey() async throws {
+    try await scan(1)
+    await server.plan(.answerLost)
+    try await sync()
+    try await sync()
+    let keys = await server.keys
+    #expect(keys.count == 2 && keys[0] == keys[1])
+  }
+
+  /// 6C.4
+  @Test func aStrangerGetsNeitherTokenNorReceipt() async throws {
+    try await scan(1)
+    await server.set(stranger: true)
+    #expect(try await sync().trouble == .stranger)
+    #expect(await server.paths == ["hello"])
+    #expect(await server.wasGivenToken == false)
+    #expect(try await states() == [.waiting])
+  }
+
+  /// 6C.5
+  @Test func aRevokedTokenStopsAndKeepsEverything() async throws {
+    for number in 1...3 { try await scan(number) }
+    await server.plan(.revoked)
+    #expect(try await sync().trouble == .refusedToken)
+    #expect(await server.paths.filter { $0 == "receipts" }.count == 1)
+    #expect(try await states() == [.waiting, .waiting, .waiting])
+    #expect(try await sync().sent == 3)
+  }
+
+  /// 6C.6
+  @Test func oneRefusedReceiptDoesNotHoldUpTheOthers() async throws {
+    let first = try await scan(1)
+    for number in 2...4 { try await scan(number) }
+    await server.plan(.tooLarge, .unwell)
+    let report = try await sync()
+    #expect(report.sent == 2 && report.refused == 1 && report.trouble == .unwell)
+    #expect(
+      try await states() == [.needsAttention(.tooLarge), .waiting, .onServer, .onServer])
+    // Refused ones are left alone until the person asks.
+    #expect(try await sync().sent == 1)
+    try await receipts.markRefused(first.id, nil)
+    #expect(try await sync().sent == 1)
+  }
+
+  @Test func awayFromHomeNothingChanges() async throws {
+    try await scan(1)
+    await server.set(away: true)
+    #expect(try await sync().trouble == .unreachable)
+    #expect(try await states() == [.waiting])
+  }
+
+  @Test func aReceiptBeingNamedWaits() async throws {
+    let held = try await scan(1)
+    try await scan(2)
+    #expect(try await sync(holding: held.id).sent == 1)
+    #expect(try await states() == [.waiting, .onServer])
+  }
+
+  @Test func whatTheServerHasKeepsItsStoreAndLosesItsPages() async throws {
+    let store = StoreChoice(id: UUID(), name: "Larkspur Market", source: .person)
+    let receipt = try await scan(1, store: store)
+    try await sync()
+    let moved = try await receipts.refile(receipt.id, day: "2026-11-02", store: nil)
+    #expect(moved.store == store && moved.name == "2026-11-02-larkspur-market")
+    #expect(await receipts.image(of: moved) != nil)
+    let pages = root.appending(path: "receipts/\(receipt.id.uuidString)/pages")
+    #expect(!FileManager.default.fileExists(atPath: pages.path))
+  }
+
+  /// Receipts kept by the first version of the app, before there was a server to send to.
+  @Test func olderRecordsAreWaiting() async throws {
+    let receipt = try await scan(1)
+    let file = root.appending(path: "receipts/\(receipt.id.uuidString)/receipt.json")
+    let text = try String(contentsOf: file, encoding: .utf8)
+    #expect(!text.contains("document") && !text.contains("refusal"))
+    #expect(receipt.state == .waiting)
+  }
+}

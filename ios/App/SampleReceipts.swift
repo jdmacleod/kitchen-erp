@@ -9,6 +9,9 @@
   enum SampleReceipts {
     static let areShown = CommandLine.arguments.contains("--sample-receipts")
 
+    /// What "Scan the server's code" reads, from the environment, since a simulator can't.
+    static let connectionCode = ProcessInfo.processInfo.environment["CONNECTION_CODE"]
+
     static func contents() async throws -> ShelfModel.Contents {
       let root = URL.temporaryDirectory.appending(path: "samples-\(UUID().uuidString)")
       let store = try ReceiptStore(root: root)
@@ -21,7 +24,9 @@
           timeZone: .current,
           store: sample.0.map { StoreChoice(id: nil, name: $0, source: .person) })
       }
-      return .init(receipts: store, stores: try StoreList(root: root).replace(with: storeList))
+      let stores = StoreList(root: root)
+      try stores.replace(with: storeList)
+      return .init(receipts: store, stores: stores, usesVault: false)
     }
 
     /// Invented stores in the open Atlantic. Set a simulator's location to 0.0005, -30 to be
@@ -41,13 +46,18 @@
       return Data("{\"items\":[\(items.joined(separator: ","))]}".utf8)
     }
 
+    /// Each scan is numbered: the server knows a receipt by its bytes, so two alike are one.
+    private static var scans = 0
+
     static func pages(_ count: Int) -> [Data] {
-      (1...count).map { number in
+      scans += 1
+      let scan = scans
+      return (1...count).map { number in
         let size = CGSize(width: 400, height: 560)
         return UIGraphicsImageRenderer(size: size).jpegData(withCompressionQuality: 0.9) {
           UIColor.white.setFill()
           $0.fill(CGRect(origin: .zero, size: size))
-          let lines = ["INVENTED RECEIPT", "PAGE \(number) OF \(count)", ""]
+          let lines = ["INVENTED RECEIPT \(scan)", "PAGE \(number) OF \(count)", ""]
           let items = (1...9).map { "SAMPLE ITEM \($0)" }
           ((lines + items).joined(separator: "\n\n") as NSString).draw(
             in: CGRect(x: 32, y: 32, width: 336, height: 520),

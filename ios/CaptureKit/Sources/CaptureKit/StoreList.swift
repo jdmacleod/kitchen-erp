@@ -57,6 +57,12 @@ public struct StoreList: Sendable {
     file = root.appending(path: "stores.json")
   }
 
+  /// When the list last came from the server. Nil until one has.
+  public var updatedAt: Date? {
+    let facts = try? FileManager.default.attributesOfItem(atPath: file.path)
+    return facts?[.modificationDate] as? Date
+  }
+
   /// Empty until a list has been kept.
   public func read() throws -> [Store] {
     do {
