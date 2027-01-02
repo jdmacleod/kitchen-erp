@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ApiToken } from "../api/types";
 import { adminUser, jsonResponse, mockApi, renderApp } from "./helpers";
 
@@ -13,11 +13,11 @@ const made: ApiToken = {
   revoked_at: null,
 };
 
-function mount() {
+function mount(serverAddress?: string) {
   let items: ApiToken[] = [];
   const calls = mockApi({
     "GET /auth/me": () => jsonResponse(200, adminUser),
-    "GET /health": () => jsonResponse(200, { status: "ok" }),
+    "GET /health": () => jsonResponse(200, { status: "ok", server_address: serverAddress }),
     "GET /api-tokens": () => jsonResponse(200, { items }),
     "POST /capture/phones": () => {
       items = [made];
@@ -33,7 +33,10 @@ function mount() {
     },
   });
   renderApp("/settings/tokens");
-  return calls;
+  const phoneCalls = () => {
+    items = [{ ...made, last_used_at: "2027-01-01T04:06:00Z" }];
+  };
+  return Object.assign(calls, { phoneCalls });
 }
 
 async function connect(user: ReturnType<typeof userEvent.setup>) {
@@ -47,6 +50,8 @@ async function connect(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe("connect a phone (19, 6A)", () => {
+  afterEach(() => vi.useRealTimers());
+
   it("shows the code once, and lists the phone with the other tokens", async () => {
     const calls = mount();
     const user = userEvent.setup();
@@ -92,16 +97,65 @@ describe("connect a phone (19, 6A)", () => {
     expect(screen.getByRole("button", { name: "Connect a phone" })).toHaveFocus();
   });
 
-  it("says when a phone could not reach the address", async () => {
+  // The tests' own page is at localhost, as the computer that runs the server often is.
+  it("offers the server's network address when opened at localhost", async () => {
+    mount("http://192.168.1.20:8080");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Connect a phone" }));
+    await waitFor(() =>
+      expect(screen.getByLabelText("Server address")).toHaveValue("http://192.168.1.20:8080"),
+    );
+  });
+
+  it("asks for the address when nothing knows it", async () => {
     mount();
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "Connect a phone" }));
+    expect(screen.getByLabelText("Server address")).toHaveValue("");
+  });
+
+  it("makes no code for an address that means the phone itself", async () => {
+    const calls = mount("http://192.168.1.20:8080");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Connect a phone" }));
+    await user.type(screen.getByLabelText("Phone"), "Hall phone");
     const address = screen.getByLabelText("Server address");
     await user.clear(address);
     await user.type(address, "http://localhost:8080");
-    expect(screen.getByText(/A phone can't reach this address/)).toBeInTheDocument();
+    expect(screen.getByText(/means the phone itself/)).toHaveTextContent(
+      "Use http://192.168.1.20:8080.",
+    );
+    await user.click(screen.getByRole("button", { name: "Show the code" }));
+    expect(calls.some((c) => c.path === "/capture/phones")).toBe(false);
     await user.clear(address);
     await user.type(address, "http://kitchen.local:8080");
-    expect(screen.queryByText(/A phone can't reach this address/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/means the phone itself/)).not.toBeInTheDocument();
+  });
+
+  it("says what to check until the phone connects, then that it has", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const calls = mount();
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    await connect(user);
+    expect(screen.getByText("Waiting for the phone…")).toBeInTheDocument();
+    expect(screen.getByText(/in Safari on the phone/)).toHaveTextContent(
+      "http://kitchen.local:8080",
+    );
+    calls.phoneCalls();
+    await vi.advanceTimersByTimeAsync(3_500);
+    expect(await screen.findByText("“Hall phone” is connected.")).toBeInTheDocument();
+    expect(screen.queryByText(/in Safari on the phone/)).not.toBeInTheDocument();
+  });
+});
+
+describe("the System page", () => {
+  it.each(["http://192.168.1.20:8080", undefined])("shows the address %s", async (address) => {
+    mockApi({
+      "GET /auth/me": () => jsonResponse(200, adminUser),
+      "GET /health": () => jsonResponse(200, { status: "ok", checks: {}, server_address: address }),
+    });
+    renderApp("/settings/system");
+    await waitFor(() => expect(screen.getAllByText("ok").length).toBeGreaterThan(0));
+    expect(screen.queryAllByText(/On your home network/)).toHaveLength(address ? 1 : 0);
   });
 });
