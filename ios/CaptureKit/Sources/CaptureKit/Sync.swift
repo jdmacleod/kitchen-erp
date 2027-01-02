@@ -60,8 +60,9 @@ public struct Sync: Sendable {
   private func send(_ receipt: Receipt, _ image: Data, _ report: inout SyncReport) async throws {
     do {
       switch try await server.send(receipt, image: image) {
-      case .accepted(let document):
-        try await receipts.markSent(receipt.id, document: document, at: .now)
+      case .accepted(let document, let storeDropped):
+        try await receipts.markSent(
+          receipt.id, document: document, storeDropped: storeDropped, at: .now)
         report.sent += 1
       case .refused(let reason):
         try await receipts.markRefused(receipt.id, reason)
