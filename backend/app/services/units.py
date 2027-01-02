@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.catalog import Ingredient, Product
 from app.models.units import UnitRow
+from app.services.run_cache import once
 from app.units import ConversionContext, Measure, Pack, ProductContext
 from app.units.table import SEED_UNITS, Unit
 
@@ -41,6 +42,10 @@ async def seed_units(db: AsyncSession) -> int:
 
 
 async def load_units(db: AsyncSession) -> Mapping[str, Unit]:
+    return await once(db, "units", lambda: _read_units(db))
+
+
+async def _read_units(db: AsyncSession) -> Mapping[str, Unit]:
     rows = (await db.execute(select(UnitRow).order_by(UnitRow.code))).scalars()
     return {
         r.code: Unit(r.code, r.dimension, r.to_base_factor, r.system, tuple(r.aliases))
