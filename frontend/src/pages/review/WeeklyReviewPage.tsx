@@ -160,6 +160,7 @@ export function WeeklyReviewPage() {
             key={question.id}
             question={question}
             onAnswered={(said, code) => answered(question, said, code)}
+            onPartly={setOffer}
             onGone={() => {
               setGone([...gone, question.id]);
               next(question);
