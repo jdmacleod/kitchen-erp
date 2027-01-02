@@ -17,6 +17,7 @@ Receipt text is untrusted: it is matched and searched, never interpreted.
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 from decimal import Decimal
 from typing import Any
 
@@ -42,7 +43,8 @@ from app.ingest.lines import (
 # saving_in_price_by_habit: see app.ingest.saving_habits.
 # saving_in_price_by_total: no row proves it, but counting every remaining saving
 #   as already in the price is the one reading that matches the printed total
-#   (and the printed savings total, when there is one). Kept for a careful look.
+#   (and the printed savings total, when there is one). Savings printed negative
+#   ("0.75-") may be the exception, still taken off. Kept for a careful look.
 IN_PRICE_FLAGS = frozenset(
     {
         "saving_in_price",
@@ -56,6 +58,8 @@ IN_PRICE_FLAGS = frozenset(
 # order; a match further on is more likely the same words printed again.
 _LOOKAHEAD = 12
 _MIN_KEY = 3
+# An amount printed negative at the end of its row: "0.75-", "-0.75", "0.75-B".
+_PRINTED_NEGATIVE = re.compile(r"(?:\d-|-\s*\$?\d[\d.,]*)\s*[A-Za-z*]{0,2}\s*$")
 _SAVING_WORDING = re.compile(r"sav|disc|coupon|member|card|reward|promo|deal|off\b", re.I)
 
 
@@ -213,6 +217,7 @@ def savings_in_price(
     printed_total: Decimal | None,
     header_tax: Decimal | None = None,
     printed_savings: Decimal | None = None,
+    unread_rows: Sequence[str] = (),
 ) -> None:
     """Count a saving the item's price already includes as nothing, keeping it.
 
@@ -221,11 +226,13 @@ def savings_in_price(
     with the printed total to check against, the rest together: if counting
     every remaining saving as already in the price makes the lines match the
     total, and the receipt's printed savings total (when there is one) is what
-    all the savings come to, they are marked too, for a careful look.
+    all the savings come to, they are marked too, for a careful look. When that
+    does not settle it, the same is tried with those printed negative taken off.
+    A saving among ``unread_rows`` may be what the savings read fall short by.
     """
     _savings_proved_by_rows(lines)
     if printed_total is not None:
-        _savings_proved_by_total(lines, printed_total, header_tax, printed_savings)
+        _savings_proved_by_total(lines, printed_total, header_tax, printed_savings, unread_rows)
 
 
 def _savings_proved_by_rows(lines: list[ParsedLine]) -> None:
@@ -248,29 +255,48 @@ def _savings_proved_by_total(
     printed_total: Decimal,
     header_tax: Decimal | None,
     printed_savings: Decimal | None,
+    unread_rows: Sequence[str],
 ) -> None:
     rest = [
         line
         for line in lines
         if line.line_kind == "discount"
         and line.line_total > 0
-        and (_SAVING_WORDING.search(printed_text(line)) or "free_item_coupon" in line.flags)
+        and (_SAVING_WORDING.search(printed_text(line)) or _FREE.search(printed_text(line)))
     ]
     if not rest or _off_by(lines, printed_total, header_tax) <= RECONCILE_TOLERANCE:
         return
     if printed_savings is not None:
         marked = [line.in_price_amount for line in lines if line.in_price_amount is not None]
         all_savings = sum(marked, Decimal("0")) + sum((x.line_total for x in rest), Decimal("0"))
-        if abs(all_savings - printed_savings) > RECONCILE_TOLERANCE:
+        short = printed_savings - all_savings
+        missed = [_last_amount(row) for row in unread_rows]
+        if abs(short) > RECONCILE_TOLERANCE and short not in missed:
             return
-    kept = [line.line_total for line in rest]
-    for line in rest:
+    # All of them, or all but the ones printed negative ("0.75-"): a till that only
+    # reports its savings still prints a coupon it takes off as money off.
+    reported = [line for line in rest if not _PRINTED_NEGATIVE.search(printed_text(line))]
+    for notices in (rest, reported):
+        if notices and _settled_by(notices, lines, printed_total, header_tax):
+            return
+
+
+def _settled_by(
+    notices: list[ParsedLine],
+    lines: list[ParsedLine],
+    printed_total: Decimal,
+    header_tax: Decimal | None,
+) -> bool:
+    """Mark ``notices`` as already in the price, when the lines then match the total."""
+    kept = [line.line_total for line in notices]
+    for line in notices:
         line.line_total = Decimal("0")
     adds_up = _off_by(lines, printed_total, header_tax) <= RECONCILE_TOLERANCE
-    for line, amount in zip(rest, kept, strict=True):
+    for line, amount in zip(notices, kept, strict=True):
         line.line_total = amount
         if adds_up:
             _mark(line, amount, "saving_in_price_by_total")
+    return adds_up
 
 
 def _off_by(lines: list[ParsedLine], printed_total: Decimal, header_tax: Decimal | None) -> Decimal:
@@ -445,6 +471,16 @@ _PAYMENT = re.compile(
     re.I,
 )
 _PERCENT_ROW = re.compile(r"\d\s*%")
+
+
+def names_savings_total(row: str) -> bool:
+    """Whether a row is worded as the total of a receipt's savings."""
+    return bool(
+        _SAVINGS_HEAD.search(row)
+        and _TOTAL_WORD.search(row)
+        and not _PERCENT_ROW.search(row)
+        and not _REGULAR_PRICE.search(row)
+    )
 
 
 def _last_amount(row: str) -> Decimal | None:
