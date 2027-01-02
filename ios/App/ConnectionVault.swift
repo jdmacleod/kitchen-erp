@@ -4,20 +4,27 @@ import Security
 
 /// Keeps the server's address and this phone's token in the Keychain, on this device only.
 enum ConnectionVault {
+  enum Entry: String {
+    case household
+    /// Scanned, but the server hasn't answered yet. The web shows a code only once, so it
+    /// is kept while the person sorts out what is in the way.
+    case scanned
+  }
+
   struct Failure: Error {
     let status: OSStatus
   }
 
-  private static var item: [CFString: Any] {
+  private static func item(_ entry: Entry) -> [CFString: Any] {
     [
       kSecClass: kSecClassGenericPassword, kSecAttrService: "server-connection",
-      kSecAttrAccount: "household",
+      kSecAttrAccount: entry.rawValue,
     ]
   }
 
   /// Nil when the phone isn't connected. Throws when the Keychain won't say.
-  static func load() throws -> Connection? {
-    var query = item
+  static func load(_ entry: Entry) throws -> Connection? {
+    var query = item(entry)
     query[kSecReturnData] = true
     var found: CFTypeRef?
     let status = SecItemCopyMatching(query as CFDictionary, &found)
@@ -26,17 +33,17 @@ enum ConnectionVault {
     return try? JSONDecoder().decode(Connection.self, from: data)
   }
 
-  static func save(_ connection: Connection) throws {
-    try clear()
-    var new = item
+  static func save(_ connection: Connection, as entry: Entry) throws {
+    try clear(entry)
+    var new = item(entry)
     new[kSecValueData] = try JSONEncoder().encode(connection)
     new[kSecAttrAccessible] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
     let status = SecItemAdd(new as CFDictionary, nil)
     guard status == errSecSuccess else { throw Failure(status: status) }
   }
 
-  static func clear() throws {
-    let status = SecItemDelete(item as CFDictionary)
+  static func clear(_ entry: Entry) throws {
+    let status = SecItemDelete(item(entry) as CFDictionary)
     guard status == errSecSuccess || status == errSecItemNotFound else {
       throw Failure(status: status)
     }
