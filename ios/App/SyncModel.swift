@@ -39,6 +39,15 @@ final class SyncModel {
   /// The receipt being sent now.
   private(set) var sending: UUID?
   private(set) var storesUpdatedAt: Date?
+  /// Whether the server has answered since the app opened.
+  private var hasAnswered = false
+
+  /// iOS doesn't say, so this is what connecting has shown.
+  var localNetwork: Grant {
+    if absence == .notAllowed || joining?.step == .failed(.absent(.notAllowed)) { return .off }
+    if hasAnswered, connection?.isOnLocalNetwork == true { return .on }
+    return UserDefaults.standard.bool(forKey: Self.explained) ? .unknown : .notAsked
+  }
 
   private struct Files {
     let receipts: ReceiptStore
@@ -110,6 +119,7 @@ final class SyncModel {
         }
         stopJoining()
         connection = found
+        hasAnswered = true
         clearTrouble()
         await sync()
       } catch {
@@ -246,7 +256,10 @@ final class SyncModel {
       // Disconnected meanwhile: what this round met no longer matters.
       guard let kept = self.connection, kept.tokenID == connection.tokenID, !Task.isCancelled
       else { break }
-      if let found = report.connection { remember(kept.after(found, from: asked)) }
+      if let found = report.connection {
+        hasAnswered = true
+        remember(kept.after(found, from: asked))
+      }
       trouble = report.trouble
       absence = await whyAbsent(connection)
       if let stores = report.stores {

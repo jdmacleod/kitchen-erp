@@ -60,6 +60,11 @@ struct ScanButton: View {
     }
     .padding()
     .background(.bar)
+    .onChange(of: model.wantsScan) {
+      guard model.wantsScan else { return }
+      model.wantsScan = false
+      scan()
+    }
     .fullScreenCover(isPresented: $isScanning) {
       ScannerView { outcome in
         isScanning = false
@@ -112,15 +117,18 @@ struct ScanButton: View {
         return
       }
     #endif
-    switch AVCaptureDevice.authorizationStatus(for: .video) {
-    case .denied, .restricted: trouble = .notAllowed
-    default:
-      if VNDocumentCameraViewController.isSupported {
-        model.scanStarts()
-        isScanning = true
-      } else {
-        trouble = .noCamera
+    guard VNDocumentCameraViewController.isSupported else {
+      trouble = .noCamera
+      return
+    }
+    Task {
+      // Asked before the scanner opens, so that a refusal doesn't leave it up and dark.
+      guard await AVCaptureDevice.requestAccess(for: .video) else {
+        trouble = .notAllowed
+        return
       }
+      model.scanStarts()
+      isScanning = true
     }
   }
 }
