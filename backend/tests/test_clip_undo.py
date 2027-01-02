@@ -178,3 +178,20 @@ async def test_a_clip_without_lines_has_nothing_to_undo(
     plain = (await admin_client.post(f"{API}/product-captures", json=page())).json()
     r = await _undo(admin_client, plain)
     assert (r.status_code, r.json()["error"]["code"]) == (409, "nothing_to_undo")
+
+
+async def test_undo_follows_the_product_into_a_merge(admin_client, admin, db_session, no_network):
+    store, _ = await _setup(admin_client, admin, db_session)
+    done = await _accept(admin_client, store)
+    lost = done["result"]["product_id"]
+    loser = (await admin_client.get(f"{API}/products/{lost}")).json()
+    kept = await admin_client.post(f"{API}/products", json={
+        "ingredient_id": loser["ingredient"]["id"],
+        "name": "Porridge oats", "kind": "branded"})  # fmt: skip
+    kept_id = kept.json()["id"]
+    r = await admin_client.post(f"{API}/products/{lost}/merge", json={"survivor_id": kept_id})
+    assert r.status_code == 200, r.text
+    assert [m["lines"] for m in await _offered(admin_client, kept_id)] == [2]
+    assert (await _undo(admin_client, done)).json() == {"lines": 2}
+    assert await _prices(admin_client, kept_id) == []
+    assert ("Juniper Market", OATS) in await _groups(admin_client)
