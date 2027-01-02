@@ -199,7 +199,8 @@ async def test_a_clearer_reading_of_the_same_receipt_counts(
     # is kept as well, and neither counts nor hides the reading before it.
     job = uuid.UUID(body["job"]["id"])
     add = (
-        "INSERT INTO ingest_stage_result (id, job_id, stage, adapter, adapter_version, output, duration_ms)"
+        "INSERT INTO ingest_stage_result"
+        " (id, job_id, stage, adapter, adapter_version, output, duration_ms)"
         " VALUES (gen_random_uuid(), $1, 'header', 'test', '1', $2::jsonb, 1)"
     )
     await owner_conn.execute(add, job, json.dumps({"ok": False, "error": "model_unavailable"}))
