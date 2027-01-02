@@ -6,7 +6,7 @@ import Testing
 
 /// A stand-in for the household's server. It matches receipts by their bytes, as the real
 /// one does, and can be told to misbehave.
-private actor FakeServer {
+actor FakeServer {
   enum Mishap { case answerLost, unwell, tooLarge, revoked }
 
   private(set) var paths: [String] = []
@@ -28,12 +28,15 @@ private actor FakeServer {
   var strangersHost: String?
   /// What the store list is answered with.
   var listStatus = 200
+  var listItems = ""
+  var helloStatus: Int?
 
   func plan(_ next: Mishap...) { mishaps = next }
   func live(at home: String?, stranger: String? = nil) {
     (self.home, strangersHost) = (home, stranger)
   }
-  func setList(status: Int) { listStatus = status }
+  func setList(status: Int = 200, items: String = "") { (listStatus, listItems) = (status, items) }
+  func setHello(status: Int) { helloStatus = status }
   func set(stranger: Bool = false, away: Bool = false, webPage: Bool = false) {
     (isStranger, isAway, isWebPage) = (stranger, away, webPage)
   }
@@ -57,6 +60,7 @@ private actor FakeServer {
     switch url.path() {
     case _ where isWebPage || isOther: return try reply(200, "<html>Sign in</html>")
     case "/api/v1/capture/hello":
+      if let helloStatus { return try reply(helloStatus, "{}") }
       let sent = try #require(body)
       let hello = try #require(JSONSerialization.jsonObject(with: sent) as? [String: String])
       let nonce = try #require(hello["nonce"])
@@ -67,7 +71,7 @@ private actor FakeServer {
       return try reply(200, #"{"proof":"\#(proof.hex)"}"#)
     case "/api/v1/capture/stores":
       let known = #"["http://192.168.1.33:8080","http://kitchen.local:8080","http://8.8.8.8"]"#
-      return try reply(listStatus, #"{"items":[],"addresses":\#(known)}"#)
+      return try reply(listStatus, #"{"items":[\#(listItems)],"addresses":\#(known)}"#)
     case "/api/v1/receipts":
       return try receive(request, try #require(body), reply)
     default: return try reply(404, "{}")
