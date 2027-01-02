@@ -95,14 +95,15 @@ kept. `make up` restarts the default stack; if you use containerized Ollama, run
 
 `make up` is `docker compose up -d --build` with the build identity resolved from
 git and passed in, so the running deployment can tell you which commit it is. Plain
-`docker compose up -d --build` works too and reports `dev` — Compose cannot run git
-itself, so nothing can fill those in without make. The sidebar shows whichever it
-got.
+`docker compose up -d --build` works too. Compose cannot run git, so the image reads
+the checked-out commit from `.git` itself and reports it as `<commit>-unverified`: it
+cannot see tags or uncommitted changes. It also does not migrate the database. A
+download without `.git`, or a linked git worktree, says "Commit not recorded".
 
 To check which build is running, look at the bottom of the sidebar, under the
 health line. A `dev` badge there means the build is not a clean tagged release:
 an untagged commit, a tree with uncommitted changes, or an image built without
-the args. The same answer without a browser:
+`make up`. The same answer without a browser:
 
 ```bash
 docker compose exec api kerp --version   # kitchen-erp <version> (<commit>)

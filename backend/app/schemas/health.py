@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any, Literal
 
 from app.schemas.base import ApiModel
@@ -28,6 +29,8 @@ class HealthOut(ApiModel):
     version: str | None = None
     commit: str | None = None
     is_dev: bool | None = None
+    # When the image was built; absent outside one.
+    built_at: datetime | None = None
     # The navigation sections whose migrations are applied (docs/spec/09). Also
     # authenticated-only, like the build identity.
     features: list[str] | None = None
